@@ -10,7 +10,6 @@ export class HoloSlidePanel {
   readonly element: HTMLDivElement;
   readonly inner: HTMLDivElement;
   readonly object: CSS3DObject;
-  private worldScale = 0.0042;
 
   constructor() {
     this.element = document.createElement("div");
@@ -22,26 +21,21 @@ export class HoloSlidePanel {
     this.object.rotation.order = "YXZ";
   }
 
-  setPixelSize(width: number, height: number, viewportWidth: number) {
+  setPixelSize(width: number, height: number) {
     this.element.style.width = `${width}px`;
     this.element.style.height = `${height}px`;
     this.inner.style.width = "100%";
     this.inner.style.height = "100%";
-    const scaleBoost = viewportWidth < 420 ? 0.0036 : viewportWidth < 900 ? 0.0039 : 0.0042;
-    this.worldScale = scaleBoost;
-    this.applyScale();
   }
 
-  private applyScale() {
-    const s = this.worldScale;
-    this.object.scale.set(s, s, s);
+  setWorldScale(scale: number) {
+    this.object.scale.set(scale, scale, scale);
   }
 
   setHtml(html: string) {
     this.inner.innerHTML = html;
   }
 
-  /** Keep in CSS3D scene; follow mount world transform + billboard toward camera. */
   updateOrientation(
     camera: THREE.PerspectiveCamera,
     mount: THREE.Object3D,
@@ -51,15 +45,14 @@ export class HoloSlidePanel {
     mount.updateWorldMatrix(true, false);
     mount.matrixWorld.decompose(_pos, _quat, _scale);
     this.object.position.copy(_pos);
+    this.object.quaternion.set(0, 0, 0, 1);
+    this.object.lookAt(camera.position);
 
-    const settle = flying ? Math.max(0, 1 - flightProgress * 1.2) : 0;
-
-    const look = new THREE.Matrix4().lookAt(_pos, camera.position, new THREE.Vector3(0, 1, 0));
-    const faceCam = new THREE.Quaternion().setFromRotationMatrix(look);
-    faceCam.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)));
-
-    const cruise = _quat.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.28, 0.18, 0.06)));
-    this.object.quaternion.copy(cruise.clone().slerp(faceCam, 1 - settle));
+    const settle = flying ? Math.max(0, 1 - flightProgress * 1.15) : 0;
+    if (settle > 0.01) {
+      this.object.rotateX(-0.12 * settle);
+      this.object.rotateZ(0.03 * settle);
+    }
   }
 
   setReveal(flightProgress: number, flying: boolean, reducedMotion: boolean) {
@@ -68,19 +61,17 @@ export class HoloSlidePanel {
       this.element.style.transform = "none";
       return;
     }
-    if (flying && flightProgress < 0.72) {
-      const p = Math.max(0, (flightProgress - 0.2) / 0.5);
-      this.element.style.opacity = String(0.05 + p * 0.3);
-      this.element.style.transform = `scale(${0.9 + p * 0.05})`;
+    if (flying && flightProgress < 0.7) {
+      const p = Math.max(0, (flightProgress - 0.15) / 0.45);
+      this.element.style.opacity = String(0.1 + p * 0.25);
       return;
     }
     if (flying && flightProgress < 0.88) {
-      this.element.style.opacity = "0.25";
+      this.element.style.opacity = "0.35";
       return;
     }
     const arrive = flying ? (flightProgress - 0.88) / 0.12 : 1;
     const e = easeOutQuart(Math.min(1, Math.max(0, arrive)));
-    this.element.style.opacity = String(0.5 + e * 0.5);
-    this.element.style.transform = `scale(${0.96 + e * 0.04})`;
+    this.element.style.opacity = String(0.55 + e * 0.45);
   }
 }

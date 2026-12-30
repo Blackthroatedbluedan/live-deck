@@ -58,10 +58,10 @@ for (const deckFile of decks) {
       await page.waitForFunction(
         () => {
           const m = window.__LIVE_DECK__.measureSlide();
-          return m.overflowOk && m.labelsOk;
+          return m.overflowOk && m.labelsOk && m.visibilityOk;
         },
         undefined,
-        { timeout: 15000 },
+        { timeout: 20000 },
       );
       const measure = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
 
@@ -72,7 +72,10 @@ for (const deckFile of decks) {
         slideId: measure.slideId,
         labelsOk: measure.labelsOk,
         overflowOk: measure.overflowOk,
-        pass: measure.labelsOk && measure.overflowOk,
+        visibilityOk: measure.visibilityOk,
+        panelWidthFrac: Math.round(measure.panelWidthFrac * 100) / 100,
+        minFontPx: measure.minFontPx,
+        pass: measure.labelsOk && measure.overflowOk && measure.visibilityOk,
       };
       results.push(row);
 

@@ -69,11 +69,13 @@ body {
 
 .holo-panel-inner {
   border-radius: 12px;
-  padding: clamp(10px, 2.5vw, 22px);
+  padding: clamp(14px, 3vw, 26px);
   overflow: hidden;
-  background: linear-gradient(165deg, rgba(12, 16, 36, 0.82), rgba(6, 8, 20, 0.78));
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: linear-gradient(165deg, rgba(6, 8, 18, 0.94), rgba(3, 4, 12, 0.92));
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 8px 40px rgba(0, 0, 0, 0.55);
 }
 
 .slide h1,
@@ -85,7 +87,7 @@ body {
 }
 
 .slide-title h1 {
-  font-size: clamp(1.25rem, 4.2vw, 2rem);
+  font-size: clamp(1.45rem, 5.5vw, 2.35rem);
   background: linear-gradient(120deg, var(--text), var(--accent));
   -webkit-background-clip: text;
   background-clip: text;
@@ -106,7 +108,7 @@ body {
 
 .subtitle {
   color: var(--muted);
-  font-size: clamp(0.82rem, 2.2vw, 1rem);
+  font-size: clamp(14px, 2.4vw, 1rem);
   margin: 0;
   line-height: 1.4;
 }
@@ -119,7 +121,7 @@ body {
 .slide-bullets ul {
   margin: 0.2em 0 0;
   padding-left: 1em;
-  font-size: clamp(0.78rem, 2.1vw, 0.92rem);
+  font-size: clamp(0.9rem, 2.4vw, 1rem);
   line-height: 1.45;
 }
 
@@ -137,7 +139,7 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.65rem;
-  font-size: clamp(0.74rem, 2vw, 0.88rem);
+  font-size: clamp(0.9rem, 2.2vw, 0.95rem);
   line-height: 1.45;
 }
 
@@ -169,14 +171,14 @@ body {
 }
 
 .slide-kpi .kpi-value {
-  font-size: clamp(1.65rem, 6.5vw, 2.6rem);
+  font-size: clamp(1.85rem, 7.5vw, 2.85rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }
 
 .slide-kpi .unit {
-  font-size: 0.45em;
+  font-size: max(14px, 0.45em);
   color: var(--muted);
   margin-left: 0.12em;
 }
@@ -184,12 +186,12 @@ body {
 .kpi-delta {
   color: #34d399;
   font-family: var(--mono);
-  font-size: 0.82rem;
+  font-size: clamp(14px, 2.2vw, 0.95rem);
 }
 
 .footnote {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: clamp(14px, 2vw, 0.9rem);
 }
 
 .btn-row {

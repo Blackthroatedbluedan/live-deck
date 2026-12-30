@@ -1,22 +1,19 @@
 import type { ViewportInfo } from "../../worlds/types.js";
 
+/** CSS pixel size of holo panel — targets ~70% of shorter viewport axis once projected. */
 export function getPanelPixelSize(width: number, height: number): { width: number; height: number } {
   const portrait = height >= width;
+  const short = Math.min(width, height);
+
   if (portrait) {
     return {
-      width: Math.min(Math.round(width * 0.88), 380),
-      height: Math.min(Math.round(height * 0.42), 360),
-    };
-  }
-  if (width < 700) {
-    return {
-      width: Math.min(Math.round(width * 0.52), 400),
-      height: Math.min(Math.round(height * 0.72), 300),
+      width: Math.round(width * 0.76),
+      height: Math.round(Math.min(height * 0.58, short * 0.88)),
     };
   }
   return {
-    width: Math.min(Math.round(width * 0.38), 520),
-    height: Math.min(Math.round(height * 0.62), 400),
+    width: Math.round(Math.min(width * 0.56, short * 0.9)),
+    height: Math.round(height * 0.84),
   };
 }
 

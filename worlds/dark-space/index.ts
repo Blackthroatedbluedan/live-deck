@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { WorldModule, WorldStop } from "../types.js";
-import { fitCameraToBox, panelWorldSize } from "../../src/engine/camera-fit.js";
+import { computePanelCamera } from "../../src/engine/panel-camera.js";
+import { getSoftStarTexture } from "../../src/engine/soft-star-texture.js";
 
 const PALETTE = [0x6ee7ff, 0xa78bfa, 0xf472b6, 0x34d399, 0xfbbf24, 0xff6b6b, 0x818cf8];
 
@@ -24,14 +25,14 @@ export const darkSpaceWorld: WorldModule = {
     env = {};
 
     scene.background = new THREE.Color(0x010108);
-    scene.fog = new THREE.FogExp2(0x04041a, 0.0085);
+    scene.fog = new THREE.FogExp2(0x030312, 0.0045);
 
     scene.add(new THREE.AmbientLight(0x2a2a44, 0.45));
 
     const path = buildJourneyPath(stopCount, rng);
-    env.farStars = addStarLayer(scene, 9000, 90, 220, 0.18, rng, 0);
-    env.nearStars = addStarLayer(scene, 2500, 35, 75, 0.42, rng, 0.15);
-    env.foreground = addStarLayer(scene, 400, 8, 28, 0.85, rng, 0.35);
+    env.farStars = addStarLayer(scene, 7000, 100, 240, 0.22, rng, 0);
+    env.nearStars = addStarLayer(scene, 1800, 40, 90, 0.38, rng, 0.12);
+    env.foreground = addStarLayer(scene, 220, 10, 35, 0.55, rng, 0.28);
     env.nebulae = addColorNebulae(scene, rng);
     env.flybys = addFlybyRocks(scene, path, rng);
 
@@ -41,30 +42,43 @@ export const darkSpaceWorld: WorldModule = {
       const t = stopCount <= 1 ? 0.5 : i / (stopCount - 1);
       const point = path.getPoint(t);
       const tangent = path.getTangent(t).normalize();
-
       const group = new THREE.Group();
       group.position.copy(point);
-      const yaw = Math.atan2(tangent.x, tangent.z);
-      group.rotation.set(0, yaw, 0);
+      group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
 
       const color = PALETTE[i % PALETTE.length]!;
       const kind = i % 6;
-      const scale = 0.75 + rng() * 0.55 + (kind % 3) * 0.2;
-      buildStopStructure(group, kind, color, scale, rng);
+      const scale = 0.45 + rng() * 0.25;
 
       const panelMount = new THREE.Group();
-      panelMount.position.set(0, 0.35 * scale, 2.1 * scale);
       group.add(panelMount);
+
+      const backdrop = new THREE.Mesh(
+        new THREE.CircleGeometry(3.4, 64),
+        new THREE.MeshBasicMaterial({
+          color: 0x010208,
+          transparent: true,
+          opacity: 0.93,
+          depthWrite: false,
+        }),
+      );
+      backdrop.position.set(0, 0, -0.65);
+      panelMount.add(backdrop);
+
+      const decor = new THREE.Group();
+      decor.position.set(0, -0.4, -4.5);
+      decor.scale.setScalar(0.42);
+      group.add(decor);
+      buildStopStructure(decor, kind, color, scale, rng);
 
       scene.add(group);
 
-      const bounds = new THREE.Box3().setFromObject(group);
-      bounds.expandByScalar(0.6 + scale * 0.35);
+      const bounds = new THREE.Box3().setFromCenterAndSize(point, new THREE.Vector3(8, 8, 8));
 
       stops.push({
         index: i,
         id: `stop-${i}`,
-        focus: point.clone().add(new THREE.Vector3(0, 0.2 * scale, 1.2 * scale)),
+        focus: point.clone(),
         bounds,
         group,
         panelMount,
@@ -72,10 +86,10 @@ export const darkSpaceWorld: WorldModule = {
       });
     }
 
-    const key = new THREE.DirectionalLight(0xddeeff, 1.1);
+    const key = new THREE.DirectionalLight(0xc8d8ff, 0.75);
     key.position.set(18, 24, 12);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0x8866ff, 0.45);
+    const fill = new THREE.DirectionalLight(0x5544aa, 0.22);
     fill.position.set(-20, 8, -14);
     scene.add(fill);
 
@@ -125,15 +139,8 @@ export const darkSpaceWorld: WorldModule = {
   },
 
   getCameraPose(stop, viewport) {
-    const base = fitCameraToBox(stop.bounds, stop.focus, viewport, { margin: 1.18, minDistance: 5.5 });
-    const dist = base.position.distanceTo(base.target);
-    const panel = panelWorldSize(viewport.panelPx, base.fov, dist);
-    return fitCameraToBox(stop.bounds, stop.focus, viewport, {
-      margin: 1.12,
-      minDistance: 5,
-      fov: base.fov,
-      panelWorld: panel,
-    });
+    const mount = stop.panelMount ?? stop.group!;
+    return computePanelCamera(mount, stop.group!, viewport).pose;
   },
 
   dispose() {
@@ -282,9 +289,9 @@ function glowMat(color: number, intensity: number) {
   return new THREE.MeshStandardMaterial({
     color,
     emissive: color,
-    emissiveIntensity: intensity,
-    metalness: 0.35,
-    roughness: 0.4,
+    emissiveIntensity: intensity * 0.55,
+    metalness: 0.25,
+    roughness: 0.55,
   });
 }
 
@@ -317,11 +324,13 @@ function addStarLayer(
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const mat = new THREE.PointsMaterial({
     size,
+    map: getSoftStarTexture(),
     vertexColors: true,
     transparent: true,
-    opacity: 0.75 + parallax * 0.2,
+    opacity: 0.55 + parallax * 0.15,
     sizeAttenuation: true,
     depthWrite: false,
+    alphaTest: 0.02,
   });
   const pts = new THREE.Points(geo, mat);
   pts.userData.parallax = parallax;
@@ -374,21 +383,21 @@ function applyStarWarp(
 
 function addColorNebulae(scene: THREE.Scene, rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const hues = [0.58, 0.72, 0.88, 0.95, 0.42];
-  for (let i = 0; i < 10; i++) {
-    const geo = new THREE.PlaneGeometry(50 + rng() * 40, 50 + rng() * 40);
-    const hue = hues[i % hues.length]! + (rng() - 0.5) * 0.08;
+  const hues = [0.62, 0.72, 0.78];
+  for (let i = 0; i < 5; i++) {
+    const geo = new THREE.PlaneGeometry(90 + rng() * 50, 90 + rng() * 50);
+    const hue = hues[i % hues.length]! + (rng() - 0.5) * 0.05;
     const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color().setHSL(hue, 0.75, 0.12 + rng() * 0.06),
+      color: new THREE.Color().setHSL(hue, 0.45, 0.06 + rng() * 0.03),
       transparent: true,
-      opacity: 0.1 + rng() * 0.12,
+      opacity: 0.03 + rng() * 0.025,
       side: THREE.DoubleSide,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set((rng() - 0.5) * 70, (rng() - 0.5) * 40, -45 - rng() * 50);
-    mesh.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * 0.5);
+    const depth = -95 - rng() * 45;
+    mesh.position.set((rng() - 0.5) * 90, (rng() - 0.5) * 55, depth);
+    mesh.rotation.set(rng() * 0.4, rng() * Math.PI, rng() * 0.3);
     g.add(mesh);
   }
   scene.add(g);
