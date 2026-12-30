@@ -151,6 +151,60 @@ export function projectPointsBounds(
   };
 }
 
+export function unionDomLabelBounds(
+  screen: ScreenBounds,
+  viewport: { width: number; height: number },
+  labelSelector: string,
+): ScreenBounds {
+  let minX = screen.left;
+  let minY = screen.top;
+  let maxX = screen.right;
+  let maxY = screen.bottom;
+
+  if (typeof document !== "undefined") {
+    const vmax = viewport.height;
+    const vmaxX = viewport.width;
+    document.querySelectorAll<HTMLElement>(labelSelector).forEach((el) => {
+      if (getComputedStyle(el).visibility === "hidden") return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      if (r.height > Math.min(vmax * 0.38, 200)) return;
+      if (r.bottom < -16 || r.top > vmax + 16 || r.right < -80 || r.left > vmaxX + 80) return;
+      minX = Math.min(minX, r.left);
+      minY = Math.min(minY, r.top);
+      maxX = Math.max(maxX, r.right);
+      maxY = Math.max(maxY, r.bottom);
+    });
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return screen;
+
+  const width = maxX - minX;
+  const height = maxY - minY;
+  const vw = viewport.width;
+  const vh = viewport.height;
+  const margin = 4;
+  const onScreen =
+    width > 32 &&
+    height > 32 &&
+    maxX > margin &&
+    minX < vw - margin &&
+    maxY > margin &&
+    minY < vh - margin;
+
+  return {
+    left: minX,
+    top: minY,
+    right: maxX,
+    bottom: maxY,
+    width,
+    height,
+    centerX: (minX + maxX) / 2,
+    centerY: (minY + maxY) / 2,
+    onScreen,
+  };
+}
+
 export function projectedCoverage(
   screen: ScreenBounds,
   viewport: { width: number; height: number },

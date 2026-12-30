@@ -93,6 +93,11 @@ function defaultTargetWorld(chartMount: THREE.Object3D): THREE.Vector3 {
   return _target.set(0, CHART_FLOOR_Y + CHART_PLOT_H * 0.48, 0).applyMatrix4(chartMount.matrixWorld);
 }
 
+function elevationRad(layout: ChartHudLayoutOptions): number {
+  const deg = layout.elevationDeg ?? ELEV_DEG;
+  return (deg * Math.PI) / 180;
+}
+
 function scoreFitWorld(
   corners: THREE.Vector3[],
   targetWorld: THREE.Vector3,
@@ -129,7 +134,7 @@ function fitCameraDistance(
   targetWorld: THREE.Vector3,
 ): number {
   const margins = chartHudMargins(viewport, layout);
-  const elevRad = (ELEV_DEG * Math.PI) / 180;
+  const elevRad = elevationRad(layout);
 
   const radius = worldBox.isEmpty()
     ? STAGE_CONTENT_BOX.getBoundingSphere(new THREE.Sphere()).radius *
@@ -167,7 +172,7 @@ function buildPose(
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
 ): PanelCameraResult {
-  const elevRad = (ELEV_DEG * Math.PI) / 180;
+  const elevRad = elevationRad(layout);
   let targetWorld = worldBox.isEmpty()
     ? defaultTargetWorld(chartMount)
     : worldBox.getCenter(new THREE.Vector3());

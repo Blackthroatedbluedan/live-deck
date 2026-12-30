@@ -17,13 +17,15 @@ type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
 const RACE_ROWS = 5;
 const SLOT_H = CHART_PLOT_H / RACE_ROWS;
+const LEFT_BASE = -CHART_W / 2 + 0.38;
+const TRACK_W = CHART_W - 0.85;
 
 interface BarSlot {
   label: string;
   color: number;
   mesh: THREE.Mesh;
-  nameLabel: THREE.Object3D;
-  valueLabel: THREE.Object3D;
+  nameLabel: CSS2DObject;
+  valueLabel: CSS2DObject;
   display: number;
   targetY: number;
   currentY: number;
@@ -39,21 +41,23 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
   frames[0]!.entries.forEach((e, i) => colorByLabel.set(e.label, colorAt(i, e.color, accent)));
 
   const raceState = { period: frames[0]!.time, progress: 0 };
-  const barDepth = 0.38;
-  const trackW = CHART_W - 0.6;
+  const barDepth = 0.4;
+  const barH = SLOT_H * 0.76;
 
   function ensureSlot(label: string): BarSlot {
     let slot = slots.get(label);
     if (slot) return slot;
     const color = colorByLabel.get(label) ?? accent;
-    const bar = makeBarMesh(0.35, SLOT_H * 0.74, barDepth, color);
-    bar.position.set(-CHART_W / 2 + 0.2, CHART_FLOOR_Y + SLOT_H / 2, 0);
+    const bar = makeBarMesh(0.4, barH, barDepth, color);
+    bar.position.set(LEFT_BASE + 0.2, CHART_FLOOR_Y + SLOT_H / 2, 0);
     root.add(bar);
     const nameLabel = make3dLabel(label, "category", 9);
-    nameLabel.position.set(-0.2, 0, 0);
+    nameLabel.center.set(0, 0.5);
+    nameLabel.position.set(0.28, 0, 0.12);
     bar.add(nameLabel);
     const valueLabel = make3dLabel("0", "value", 9);
-    valueLabel.position.set(0, SLOT_H * 0.38, 0);
+    valueLabel.center.set(1, 0.5);
+    valueLabel.position.set(0, 0, 0.12);
     bar.add(valueLabel);
     slot = {
       label,
@@ -71,8 +75,15 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
 
   const maxVal = () => Math.max(...frames.flatMap((f) => f.entries.map((e) => e.value)), 1);
 
-  function setValueLabel(slot: BarSlot, value: number) {
-    const el = (slot.valueLabel as THREE.Object3D & { element: HTMLElement }).element;
+  function layoutSlot(slot: BarSlot, value: number) {
+    const max = maxVal();
+    const w = Math.max(0.55, (value / max) * TRACK_W);
+    slot.mesh.geometry.dispose();
+    slot.mesh.geometry = new THREE.BoxGeometry(w, barH, barDepth);
+    slot.mesh.position.x = LEFT_BASE + w / 2;
+    slot.nameLabel.position.set(0.32, 0, 0.12);
+    slot.valueLabel.position.set(w / 2 - 0.2, 0, 0.12);
+    const el = slot.valueLabel.element;
     if (el) el.textContent = String(Math.round(value));
   }
 
@@ -89,20 +100,11 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
       map.set(e.label, prev + (e.value - prev) * (f1 === f0 ? 0 : t));
     }
     const ranked = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, RACE_ROWS);
-    const max = maxVal();
     ranked.forEach(([label, value], rank) => {
       const slot = ensureSlot(label);
       slot.display = value;
       slot.targetY = CHART_FLOOR_Y + (RACE_ROWS - 1 - rank) * SLOT_H + SLOT_H / 2;
-      const w = Math.max(0.45, (value / max) * trackW);
-      const h = SLOT_H * 0.74;
-      slot.mesh.geometry.dispose();
-      slot.mesh.geometry = new THREE.BoxGeometry(w, h, barDepth);
-      slot.mesh.scale.set(1, Math.max(0.01, slot.mesh.scale.y), 1);
-      slot.mesh.position.x = -CHART_W / 2 + w / 2 + 0.15;
-      slot.nameLabel.position.set(-w / 2 - 0.22, 0, 0);
-      slot.valueLabel.position.set(0, h / 2 + 0.12, 0);
-      setValueLabel(slot, value);
+      layoutSlot(slot, value);
       slot.mesh.visible = true;
     });
     for (const slot of slots.values()) {
@@ -120,11 +122,16 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
     const a = easeOut(arrival);
     if (duration <= 0) {
       applyFrame(frames.length - 1);
+      for (const slot of slots.values()) {
+        slot.currentY = slot.targetY;
+        slot.mesh.position.y = slot.targetY;
+        slot.mesh.scale.y = 1;
+      }
+      return;
     } else {
       if (!startMs) startMs = elapsedMs;
       const prog = Math.min(1, (elapsedMs - startMs) / duration);
-      const framePos = prog * (frames.length - 1);
-      applyFrame(framePos);
+      applyFrame(prog * (frames.length - 1));
     }
     for (const slot of slots.values()) {
       slot.currentY += (slot.targetY - slot.currentY) * 0.16;

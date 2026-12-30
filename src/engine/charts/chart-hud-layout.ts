@@ -1,8 +1,18 @@
 import type { ViewportInfo } from "../../../worlds/types.js";
+import type { ChartSlide } from "../../schema/chart-slides.js";
 
 export interface ChartHudLayoutOptions {
   hasSidePanel: boolean;
   barRace: boolean;
+  elevationDeg?: number;
+}
+
+export function chartHudLayoutFor(slide: ChartSlide): ChartHudLayoutOptions {
+  return {
+    hasSidePanel: slide.type === "bar" || slide.type === "table" || slide.type === "bar-race",
+    barRace: slide.type === "bar-race",
+    elevationDeg: slide.type === "pie" ? 28 : undefined,
+  };
 }
 
 /** Normalised viewport margins (0–1) reserved for DOM HUD — chart camera fits the remainder. */
@@ -14,9 +24,9 @@ export function chartHudMargins(
 
   if (portrait) {
     return {
-      left: 0.02,
+      left: 0.045,
       top: 0.11,
-      right: 0.02,
+      right: 0.045,
       bottom: options.hasSidePanel ? 0.24 : 0.08,
     };
   }

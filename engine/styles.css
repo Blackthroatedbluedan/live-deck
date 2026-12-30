@@ -356,17 +356,28 @@ body {
 
 .chart-3d-label-value {
   color: #ffffff;
-  font-size: clamp(12px, 2.4vw, 17px);
+  font-size: clamp(15px, 4.1vw, 21px);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .chart-3d-label-category {
-  color: #f1f5f9;
-  font-size: clamp(12px, 2vw, 15px);
+  color: #f8fafc;
+  font-size: clamp(14px, 3.6vw, 18px);
+  font-weight: 700;
   white-space: normal;
   word-break: break-word;
-  max-width: 5.5rem;
+  max-width: 6.5rem;
+}
+
+.chart-3d-label-wrap,
+.chart-timeline-event {
+  max-width: 5.25rem;
+  white-space: normal;
+  line-height: 1.2;
+  font-size: clamp(14px, 3.6vw, 16px);
+  font-weight: 700;
 }
 
 .chart-3d-label-axis {
