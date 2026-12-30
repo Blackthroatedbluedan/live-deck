@@ -18,6 +18,8 @@ export interface WorldStop {
   group?: THREE.Group;
   /** Parent for the slide holo-panel in world space. */
   panelMount?: THREE.Group;
+  /** WebGL chart geometry for data slides. */
+  chartMount?: THREE.Group;
   /** Accent color for this stop. */
   accent?: number;
 }

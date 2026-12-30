@@ -27,6 +27,57 @@ live-deck turns **one content file** (YAML or JSON) into **one offline HTML file
 | `kpi` | `value`, optional `unit`, `delta`, `footnote` |
 | `closing` | `title`, optional `subtitle`, `buttons[]` with `text` + `href` |
 
+## Chart slides (PR 2 — 3D geometry + holo labels)
+
+Chart slides render **real WebGL geometry** on each stop’s `chart-mount` (not flat SVG). Values and axis text are projected into the holo panel via the shared **label manager** (overlap / overflow checked in CI).
+
+| type | Purpose | Key fields |
+|------|---------|------------|
+| `table` | 3D cell bars | `headers[]`, `rows[][]` (string or number cells) |
+| `timeline` | Milestone pillars | `events[]` with `label`, optional `year`, `detail` |
+| `process` | Step blocks | `steps[]` with `title`, optional `detail` |
+| `comparison` | Side-by-side bars | `items[]` with `label`, `value` |
+| `bar` | Grouped or stacked extruded bars | `variant`: `grouped` \| `stacked`, `categories[]`, `series[]` (`name`, `values[]`, optional `color`), optional `xLabel` / `yLabel` |
+| `line-area` | 3D tube / extruded ribbon | `labels[]`, `series[]`, `fill` (default true) |
+| `pie` | Extruded slices | `slices[]` (`label`, `value`, optional `color`), `donut` |
+| `waterfall` | Signed step columns | `steps[]` (`label`, `value`, optional `subtotal: true`) |
+| `scatter` | 3D points by x/y/z | `points[]` (`x`, `y`, optional `z`, optional `label`), optional axis labels |
+| `funnel` | Tapered stages | `stages[]` (`label`, `value`, optional `color`) |
+| `gauge` | Arc + needle | `value`, `min`, `max`, optional `unit`, `label` |
+| `bar-race` | Animated ranking bars | `frames[]` each with `time` and `entries[]` (`label`, `value`, optional `color`), optional `durationMs`, `autoplay` |
+
+All chart types accept optional `title`, `subtitle`, `id`, `notes`, `transition`.
+
+Example (fictional data only):
+
+```yaml
+- type: bar
+  id: signals
+  title: Signal by band
+  variant: grouped
+  categories: [Alpha, Beta, Gamma]
+  series:
+    - { name: Ship A, values: [42, 58, 51] }
+    - { name: Ship B, values: [38, 49, 63] }
+  yLabel: Strength
+
+- type: bar-race
+  id: race
+  title: Sector leaderboard
+  durationMs: 12000
+  frames:
+    - time: "2189"
+      entries:
+        - { label: Orbit A, value: 12 }
+        - { label: Orbit B, value: 18 }
+    - time: "2204"
+      entries:
+        - { label: Orbit B, value: 54 }
+        - { label: Orbit A, value: 46 }
+```
+
+Full gallery: `examples/lumen-chart-gallery.yaml` → `npm run build:examples`.
+
 Rich text: plain string, Markdown links `[label](url)`, or arrays mixing strings and `{ text, href }`.
 
 Optional per slide: `id`, `notes` (presenter), `fragment` (bullets), `transition` (`warp` | `fly`).

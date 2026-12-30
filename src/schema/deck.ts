@@ -1,4 +1,18 @@
 import { z } from "zod";
+import {
+  barChartSchema,
+  barRaceChartSchema,
+  comparisonChartSchema,
+  funnelChartSchema,
+  gaugeChartSchema,
+  lineAreaChartSchema,
+  pieChartSchema,
+  processChartSchema,
+  scatterChartSchema,
+  tableChartSchema,
+  timelineChartSchema,
+  waterfallChartSchema,
+} from "./chart-slides.js";
 
 /** Inline link — also used later for 3D object hotspots. */
 export const linkSchema = z.object({
@@ -98,6 +112,18 @@ export const slideSchema = z.discriminatedUnion("type", [
   imageSlideSchema,
   kpiSlideSchema,
   closingSlideSchema,
+  tableChartSchema,
+  timelineChartSchema,
+  processChartSchema,
+  comparisonChartSchema,
+  barChartSchema,
+  lineAreaChartSchema,
+  pieChartSchema,
+  waterfallChartSchema,
+  scatterChartSchema,
+  funnelChartSchema,
+  gaugeChartSchema,
+  barRaceChartSchema,
 ]);
 
 export const deckSchema = z.object({

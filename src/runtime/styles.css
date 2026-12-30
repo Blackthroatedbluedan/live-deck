@@ -216,6 +216,65 @@ body {
   font-size: clamp(14px, 2vw, 0.9rem);
 }
 
+.slide-chart {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.slide-chart .chart-title {
+  margin: 0 0 0.25em;
+  font-size: clamp(1rem, 3.2vw, 1.35rem);
+  flex: 0 0 auto;
+}
+
+.slide-chart .chart-subtitle {
+  margin: 0 0 0.35em;
+  color: var(--muted);
+  font-size: clamp(14px, 2.2vw, 0.92rem);
+  flex: 0 0 auto;
+}
+
+.chart-label-stage {
+  position: relative;
+  width: 100%;
+  min-height: clamp(44px, 11vh, 76px);
+  margin-top: 0.1rem;
+  overflow: hidden;
+}
+
+.chart-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: clamp(11px, 1.85vw, 12px);
+  line-height: 1.15;
+  padding: 0.1em 0.32em;
+  border-radius: 4px;
+  background: rgba(4, 6, 16, 0.72);
+  border: 1px solid rgba(110, 231, 255, 0.15);
+  max-width: min(42%, 9.5rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.chart-label-value {
+  color: #8ef6ff;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.chart-label-axis {
+  color: var(--muted);
+  font-size: clamp(11px, 1.9vw, 12px);
+}
+
+.chart-label-legend {
+  color: var(--accent2);
+  font-size: clamp(11px, 1.9vw, 12px);
+}
+
 .btn-row {
   display: flex;
   flex-wrap: wrap;

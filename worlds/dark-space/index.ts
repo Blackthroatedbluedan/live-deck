@@ -53,6 +53,12 @@ export const darkSpaceWorld: WorldModule = {
       const panelMount = new THREE.Group();
       group.add(panelMount);
 
+      const chartMount = new THREE.Group();
+      chartMount.name = "chart-mount";
+      chartMount.position.set(-0.2, 0.05, 0.55);
+      chartMount.scale.setScalar(0.92);
+      group.add(chartMount);
+
       const backdrop = new THREE.Mesh(
         new THREE.CircleGeometry(1.35, 48),
         new THREE.MeshBasicMaterial({
@@ -83,6 +89,7 @@ export const darkSpaceWorld: WorldModule = {
         bounds,
         group,
         panelMount,
+        chartMount,
         accent: color,
       });
     }

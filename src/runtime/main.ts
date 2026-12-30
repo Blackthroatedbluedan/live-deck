@@ -27,6 +27,9 @@ import {
   getPanelWidthMax,
   getViewportInfo,
 } from "../engine/viewport.js";
+import { ChartHost } from "../engine/charts/chart-host.js";
+import { layoutChartLabelsInStage } from "../engine/charts/chart-labels.js";
+import { isChartSlide } from "../schema/chart-slides.js";
 import { getWorld } from "../engine/world-registry.js";
 import type { CameraPose } from "../../worlds/types.js";
 
@@ -111,7 +114,7 @@ function boot() {
   const camForward = new THREE.Vector3();
 
   const layoutManager = new LayoutManager();
-  layoutManager.setMargins({ top: 4, right: 4, bottom: 4, left: 4 });
+  layoutManager.setMargins({ top: 0, right: 0, bottom: 0, left: 0 });
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -127,6 +130,12 @@ function boot() {
   const cssScene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
   const stops = worldMod.build(scene, deck.slides.length, { seed: hashSeed(deck.meta.title) });
+  const chartHosts = stops.map((stop) => {
+    const host = new ChartHost();
+    if (stop.chartMount) host.attach(stop.chartMount);
+    return host;
+  });
+  let lastRaceLabelRefresh = 0;
 
   const holo = new HoloSlidePanel();
   cssScene.add(holo.object);
@@ -153,8 +162,14 @@ function boot() {
   function fitHoloPanel() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const short = Math.min(w, h);
     const maxW = getPanelWidthMax(w, h);
     const limits = getPanelHeightLimits(w, h);
+    const slide = deck.slides[slideIndex]!;
+    if (isChartSlide(slide)) {
+      limits.max = Math.round(Math.min(h * 0.52, limits.max * 1.42));
+      limits.min = Math.min(limits.min, Math.round(short * 0.26));
+    }
     return holo.fitContent(maxW, limits.min, limits.max);
   }
 
@@ -241,11 +256,25 @@ function boot() {
     updateSlideDom();
   }
 
+  function syncChartsForSlide() {
+    chartHosts.forEach((host, i) => {
+      if (i === slideIndex) {
+        host.show();
+        const stop = stops[i]!;
+        host.setSlide(deck.slides[i]!, stop.accent ?? 0x6ee7ff, testMode || reducedMotion);
+      } else {
+        host.hide();
+      }
+    });
+  }
+
   function renderSlideContent() {
     const slide = deck.slides[slideIndex]!;
     const maxFrag = maxFragmentSteps(slide);
     const step = Math.min(fragmentStep, maxFrag);
-    holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
+    syncChartsForSlide();
+    const labels = chartHosts[slideIndex]?.getLabels() ?? [];
+    holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }, labels));
     hud.textContent = `${slideIndex + 1} / ${deck.slides.length}`;
     progress.style.width = `${((slideIndex + 1) / deck.slides.length) * 100}%`;
 
@@ -268,6 +297,10 @@ function boot() {
         holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
       }
       cssRenderer.render(cssScene, camera);
+      if (isChartSlide(deck.slides[slideIndex]!)) {
+        const stage = holo.inner.querySelector<HTMLElement>(".chart-label-stage");
+        layoutChartLabelsInStage(stage);
+      }
       measureDom();
     });
   }
@@ -290,6 +323,7 @@ function boot() {
     root.querySelectorAll<HTMLElement>("[data-layout-id]").forEach((el) => {
       const id = el.dataset.layoutId;
       if (!id) return;
+      if (el.classList.contains("chart-label")) return;
       const box = offsetWithinRoot(el, root);
       layoutManager.register({
         id,
@@ -353,7 +387,6 @@ function boot() {
       holo.setReveal(flightProgress, flightProgress < 1, reducedMotion || testMode);
       cssRenderer.render(cssScene, camera);
     }
-    registerPanelLayoutRects();
     const cssPx = holo.getPanelCssPx();
     const pw = holo.inner.clientWidth || cssPx.width;
     const ph = holo.inner.clientHeight || cssPx.height;
@@ -371,14 +404,23 @@ function boot() {
         has3d: true,
       };
     }
+    const chartStage = isChartSlide(slide)
+      ? holo.inner.querySelector<HTMLElement>(".chart-label-stage")
+      : null;
+    const chartLayout = chartStage ? layoutChartLabelsInStage(chartStage) : null;
+    registerPanelLayoutRects();
     const m = layoutManager.measure(pw, ph, null);
     const innerOverflow =
       holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4;
 
+    const labelsOk = chartLayout ? !chartLayout.overlaps : !m.overlaps;
+    const overflowOk =
+      !innerOverflow && holo.inner.textContent.trim().length > 0 && !m.overflow;
+
     return {
       slideId: slideId(slide, slideIndex),
-      overflowOk: !m.overflow && !innerOverflow && holo.inner.textContent.trim().length > 0,
-      labelsOk: !m.overlaps,
+      overflowOk,
+      labelsOk,
       visibilityOk: vis.visibilityOk && vis.worldVisibleOk,
       worldVisibleOk: vis.worldVisibleOk,
       panelWidthFrac: vis.panelWidthFrac,
@@ -536,6 +578,27 @@ function boot() {
     if (mount) {
       holo.updateOrientation(camera, mount, flightProgress, flying());
       holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
+    }
+
+    const chartHost = chartHosts[slideIndex];
+    chartHost?.tick(elapsed, 1, flightProgress);
+    const activeSlide = deck.slides[slideIndex]!;
+    if (
+      !testMode &&
+      activeSlide.type === "bar-race" &&
+      flightProgress >= 1 &&
+      elapsed - lastRaceLabelRefresh > 450
+    ) {
+      lastRaceLabelRefresh = elapsed;
+      holo.setHtml(
+        renderSlideHtml(
+          activeSlide,
+          { slideIndex, fragmentStep: Math.min(fragmentStep, maxFragmentSteps(activeSlide)) },
+          chartHost?.getLabels() ?? [],
+        ),
+      );
+      fitHoloPanel();
+      layoutChartLabelsInStage(holo.inner.querySelector<HTMLElement>(".chart-label-stage"));
     }
 
     composer.render();

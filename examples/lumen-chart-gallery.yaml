@@ -1,0 +1,163 @@
+meta:
+  title: Lumen Chart Gallery
+  subtitle: Fictional metrics for layout testing
+  world: dark-space
+
+slides:
+  - type: title
+    id: gallery-intro
+    title: Lumen Chart Gallery
+    subtitle: Every 3D chart type in one fictional flight
+    badge: PR 2 · FICTIONAL
+
+  - type: table
+    id: quarters
+    title: Orbital uptime ledger
+    headers: [Region, Uptime, Drift, Crew]
+    rows:
+      - [Aurora Belt, 99.2, 0.03, 12]
+      - [Nebula Rim, 98.4, 0.07, 9]
+      - [Void Harbor, 97.8, 0.11, 15]
+
+  - type: timeline
+    id: timeline
+    title: Mission milestones
+    events:
+      - { year: 2189, label: First holo deck }
+      - { year: 2194, label: Warp-capable charts }
+      - { year: 2199, label: Bar race telemetry }
+      - { year: 2204, label: Open MIT engine }
+
+  - type: process
+    id: process
+    title: Launch sequence
+    steps:
+      - { title: Calibrate lens, detail: Align panel camera }
+      - { title: Warm thrusters }
+      - { title: Chart injection }
+      - { title: Present }
+
+  - type: comparison
+    id: compare
+    title: Beacon modes
+    items:
+      - { label: Pulse, value: 62 }
+      - { label: Sweep, value: 78 }
+      - { label: Steady, value: 54 }
+
+  - type: bar
+    id: bar-grouped
+    title: Signal by band
+    variant: grouped
+    xLabel: Band
+    yLabel: Strength
+    categories: [Alpha, Beta, Gamma]
+    series:
+      - { name: Ship A, values: [42, 58, 51], color: "#6ee7ff" }
+      - { name: Ship B, values: [38, 49, 63], color: "#a78bfa" }
+
+  - type: bar
+    id: bar-stacked
+    title: Stack composition
+    variant: stacked
+    categories: [Core, Ring, Edge]
+    series:
+      - { name: Matter, values: [30, 22, 18] }
+      - { name: Energy, values: [25, 28, 20] }
+      - { name: Data, values: [12, 16, 24] }
+
+  - type: line-area
+    id: line-area
+    title: Flux over orbit
+    fill: true
+    labels: [T0, T1, T2, T3, T4, T5]
+    series:
+      - { name: Flux, values: [12, 18, 15, 28, 24, 32], color: "#34d399" }
+
+  - type: pie
+    id: pie
+    title: Budget slice
+    donut: true
+    slices:
+      - { label: Research, value: 38 }
+      - { label: Flight, value: 27 }
+      - { label: Civic, value: 22 }
+      - { label: Reserve, value: 13 }
+
+  - type: waterfall
+    id: waterfall
+    title: Quarter bridge
+    steps:
+      - { label: Start, value: 100, subtotal: true }
+      - { label: Growth, value: 24 }
+      - { label: Drag, value: -18 }
+      - { label: Windfall, value: 11 }
+      - { label: End, value: 0, subtotal: true }
+
+  - type: scatter
+    id: scatter
+    title: Drift field
+    xLabel: Span
+    yLabel: Height
+    points:
+      - { x: 2, y: 4, z: 1, label: A1 }
+      - { x: 5, y: 7, z: 2, label: B2 }
+      - { x: 8, y: 3, z: 1.5 }
+      - { x: 3, y: 9, z: 3 }
+      - { x: 9, y: 6, z: 2.2 }
+      - { x: 6, y: 5, z: 1.8 }
+
+  - type: funnel
+    id: funnel
+    title: Visitor funnel
+    stages:
+      - { label: Impressions, value: 1000 }
+      - { label: Engaged, value: 420 }
+      - { label: Trials, value: 180 }
+      - { label: Adopters, value: 62 }
+
+  - type: gauge
+    id: gauge
+    title: Shield charge
+    value: 72
+    min: 0
+    max: 100
+    unit: "%"
+    label: Nominal band
+
+  - type: bar-race
+    id: bar-race
+    title: Fictional sector output race
+    subtitle: Values are invented for demo only
+    durationMs: 16000
+    autoplay: true
+    frames:
+      - time: "Cycle 1"
+        entries:
+          - { label: Zephyr, value: 42 }
+          - { label: Coral, value: 38 }
+          - { label: Drift, value: 35 }
+          - { label: Mica, value: 30 }
+      - time: "Cycle 2"
+        entries:
+          - { label: Zephyr, value: 48 }
+          - { label: Coral, value: 44 }
+          - { label: Mica, value: 41 }
+          - { label: Drift, value: 36 }
+      - time: "Cycle 3"
+        entries:
+          - { label: Mica, value: 55 }
+          - { label: Coral, value: 52 }
+          - { label: Zephyr, value: 49 }
+          - { label: Drift, value: 40 }
+      - time: "Cycle 4"
+        entries:
+          - { label: Mica, value: 62 }
+          - { label: Zephyr, value: 58 }
+          - { label: Coral, value: 54 }
+          - { label: Drift, value: 46 }
+
+  - type: closing
+    id: gallery-close
+    title: End of gallery
+    subtitle: All chart types above are fictional.
