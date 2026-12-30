@@ -1,0 +1,77 @@
+meta:
+  title: Lumen Arc Overview
+  subtitle: Fictional quarterly briefing
+  author: Lumen Arc Analytics
+  world: dark-space
+
+slides:
+  - type: title
+    id: intro
+    title: Lumen Arc Overview
+    subtitle: A made-up story about clarity in the cosmos of data
+    badge: Q4 · Fictional
+    notes: Welcome — remind audience all figures are illustrative only.
+
+  - type: section
+    id: journey
+    title: The journey ahead
+    subtitle: Three chapters, one continuous flight through the deck
+    transition: warp
+    notes: Warp drop-out — new chapter in the journey.
+
+  - type: bullets
+    id: pillars
+    title: What we ship
+    transition: fly
+    fragment: true
+    bullets:
+      - "Orbit dashboards that stay readable on any screen"
+      - "Camera flights that feel intentional, not disorienting"
+      - "[Docs for agents](https://example.com/docs) so decks are data, not code"
+    notes: Build bullets one click at a time.
+
+  - type: two-column
+    id: split
+    title: Build vs buy
+    left: |
+      **Build** when you need a magical 3D journey and full control of the world.
+    right: |
+      **Buy** when slides are static and charts never leave the page.
+    notes: Keep pacing — don't rush the comparison.
+
+  - type: quote
+    id: quote
+    quote: "Presentations should feel like travel, not like flipping paper."
+    attribution: Alex Meridian, Chief Narrative Officer (fictional)
+    notes: Pause for effect after the quote lands.
+
+  - type: kpi
+    id: kpi
+    title: Signal strength
+    value: "98.6"
+    unit: "%"
+    delta: "+4.2 pts vs prior quarter (fictional)"
+    footnote: Measured across 12 imaginary regions.
+    notes: KPI is illustrative — no real customer data.
+
+  - type: image
+    id: diagram
+    title: Concept sketch
+    src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='280' viewBox='0 0 480 280'%3E%3Crect fill='%23080c18' width='480' height='280' rx='12'/%3E%3Ccircle cx='140' cy='140' r='52' fill='none' stroke='%236ee7ff' stroke-width='3'/%3E%3Ccircle cx='320' cy='100' r='36' fill='none' stroke='%23a78bfa' stroke-width='3'/%3E%3Cpath d='M192 140 H248' stroke='%23f472b6' stroke-width='3'/%3E%3Ctext x='24' y='40' fill='%2394a3b8' font-family='sans-serif' font-size='14'%3EFictional system map%3C/text%3E%3C/svg%3E"
+    alt: Stylized fictional orbit diagram
+    caption: Illustrative architecture — not a real product screenshot.
+    notes: Call out that assets can be embedded at build time.
+
+  - type: closing
+    id: close
+    title: Thank you
+    subtitle:
+      - "Questions? Reach us at "
+      - text: example.com
+        href: https://example.com
+    buttons:
+      - text: Read the docs
+        href: https://example.com/docs
+      - text: Stargazer blog
+        href: https://example.com/blog
+    notes: End slide — open for Q&A.
