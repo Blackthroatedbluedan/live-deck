@@ -305,7 +305,6 @@ function boot() {
   function measureVisibility() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const portrait = vh >= vw;
     const panelPx = holo.getPanelCssPx();
     const box = projectPanelBounds(holo.object, camera, panelPx, { width: vw, height: vh });
     const widthFrac = box.width / Math.max(vw, 1);
