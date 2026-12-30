@@ -1,0 +1,41 @@
+{
+  "name": "live-deck",
+  "version": "0.1.0",
+  "description": "3D presentation engine: one content file, one command, offline HTML",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "live-deck": "./bin/live-deck.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "engine",
+    "schema",
+    "worlds"
+  ],
+  "scripts": {
+    "build": "node scripts/build-engine.mjs && node scripts/export-schema.mjs",
+    "build:schema": "node scripts/export-schema.mjs",
+    "build:examples": "node scripts/build-examples.mjs",
+    "dev": "vite",
+    "test": "npm run build && npm run build:examples && node scripts/test-playwright.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.10.2",
+    "@types/three": "^0.171.0",
+    "esbuild": "^0.24.2",
+    "js-yaml": "^4.1.0",
+    "playwright": "^1.49.1",
+    "three": "^0.171.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "zod": "^3.24.1",
+    "zod-to-json-schema": "^3.24.1"
+  }
+}

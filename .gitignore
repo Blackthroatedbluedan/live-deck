@@ -1,0 +1,8 @@
+node_modules/
+dist/
+engine/bundle.js
+examples/dist/
+artifacts/
+*.html
+!index.html
+.DS_Store
