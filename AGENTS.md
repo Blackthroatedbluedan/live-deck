@@ -29,7 +29,9 @@ live-deck turns **one content file** (YAML or JSON) into **one offline HTML file
 
 Rich text: plain string, Markdown links `[label](url)`, or arrays mixing strings and `{ text, href }`.
 
-Optional per slide: `id`, `notes` (presenter), `fragment` (bullets).
+Optional per slide: `id`, `notes` (presenter), `fragment` (bullets), `transition` (`warp` | `fly`).
+
+**Transitions:** `warp` is a brief light-speed hop (star streaks + FOV punch + bloom on arrival). If omitted, the engine uses **warp** for section slides and jumps of more than one slide, and **fly** for adjacent slides. Respects `prefers-reduced-motion` (always flies).
 
 ## Presenter
 

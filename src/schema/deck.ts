@@ -20,6 +20,8 @@ const slideBase = {
   id: z.string().optional(),
   notes: z.string().optional(),
   fragment: z.boolean().optional(),
+  /** Camera transition when entering this slide (default: warp for section / long jumps). */
+  transition: z.enum(["warp", "fly"]).optional(),
 };
 
 export const titleSlideSchema = z.object({

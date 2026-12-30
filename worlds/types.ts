@@ -4,21 +4,22 @@ import type * as THREE from "three";
 export interface ViewportInfo {
   width: number;
   height: number;
-  /** Fraction of screen height (portrait) or width (landscape) reserved for slide text panel. */
-  textPanelFraction: number;
   devicePixelRatio: number;
+  /** Holo panel size in CSS pixels (used for fit + CSS3D). */
+  panelPx: { width: number; height: number };
 }
 
 /** One camera stop in the 3D world — maps 1:1 to a slide index. */
 export interface WorldStop {
   index: number;
   id: string;
-  /** World-space anchor the camera looks toward. */
   focus: THREE.Vector3;
-  /** Content bounding volume at this stop (for fit-to-box). */
   bounds: THREE.Box3;
-  /** Optional decorative root grouped at this stop. */
   group?: THREE.Group;
+  /** Parent for the slide holo-panel in world space. */
+  panelMount?: THREE.Group;
+  /** Accent color for this stop. */
+  accent?: number;
 }
 
 /** Camera pose for a stop at a given viewport. */
@@ -26,6 +27,18 @@ export interface CameraPose {
   position: THREE.Vector3;
   target: THREE.Vector3;
   fov: number;
+  roll?: number;
+}
+
+export interface WorldTickContext {
+  cameraPosition: THREE.Vector3;
+  /** Unit direction the camera faces (world space). */
+  cameraForward: THREE.Vector3;
+  activeIndex: number;
+  flying: boolean;
+  flightProgress: number;
+  transition: "warp" | "fly";
+  warp?: { progress: number; streak: number };
 }
 
 /**
@@ -36,17 +49,14 @@ export interface WorldModule {
   readonly id: string;
   readonly displayName: string;
 
-  /** Build scene graph for `stopCount` slides; return stop metadata. */
   build(
     scene: THREE.Scene,
     stopCount: number,
     options?: { seed?: number },
   ): WorldStop[];
 
-  /** Per-frame animation (particles, etc.). */
-  tick?(elapsed: number, activeIndex: number, stops: WorldStop[]): void;
+  tick?(elapsed: number, stops: WorldStop[], ctx: WorldTickContext): void;
 
-  /** Camera position/target fitting `bounds` into the non-text viewport region. */
   getCameraPose(stop: WorldStop, viewport: ViewportInfo): CameraPose;
 
   dispose?(): void;

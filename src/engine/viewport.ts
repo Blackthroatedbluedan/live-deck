@@ -1,42 +1,36 @@
 import type { ViewportInfo } from "../../worlds/types.js";
 
-export function getTextPanelFraction(width: number, height: number): number {
+export function getPanelPixelSize(width: number, height: number): { width: number; height: number } {
   const portrait = height >= width;
-  return portrait ? 0.42 : 0.36;
+  if (portrait) {
+    return {
+      width: Math.min(Math.round(width * 0.88), 380),
+      height: Math.min(Math.round(height * 0.42), 360),
+    };
+  }
+  if (width < 700) {
+    return {
+      width: Math.min(Math.round(width * 0.52), 400),
+      height: Math.min(Math.round(height * 0.72), 300),
+    };
+  }
+  return {
+    width: Math.min(Math.round(width * 0.38), 520),
+    height: Math.min(Math.round(height * 0.62), 400),
+  };
 }
 
 export function getViewportInfo(width: number, height: number, dpr: number): ViewportInfo {
   return {
     width,
     height,
-    textPanelFraction: getTextPanelFraction(width, height),
     devicePixelRatio: dpr,
+    panelPx: getPanelPixelSize(width, height),
   };
 }
 
-export function applyTextPanelLayout(panel: HTMLElement, width: number, height: number): void {
-  const portrait = height >= width;
-  const fraction = getTextPanelFraction(width, height);
-  panel.style.position = "absolute";
-  panel.style.boxSizing = "border-box";
-  panel.style.overflow = "auto";
-  (panel.style as CSSStyleDeclaration & { webkitOverflowScrolling?: string }).webkitOverflowScrolling =
-    "touch";
-
-  if (portrait) {
-    panel.style.left = "0";
-    panel.style.right = "0";
-    panel.style.bottom = "0";
-    panel.style.top = "auto";
-    panel.style.width = "100%";
-    panel.style.height = `${fraction * 100}%`;
-    panel.style.maxHeight = `${fraction * 100}%`;
-  } else {
-    panel.style.top = "0";
-    panel.style.right = "0";
-    panel.style.bottom = "0";
-    panel.style.left = "auto";
-    panel.style.width = `${fraction * 100}%`;
-    panel.style.height = "100%";
-  }
+export function adaptivePixelRatio(width: number, dpr: number): number {
+  if (width < 420) return Math.min(dpr, 1.25);
+  if (width < 900) return Math.min(dpr, 1.5);
+  return Math.min(dpr, 2);
 }

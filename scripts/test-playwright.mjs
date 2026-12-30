@@ -55,7 +55,14 @@ for (const deckFile of decks) {
 
     for (let i = 0; i < total; i++) {
       await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), i);
-      await page.waitForTimeout(400);
+      await page.waitForFunction(
+        () => {
+          const m = window.__LIVE_DECK__.measureSlide();
+          return m.overflowOk && m.labelsOk;
+        },
+        undefined,
+        { timeout: 15000 },
+      );
       const measure = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
 
       const row = {

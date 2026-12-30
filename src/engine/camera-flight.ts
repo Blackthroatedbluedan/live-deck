@@ -2,72 +2,89 @@ import * as THREE from "three";
 import type { CameraPose } from "../../worlds/types.js";
 import { easeInOutCubic } from "./camera-fit.js";
 
-export interface FlightKeyframe {
-  t: number;
-  pose: CameraPose;
+export interface FlightPathSet {
+  segment: THREE.CatmullRomCurve3;
+  target: THREE.CatmullRomCurve3;
+  fromIndex: number;
+  toIndex: number;
 }
 
 /**
- * Build a smooth camera path between slide stops using Catmull-Rom through positions,
- * with look-at targets interpolated separately.
+ * Dramatic arc between two stops with an outward swoop and extra samples for banking.
  */
-export function buildFlightPath(
-  poses: CameraPose[],
-  samplesPerSegment = 24,
-): { positions: THREE.CatmullRomCurve3; targets: THREE.CatmullRomCurve3 } {
-  const positions = poses.map((p) => p.position.clone());
-  const targets = poses.map((p) => p.target.clone());
+export function buildSegmentFlight(
+  from: CameraPose,
+  to: CameraPose,
+  options?: { arcScale?: number; seed?: number },
+): Omit<FlightPathSet, "fromIndex" | "toIndex"> {
+  const arc = options?.arcScale ?? 1;
+  const mid = from.position.clone().lerp(to.position, 0.5);
+  const up = new THREE.Vector3(0, 1, 0);
+  const travel = to.position.clone().sub(from.position);
+  const side = new THREE.Vector3().crossVectors(travel, up).normalize();
+  if (side.lengthSq() < 0.01) side.set(1, 0, 0);
+  const lift = new THREE.Vector3().crossVectors(side, travel.normalize()).normalize();
 
-  if (positions.length === 1) {
-    const p = positions[0]!;
-    const t = targets[0]!;
-    return {
-      positions: new THREE.CatmullRomCurve3([p, p.clone().add(new THREE.Vector3(0, 0, 0.01))]),
-      targets: new THREE.CatmullRomCurve3([t, t.clone()]),
-    };
-  }
+  const swoop = mid
+    .clone()
+    .add(side.multiplyScalar((4 + travel.length() * 0.15) * arc))
+    .add(lift.multiplyScalar(2.5 * arc))
+    .add(new THREE.Vector3(0, 1.8 * arc, 0));
 
-  const densePos: THREE.Vector3[] = [];
-  const denseTar: THREE.Vector3[] = [];
-  const posCurve = new THREE.CatmullRomCurve3(positions, false, "centripetal");
-  const tarCurve = new THREE.CatmullRomCurve3(targets, false, "centripetal");
-  const segments = (positions.length - 1) * samplesPerSegment;
+  const nearFrom = from.position.clone().lerp(swoop, 0.35);
+  const nearTo = to.position.clone().lerp(swoop, 0.35);
 
-  for (let i = 0; i <= segments; i++) {
-    const u = i / segments;
-    densePos.push(posCurve.getPoint(u));
-    denseTar.push(tarCurve.getPoint(u));
-  }
+  const positions = [from.position, nearFrom, swoop, nearTo, to.position];
+  const targetMid = from.target.clone().lerp(to.target, 0.5);
+  const targets = [
+    from.target,
+    from.target.clone().lerp(targetMid, 0.4),
+    targetMid,
+    to.target.clone().lerp(targetMid, 0.4),
+    to.target,
+  ];
 
   return {
-    positions: new THREE.CatmullRomCurve3(densePos),
-    targets: new THREE.CatmullRomCurve3(denseTar),
+    segment: new THREE.CatmullRomCurve3(positions, false, "centripetal"),
+    target: new THREE.CatmullRomCurve3(targets, false, "centripetal"),
   };
 }
 
-export function sampleFlight(
-  paths: ReturnType<typeof buildFlightPath>,
-  fromIndex: number,
-  toIndex: number,
+export function sampleSegmentFlight(
+  paths: Omit<FlightPathSet, "fromIndex" | "toIndex">,
   progress: number,
-  totalStops: number,
+  fromFov: number,
+  toFov: number,
 ): CameraPose {
-  const n = totalStops;
-  if (n <= 1) {
-    return {
-      position: paths.positions.getPoint(0),
-      target: paths.targets.getPoint(0),
-      fov: 50,
-    };
-  }
+  const e = easeInOutCubic(Math.max(0, Math.min(1, progress)));
+  const position = paths.segment.getPoint(e);
+  const target = paths.target.getPoint(e);
 
-  const fromT = fromIndex / (n - 1);
-  const toT = toIndex / (n - 1);
-  const segT = fromT + (toT - fromT) * easeInOutCubic(progress);
+  const eps = 0.02;
+  const p0 = paths.segment.getPoint(Math.max(0, e - eps));
+  const p1 = paths.segment.getPoint(Math.min(1, e + eps));
+  const tangent = p1.clone().sub(p0).normalize();
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(tangent, worldUp).normalize();
+  const roll = Math.atan2(right.y, right.length()) * 0.55 * Math.sin(e * Math.PI);
 
   return {
-    position: paths.positions.getPoint(segT),
-    target: paths.targets.getPoint(segT),
-    fov: 50,
+    position,
+    target,
+    fov: fromFov + (toFov - fromFov) * e,
+    roll,
   };
+}
+
+/** Global tour path for ambient motion / long jumps (optional). */
+export function buildTourPath(poses: CameraPose[]): THREE.CatmullRomCurve3 {
+  if (poses.length <= 1) {
+    const p = poses[0]?.position ?? new THREE.Vector3();
+    return new THREE.CatmullRomCurve3([p, p.clone().add(new THREE.Vector3(0, 0.1, 0))]);
+  }
+  return new THREE.CatmullRomCurve3(
+    poses.map((p) => p.position.clone()),
+    false,
+    "centripetal",
+  );
 }

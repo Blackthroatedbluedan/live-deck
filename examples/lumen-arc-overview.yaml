@@ -16,11 +16,13 @@ slides:
     id: journey
     title: The journey ahead
     subtitle: Three chapters, one continuous flight through the deck
-    notes: Transition line before metrics.
+    transition: warp
+    notes: Warp drop-out — new chapter in the journey.
 
   - type: bullets
     id: pillars
     title: What we ship
+    transition: fly
     fragment: true
     bullets:
       - "Orbit dashboards that stay readable on any screen"

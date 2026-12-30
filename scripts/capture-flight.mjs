@@ -18,11 +18,13 @@ const page = await context.newPage();
 await page.goto("file://" + deck, { waitUntil: "load", timeout: 120000 });
 await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
 
-for (let i = 0; i < 5; i++) {
+// Warp to section, fly adjacent, warp jump to KPI
+const hops = [0, 1, 2, 5];
+for (const i of hops) {
   await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), i);
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(i === 5 ? 2200 : 1500);
 }
 
 await context.close();
 await browser.close();
-console.log("Flight recording saved under docs/images (webm from Playwright)");
+console.log("Flight recording (warp + fly) saved under docs/images/");

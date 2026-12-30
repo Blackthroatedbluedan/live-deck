@@ -32,11 +32,11 @@ export function buildHtml(deckPath: string, options: BuildHtmlOptions): string {
 </head>
 <body>
   <div id="app">
-    <div id="canvas-host" aria-hidden="true"></div>
+    <div id="canvas-host"></div>
+    <div id="css-host" aria-live="polite"></div>
     <div id="progress" style="width:0%"></div>
     <div id="hud" aria-live="polite">1 / 1</div>
     <button type="button" id="notes-toggle" aria-label="Toggle speaker notes">Notes</button>
-    <div id="slide-panel" aria-live="polite"></div>
     <div id="nav-tap" aria-hidden="true">
       <div id="tap-back" title="Previous"></div>
       <div></div>

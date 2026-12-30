@@ -47,6 +47,13 @@
                   "fragment": {
                     "type": "boolean"
                   },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
+                  },
                   "type": {
                     "type": "string",
                     "const": "title"
@@ -79,6 +86,13 @@
                   "fragment": {
                     "type": "boolean"
                   },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
+                  },
                   "type": {
                     "type": "string",
                     "const": "section"
@@ -107,6 +121,13 @@
                   },
                   "fragment": {
                     "type": "boolean"
+                  },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
                   },
                   "type": {
                     "type": "string",
@@ -170,6 +191,13 @@
                   },
                   "fragment": {
                     "type": "boolean"
+                  },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
                   },
                   "type": {
                     "type": "string",
@@ -264,6 +292,13 @@
                   "fragment": {
                     "type": "boolean"
                   },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
+                  },
                   "type": {
                     "type": "string",
                     "const": "quote"
@@ -323,6 +358,13 @@
                   "fragment": {
                     "type": "boolean"
                   },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
+                  },
                   "type": {
                     "type": "string",
                     "const": "image"
@@ -357,6 +399,13 @@
                   },
                   "fragment": {
                     "type": "boolean"
+                  },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
                   },
                   "type": {
                     "type": "string",
@@ -428,6 +477,13 @@
                   },
                   "fragment": {
                     "type": "boolean"
+                  },
+                  "transition": {
+                    "type": "string",
+                    "enum": [
+                      "warp",
+                      "fly"
+                    ]
                   },
                   "type": {
                     "type": "string",

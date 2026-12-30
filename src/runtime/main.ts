@@ -2,16 +2,24 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import type { Deck } from "../schema/deck.js";
-import { buildFlightPath, sampleFlight } from "../engine/camera-flight.js";
-import { lerpCamera } from "../engine/camera-fit.js";
-import { collectLayoutRects, LayoutManager } from "../engine/layout-manager.js";
+import { buildSegmentFlight, sampleSegmentFlight } from "../engine/camera-flight.js";
+import { easeInOutCubic, lerpCamera } from "../engine/camera-fit.js";
+import {
+  resolveTransition,
+  warpIntensity,
+  WARP_DURATION_MS,
+  type TransitionKind,
+} from "../engine/transition-resolve.js";
+import { HoloSlidePanel } from "../engine/holo-panel.js";
+import { LayoutManager } from "../engine/layout-manager.js";
 import {
   maxFragmentSteps,
   renderSlideHtml,
   slideId,
 } from "../engine/slide-renderer.js";
-import { applyTextPanelLayout, getViewportInfo } from "../engine/viewport.js";
+import { adaptivePixelRatio, getViewportInfo } from "../engine/viewport.js";
 import { getWorld } from "../engine/world-registry.js";
 import type { CameraPose } from "../../worlds/types.js";
 
@@ -48,16 +56,27 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function applyCameraPose(camera: THREE.PerspectiveCamera, pose: CameraPose) {
+  camera.position.copy(pose.position);
+  camera.fov = pose.fov;
+  camera.updateProjectionMatrix();
+  camera.lookAt(pose.target);
+  if (pose.roll) {
+    camera.rotateZ(pose.roll);
+  }
+}
+
 function boot() {
   const deck = getDeck();
   const worldMod = getWorld(deck.meta.world ?? "dark-space");
   const testMode = new URLSearchParams(location.search).get("test") === "1";
+  const reducedMotion = prefersReducedMotion();
   const presenter =
     new URLSearchParams(location.search).get("presenter") === "1" ||
     new URLSearchParams(location.search).get("notes") === "1";
 
   const canvasHost = document.getElementById("canvas-host")!;
-  const panel = document.getElementById("slide-panel")!;
+  const cssHost = document.getElementById("css-host")!;
   const hud = document.getElementById("hud")!;
   const progress = document.getElementById("progress")!;
   const presenterPanel = document.getElementById("presenter-panel")!;
@@ -71,89 +90,91 @@ function boot() {
   let flightProgress = 1;
   let flightFrom = 0;
   let flightTo = 0;
+  let segmentPaths: ReturnType<typeof buildSegmentFlight> | null = null;
+  let fromPose: CameraPose | null = null;
+  let toPose: CameraPose | null = null;
+  let flightMode: TransitionKind = "fly";
+  const FLY_DURATION_MS = 2100;
+  const bloomBase = { strength: 0.62, exposure: 1.15 };
+  const camForward = new THREE.Vector3();
+
   const layoutManager = new LayoutManager();
+  layoutManager.setMargins({ top: 4, right: 4, bottom: 4, left: 4 });
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.15;
+
+  const cssRenderer = new CSS3DRenderer();
+  cssRenderer.domElement.className = "css3d-layer";
+
   canvasHost.appendChild(renderer.domElement);
+  cssHost.appendChild(cssRenderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
+  const cssScene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
   const stops = worldMod.build(scene, deck.slides.length, { seed: hashSeed(deck.meta.title) });
+
+  const holo = new HoloSlidePanel();
+  cssScene.add(holo.object);
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.35, 0.15);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.62, 0.4, 0.12);
   composer.addPass(bloom);
 
   const poses: CameraPose[] = [];
   function recomputePoses() {
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+    holo.setPixelSize(vp.panelPx.width, vp.panelPx.height, vp.width);
     poses.length = 0;
     for (const stop of stops) {
       poses.push(worldMod.getCameraPose(stop, vp));
     }
   }
-  recomputePoses();
 
-  let flightPaths = buildFlightPath(poses);
-  let currentPose = poses[0]!;
+  let currentPose = poses[0] ?? { position: new THREE.Vector3(0, 0, 8), target: new THREE.Vector3(), fov: 48 };
+
+  function startFlight(from: number, to: number) {
+    flightFrom = from;
+    flightTo = to;
+    flightMode = resolveTransition(deck, from, to);
+    if (reducedMotion) flightMode = "fly";
+    flightProgress = testMode || reducedMotion ? 1 : 0;
+    fromPose = poses[flightFrom] ?? currentPose;
+    toPose = poses[flightTo] ?? currentPose;
+    const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
+    segmentPaths = buildSegmentFlight(fromPose, toPose, { arcScale: arc });
+  }
 
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    applyTextPanelLayout(panel, w, h);
+    const dpr = adaptivePixelRatio(w, window.devicePixelRatio);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    cssRenderer.setSize(w, h);
+    renderer.domElement.style.width = `${w}px`;
+    renderer.domElement.style.height = `${h}px`;
 
-    const portrait = h >= w;
-    const frac = portrait ? 0.42 : 0.36;
-    const viewW = portrait ? w : w * (1 - frac);
-    const viewH = portrait ? h * (1 - frac) : h;
-
-    renderer.setSize(viewW, viewH, false);
-    renderer.domElement.style.position = "absolute";
-    renderer.domElement.style.left = "0";
-    renderer.domElement.style.top = "0";
-    if (portrait) {
-      renderer.domElement.style.width = `${viewW}px`;
-      renderer.domElement.style.height = `${viewH}px`;
-    } else {
-      renderer.domElement.style.width = `${viewW}px`;
-      renderer.domElement.style.height = `${h}px`;
-    }
-
-    camera.aspect = viewW / Math.max(viewH, 1);
+    camera.aspect = w / Math.max(h, 1);
     camera.updateProjectionMatrix();
-    bloom.setSize(viewW * renderer.getPixelRatio(), viewH * renderer.getPixelRatio());
-    composer.setSize(viewW, viewH);
+    bloom.setSize(w * dpr, h * dpr);
+    composer.setSize(w, h);
 
     recomputePoses();
-    flightPaths = buildFlightPath(poses);
-    applyCamera(poses[slideIndex] ?? currentPose);
+    if (flightProgress >= 1) {
+      applyCameraPose(camera, poses[slideIndex] ?? currentPose);
+    }
     updateSlideDom();
-  }
-
-  function applyCamera(pose: CameraPose) {
-    camera.position.copy(pose.position);
-    camera.fov = pose.fov;
-    camera.updateProjectionMatrix();
-    camera.lookAt(pose.target);
-    currentPose = pose;
-  }
-
-  function startFlight(to: number) {
-    flightFrom = slideIndex;
-    flightTo = to;
-    flightProgress = 0;
-    if (prefersReducedMotion()) flightProgress = 1;
   }
 
   function renderSlideContent() {
     const slide = deck.slides[slideIndex]!;
     const maxFrag = maxFragmentSteps(slide);
     const step = Math.min(fragmentStep, maxFrag);
-    panel.innerHTML = renderSlideHtml(slide, { slideIndex, fragmentStep: step });
+    holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
     hud.textContent = `${slideIndex + 1} / ${deck.slides.length}`;
     progress.style.width = `${((slideIndex + 1) / deck.slides.length) * 100}%`;
 
@@ -167,24 +188,72 @@ function boot() {
 
   function updateSlideDom() {
     renderSlideContent();
-    requestAnimationFrame(measureDom);
+    requestAnimationFrame(() => {
+      cssRenderer.render(cssScene, camera);
+      measureDom();
+    });
+  }
+
+  function offsetWithinRoot(el: HTMLElement, root: HTMLElement) {
+    let top = 0;
+    let left = 0;
+    let node: HTMLElement | null = el;
+    while (node && node !== root) {
+      top += node.offsetTop;
+      left += node.offsetLeft;
+      node = node.offsetParent as HTMLElement | null;
+    }
+    return { top, left, width: el.offsetWidth, height: el.offsetHeight };
+  }
+
+  function registerPanelLayoutRects() {
+    layoutManager.clear();
+    const root = holo.inner;
+    root.querySelectorAll<HTMLElement>("[data-layout-id]").forEach((el) => {
+      const id = el.dataset.layoutId;
+      if (!id) return;
+      const box = offsetWithinRoot(el, root);
+      layoutManager.register({
+        id,
+        left: box.left,
+        top: box.top,
+        width: box.width,
+        height: box.height,
+        priority: Number(el.dataset.layoutPriority ?? "0"),
+      });
+    });
   }
 
   function measureDom(): MeasureReport {
     const slide = deck.slides[slideIndex]!;
-    const panelRect = panel.getBoundingClientRect();
-    layoutManager.clear();
-    const rects = collectLayoutRects(panel);
-    rects.forEach((r) => layoutManager.register(r));
-    const m = layoutManager.measure(window.innerWidth, window.innerHeight, panelRect);
+    registerPanelLayoutRects();
+    const pw = holo.inner.clientWidth || holo.element.clientWidth;
+    const ph = holo.inner.clientHeight || holo.element.clientHeight;
+    if (pw < 40 || ph < 40) {
+      return {
+        slideId: slideId(slide, slideIndex),
+        overflowOk: testMode,
+        labelsOk: true,
+        has3d: true,
+      };
+    }
+    const m = layoutManager.measure(pw, ph, null);
+    const innerOverflow =
+      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4;
 
-    // Panel itself should not overflow horizontally
-    const panelOverflow =
-      panel.scrollWidth > panel.clientWidth + 2 || panel.scrollHeight > panel.clientHeight + 2;
+    const panelBox = holo.element.getBoundingClientRect();
+    const margin = 24;
+    const panelOnScreen =
+      testMode ||
+      (panelBox.width > 20 &&
+        panelBox.left >= -margin &&
+        panelBox.top >= -margin &&
+        panelBox.right <= window.innerWidth + margin &&
+        panelBox.bottom <= window.innerHeight + margin);
 
     return {
       slideId: slideId(slide, slideIndex),
-      overflowOk: !m.overflow && !panelOverflow,
+      overflowOk: !m.overflow && !innerOverflow && panelOnScreen && holo.inner.textContent.trim().length > 0,
       labelsOk: !m.overlaps,
       has3d: true,
     };
@@ -193,9 +262,14 @@ function boot() {
   function goTo(index: number, frag = 99) {
     const clamped = Math.max(0, Math.min(deck.slides.length - 1, index));
     if (clamped !== slideIndex) {
+      const fromIdx = slideIndex;
       slideIndex = clamped;
       fragmentStep = Math.min(frag, maxFragmentSteps(deck.slides[slideIndex]!));
-      startFlight(clamped);
+      startFlight(fromIdx, clamped);
+      if (testMode) {
+        flightProgress = 1;
+        applyCameraPose(camera, poses[slideIndex]!);
+      }
       updateSlideDom();
     } else {
       fragmentStep = Math.min(frag, maxFragmentSteps(deck.slides[slideIndex]!));
@@ -261,24 +335,16 @@ function boot() {
   });
 
   let touchX = 0;
-  window.addEventListener(
-    "touchstart",
-    (e) => {
-      touchX = e.changedTouches[0]?.clientX ?? 0;
-    },
-    { passive: true },
-  );
-  window.addEventListener(
-    "touchend",
-    (e) => {
-      const dx = (e.changedTouches[0]?.clientX ?? 0) - touchX;
-      if (Math.abs(dx) > 50) {
-        if (dx < 0) next();
-        else prev();
-      }
-    },
-    { passive: true },
-  );
+  window.addEventListener("touchstart", (e) => {
+    touchX = e.changedTouches[0]?.clientX ?? 0;
+  }, { passive: true });
+  window.addEventListener("touchend", (e) => {
+    const dx = (e.changedTouches[0]?.clientX ?? 0) - touchX;
+    if (Math.abs(dx) > 50) {
+      if (dx < 0) next();
+      else prev();
+    }
+  }, { passive: true });
 
   document.getElementById("tap-next")?.addEventListener("click", next);
   document.getElementById("tap-back")?.addEventListener("click", prev);
@@ -287,38 +353,73 @@ function boot() {
   });
 
   const clock = new THREE.Clock();
+  const flying = () => flightProgress < 1;
+
   function animate() {
     requestAnimationFrame(animate);
+    const deltaMs = clock.getDelta() * 1000;
     const elapsed = clock.getElapsedTime() * 1000;
-    worldMod.tick?.(elapsed, slideIndex, stops);
 
-    if (flightProgress < 1) {
-      const speed = prefersReducedMotion() ? 1 : 0.018;
-      flightProgress = Math.min(1, flightProgress + speed);
-      const pose = sampleFlight(flightPaths, flightFrom, flightTo, flightProgress, deck.slides.length);
-      applyCamera(pose);
+    camera.getWorldDirection(camForward);
+
+  if (flightProgress < 1 && fromPose && toPose) {
+      const duration = flightMode === "warp" ? WARP_DURATION_MS : FLY_DURATION_MS;
+      flightProgress = Math.min(1, flightProgress + deltaMs / duration);
+
+      let pose: CameraPose;
+      if (flightMode === "warp") {
+        const e = easeInOutCubic(flightProgress);
+        pose = lerpCamera(fromPose, toPose, e);
+        const wfx = warpIntensity(flightProgress);
+        pose.fov = (fromPose.fov + (toPose.fov - fromPose.fov) * e) + wfx.fovBoost;
+        bloom.strength = bloomBase.strength + wfx.bloomFlash * 0.95;
+        renderer.toneMappingExposure = bloomBase.exposure + wfx.bloomFlash * 0.45;
+      } else if (segmentPaths) {
+        pose = sampleSegmentFlight(segmentPaths, flightProgress, fromPose.fov, toPose.fov);
+        bloom.strength = bloomBase.strength;
+        renderer.toneMappingExposure = bloomBase.exposure;
+      } else {
+        pose = lerpCamera(fromPose, toPose, flightProgress);
+      }
+      applyCameraPose(camera, pose);
+      currentPose = pose;
     } else {
-      const target = poses[slideIndex] ?? poses[0]!;
-      applyCamera(lerpCamera(currentPose, target, 0.08));
+      bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
+      renderer.toneMappingExposure += (bloomBase.exposure - renderer.toneMappingExposure) * 0.12;
+      const target = poses[slideIndex] ?? currentPose;
+      const settled = lerpCamera(currentPose, target, 0.06);
+      applyCameraPose(camera, settled);
+      currentPose = settled;
+    }
+
+    const wfx = flightMode === "warp" && flying() ? warpIntensity(flightProgress) : null;
+    worldMod.tick?.(elapsed, stops, {
+      cameraPosition: camera.position,
+      cameraForward: camForward,
+      activeIndex: slideIndex,
+      flying: flying(),
+      flightProgress,
+      transition: flightMode,
+      warp: wfx ? { progress: flightProgress, streak: wfx.streak } : undefined,
+    });
+
+    const mount = stops[slideIndex]?.panelMount;
+    if (mount) {
+      holo.updateOrientation(camera, mount, flightProgress, flying());
+      holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
     }
 
     composer.render();
+    cssRenderer.render(cssScene, camera);
   }
 
+  recomputePoses();
   window.addEventListener("resize", resize);
   resize();
-  if (!testMode) animate();
-  else {
-    // Let tests position slides without animation loop cost
-    applyCamera(poses[slideIndex]!);
-    composer.render();
-    const loop = () => {
-      requestAnimationFrame(loop);
-      worldMod.tick?.(performance.now(), slideIndex, stops);
-      composer.render();
-    };
-    loop();
-  }
+  flightProgress = 1;
+  applyCameraPose(camera, poses[0]!);
+  holo.setReveal(1, false, reducedMotion || testMode);
+  animate();
 }
 
 function hashSeed(s: string): number {
