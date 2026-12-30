@@ -1,0 +1,74 @@
+{
+  "meta": {
+    "id": "nebula-q3",
+    "title": "Nebula Analytics — Q3 Review",
+    "subtitle": "Imaginary SaaS metrics",
+    "theme": "dark-cad"
+  },
+  "slides": [
+    {
+      "type": "title",
+      "title": "Nebula Analytics",
+      "subtitle": "Q3 fictional review",
+      "notes": "Intro — all figures invented."
+    },
+    {
+      "type": "stacked",
+      "title": "Revenue by plan",
+      "categories": ["Jul", "Aug", "Sep"],
+      "series": [
+        { "name": "Starter", "values": [22, 24, 26] },
+        { "name": "Pro", "values": [41, 44, 48] },
+        { "name": "Enterprise", "values": [18, 21, 25] }
+      ],
+      "valuePrefix": "$",
+      "valueSuffix": "k",
+      "notes": "Stacked bars reveal each plan layer."
+    },
+    {
+      "type": "waterfall",
+      "title": "MRR walk (sample)",
+      "valuePrefix": "$",
+      "items": [
+        { "label": "Start", "value": 120, "kind": "total" },
+        { "label": "New", "value": 18 },
+        { "label": "Expansion", "value": 9 },
+        { "label": "Churn", "value": -11 },
+        { "label": "End", "value": 136, "kind": "total" }
+      ],
+      "notes": "Walk through waterfall left to right."
+    },
+    {
+      "type": "donut",
+      "title": "Traffic sources",
+      "slices": [
+        { "label": "Organic", "value": 44 },
+        { "label": "Paid", "value": 31 },
+        { "label": "Referral", "value": 25 }
+      ],
+      "valueSuffix": "%"
+    },
+    {
+      "type": "table",
+      "title": "Feature flags",
+      "table": {
+        "headers": ["Flag", "Rollout", "Uplift"],
+        "rows": [
+          ["dashboard-v2", "100%", "+4.2%"],
+          ["export-csv", "80%", "+1.1%"],
+          ["ai-summary", "25%", "n/a"],
+          ["dark-mode", "100%", "+0.3%"]
+        ],
+        "caption": "Fictional experiment readout"
+      },
+      "notes": "Table rows fragment in for dramatic effect."
+    },
+    {
+      "type": "kpi",
+      "value": "99.2",
+      "unit": "% uptime (demo)",
+      "delta": "Target 99.0%",
+      "notes": "KPI slide without title still works."
+    }
+  ]
+}

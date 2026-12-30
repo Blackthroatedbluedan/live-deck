@@ -1,0 +1,50 @@
+{
+  "meta": {
+    "id": "workshop-101",
+    "title": "Workshop 101",
+    "subtitle": "Teaching live-deck in 5 minutes",
+    "theme": "light"
+  },
+  "slides": [
+    {
+      "type": "title",
+      "title": "Live-deck workshop",
+      "subtitle": "Write JSON, get HTML",
+      "notes": "Light theme demo on this deck."
+    },
+    {
+      "type": "bullets",
+      "title": "You get",
+      "bullets": [
+        "One self-contained HTML file",
+        "Keyboard, swipe, and tap navigation",
+        "Presenter notes via ?presenter=1",
+        "CI screenshot tests"
+      ],
+      "fragment": true,
+      "notes": "Advance through each bullet with Space."
+    },
+    {
+      "type": "bar",
+      "title": "Languages preferred",
+      "horizontal": true,
+      "categories": ["TypeScript", "JSON", "YAML", "Markdown"],
+      "series": [{ "name": "Votes", "values": [52, 48, 12, 8] }],
+      "notes": "Horizontal bar chart on wide screens."
+    },
+    {
+      "type": "image",
+      "title": "Architecture",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='240' viewBox='0 0 480 240'%3E%3Crect fill='%23e2e8f0' width='480' height='240' rx='12'/%3E%3Ctext x='240' y='110' text-anchor='middle' font-family='system-ui' font-size='20' fill='%23334155'%3Edeck.json%3C/text%3E%3Ctext x='240' y='140' text-anchor='middle' font-family='system-ui' font-size='16' fill='%2364748b'%3E%E2%86%92 build %E2%86%92 deck.html%3C/text%3E%3C/svg%3E",
+      "alt": "Diagram: deck.json to deck.html",
+      "caption": "Inline SVG — no network fetch",
+      "notes": "Images can be data URLs for offline use."
+    },
+    {
+      "type": "quote",
+      "quote": "Stop paying an model to rewrite chart glue every week.",
+      "attribution": "motivation",
+      "notes": "End slide."
+    }
+  ]
+}

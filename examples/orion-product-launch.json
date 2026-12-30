@@ -1,0 +1,88 @@
+{
+  "meta": {
+    "id": "orion-launch",
+    "title": "Orion Widget — Product Launch",
+    "subtitle": "Fictional demo deck for live-deck",
+    "author": "Acme Labs",
+    "theme": "dark-cad"
+  },
+  "slides": [
+    {
+      "type": "title",
+      "title": "Orion Widget",
+      "subtitle": "Q2 launch preview · sample data only",
+      "notes": "Welcome the room. Mention this is a demo deck with made-up numbers."
+    },
+    {
+      "id": "problem",
+      "type": "bullets",
+      "title": "Why Orion?",
+      "bullets": [
+        "Teams waste hours rebuilding one-off slide UIs",
+        "Chart labels break on every new viewport",
+        "Offline HTML is still the easiest share format"
+      ],
+      "notes": "Pause after each bullet — use fragments."
+    },
+    {
+      "type": "kpi",
+      "title": "Target adoption",
+      "value": "12.4k",
+      "unit": "beta signups (fictional)",
+      "delta": "+18% vs. prior concept test",
+      "footnote": "Source: made-up sample cohort",
+      "notes": "Emphasize this is placeholder data."
+    },
+    {
+      "type": "bar",
+      "title": "Channel interest",
+      "categories": ["Web", "Mobile", "Partner", "Events"],
+      "series": [
+        { "name": "Leads", "values": [420, 380, 190, 95] }
+      ],
+      "valueSuffix": " teams",
+      "notes": "Hover bars on laptop; tap on phone."
+    },
+    {
+      "type": "line",
+      "title": "Weekly waitlist",
+      "categories": ["W1", "W2", "W3", "W4", "W5", "W6"],
+      "series": [
+        { "name": "Signups", "values": [120, 180, 210, 260, 310, 355] }
+      ],
+      "fragment": false,
+      "notes": "Flat SVG line chart — no WebGL."
+    },
+    {
+      "type": "pie",
+      "title": "Survey: top use case",
+      "slices": [
+        { "label": "Sales", "value": 38 },
+        { "label": "Training", "value": 27 },
+        { "label": "All-hands", "value": 21 },
+        { "label": "Other", "value": 14 }
+      ],
+      "valueSuffix": "%",
+      "notes": "Slices reveal one-by-one when fragment is on."
+    },
+    {
+      "type": "two-column",
+      "title": "Launch checklist",
+      "left": {
+        "heading": "Ship",
+        "body": "<ul><li>Docs site</li><li>npm package</li><li>Example decks</li></ul>"
+      },
+      "right": {
+        "heading": "Measure",
+        "body": "<ul><li>Playwright screenshots</li><li>Label overlap checks</li><li>Three viewports</li></ul>"
+      },
+      "notes": "Two-column collapses to one column on narrow phones."
+    },
+    {
+      "type": "quote",
+      "quote": "Build the engine once. Let every deck be data.",
+      "attribution": "live-deck design goal",
+      "notes": "Close with the mantra."
+    }
+  ]
+}

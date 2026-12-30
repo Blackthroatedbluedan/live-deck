@@ -1,0 +1,32 @@
+{
+  "name": "live-deck",
+  "version": "0.1.0",
+  "description": "Build self-contained interactive HTML presentations from a JSON deck file",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "live-deck": "./bin/live-deck.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "engine",
+    "schema",
+    "docs"
+  ],
+  "scripts": {
+    "build": "node scripts/build-engine.mjs",
+    "build:examples": "node scripts/build-examples.mjs",
+    "test": "npm run build && npm run build:examples && node scripts/test-playwright.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "playwright": "^1.49.1",
+    "typescript": "^5.7.2"
+  }
+}

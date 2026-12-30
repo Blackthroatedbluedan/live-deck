@@ -1,0 +1,75 @@
+import fs from "fs";
+import path from "path";
+import type { Deck } from "./runtime/types.js";
+
+export interface BuildHtmlOptions {
+  deck: Deck;
+  bundleJs: string;
+  stylesCss: string;
+}
+
+export function buildHtml({ deck, bundleJs, stylesCss }: BuildHtmlOptions): string {
+  const title = deck.meta.title;
+  const deckJson = JSON.stringify(deck);
+  const escapedJson = deckJson.replace(/</g, "\\u003c");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>${escapeHtml(title)}</title>
+  <style>${stylesCss}</style>
+</head>
+<body>
+  <div id="app">
+    <div id="progress" style="width:0%"></div>
+    <div id="vignette" aria-hidden="true"></div>
+    <button type="button" id="menu-trigger" aria-expanded="false">Slides</button>
+    <nav id="menu" aria-label="Jump to slide"></nav>
+    <div id="hud" aria-live="polite">1 / 1</div>
+    <div id="deck" aria-live="polite"></div>
+    <div id="nav-tap" aria-hidden="true">
+      <div id="tap-back" title="Previous"></div>
+      <div></div>
+      <div id="tap-next" title="Next"></div>
+    </div>
+    <div id="controls-help">← → · swipe · Space · F fullscreen · ?presenter for notes</div>
+    <aside id="presenter-panel" aria-label="Presenter notes">
+      <h2>Speaker notes</h2>
+      <div id="presenter-notes"></div>
+      <div id="presenter-next"></div>
+    </aside>
+  </div>
+  <script>
+    globalThis.__LIVE_DECK_DATA__ = ${escapedJson};
+  </script>
+  <script>${bundleJs}</script>
+</body>
+</html>
+`;
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function writeDeckHtml(
+  deckPath: string,
+  outPath: string,
+  engineDir: string,
+): { sizeKb: number } {
+  const raw = fs.readFileSync(deckPath, "utf8");
+  const deck = JSON.parse(raw) as Deck;
+  const bundleJs = fs.readFileSync(path.join(engineDir, "bundle.js"), "utf8");
+  const stylesCss = fs.readFileSync(path.join(engineDir, "styles.css"), "utf8");
+  const html = buildHtml({ deck, bundleJs, stylesCss });
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, html);
+  return { sizeKb: Math.round(html.length / 1024) };
+}

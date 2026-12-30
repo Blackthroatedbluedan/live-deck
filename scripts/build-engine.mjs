@@ -1,0 +1,36 @@
+import * as esbuild from "esbuild";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const engineDir = path.join(root, "engine");
+const distDir = path.join(root, "dist");
+
+fs.mkdirSync(engineDir, { recursive: true });
+fs.mkdirSync(distDir, { recursive: true });
+
+const css = fs.readFileSync(path.join(root, "src", "runtime", "styles.css"), "utf8");
+fs.writeFileSync(path.join(engineDir, "styles.css"), css);
+
+await esbuild.build({
+  entryPoints: [path.join(root, "src", "runtime", "main.ts")],
+  bundle: true,
+  format: "iife",
+  outfile: path.join(engineDir, "bundle.js"),
+  minify: true,
+  target: ["es2020"],
+  legalComments: "none",
+});
+
+await esbuild.build({
+  entryPoints: [path.join(root, "src", "build-html.ts")],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  outfile: path.join(distDir, "build-html.js"),
+  external: [],
+  target: ["node18"],
+});
+
+console.log("Engine bundle:", Math.round(fs.statSync(path.join(engineDir, "bundle.js")).size / 1024), "KB");

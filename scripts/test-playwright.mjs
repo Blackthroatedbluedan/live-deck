@@ -1,0 +1,98 @@
+import { chromium } from "playwright";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const examplesDir = path.join(root, "examples", "dist");
+const outDir = path.join(root, "artifacts", "screenshots");
+fs.mkdirSync(outDir, { recursive: true });
+
+const VIEWPORTS = [
+  { name: "laptop", width: 1280, height: 800 },
+  { name: "mobile-portrait", width: 390, height: 844 },
+  { name: "mobile-landscape", width: 844, height: 390 },
+];
+
+const decks = fs.readdirSync(examplesDir).filter((f) => f.endsWith(".html"));
+if (!decks.length) {
+  console.error("No built decks in examples/dist — run npm run build:examples");
+  process.exit(1);
+}
+
+const browser = await chromium.launch({ headless: true });
+const networkUrls = [];
+const consoleErrors = [];
+const results = [];
+
+for (const deckFile of decks) {
+  const indexUrl = "file://" + path.join(examplesDir, deckFile) + "?test=1";
+
+  for (const vp of VIEWPORTS) {
+    const sub = path.join(outDir, deckFile.replace(".html", ""), vp.name);
+    fs.mkdirSync(sub, { recursive: true });
+
+    const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+    page.on("request", (req) => {
+      const u = req.url();
+      if (!u.startsWith("file://") && !u.startsWith("data:") && u !== "about:blank") {
+        networkUrls.push(u);
+      }
+    });
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(`[${deckFile}/${vp.name}] ${msg.text()}`);
+    });
+    page.on("pageerror", (err) => consoleErrors.push(`[${deckFile}/${vp.name}] ${String(err)}`));
+
+    await page.goto(indexUrl, { waitUntil: "load", timeout: 60000 });
+    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 10000 });
+
+    const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
+
+    for (let i = 0; i < total; i++) {
+      await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), i);
+      await page.waitForTimeout(200);
+      const measure = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
+
+      const row = {
+        deck: deckFile,
+        viewport: vp.name,
+        slide: i + 1,
+        slideId: measure.slideId,
+        hasChart: measure.hasChart,
+        labelsOk: measure.labelsOk,
+        overflowOk: measure.overflowOk,
+        pass: measure.labelsOk && measure.overflowOk,
+      };
+      results.push(row);
+
+      const shot = path.join(sub, `slide-${String(i + 1).padStart(2, "0")}-${measure.slideId}.png`);
+      await page.screenshot({ path: shot, fullPage: false });
+    }
+
+    await page.close();
+  }
+}
+
+await browser.close();
+
+console.log("\nScreenshot test results:\n");
+console.table(results);
+
+const failed = results.filter((r) => !r.pass);
+if (failed.length) {
+  console.error(`\n${failed.length} failure(s)`);
+  for (const f of failed) {
+    console.error(`  ${f.deck} ${f.viewport} slide ${f.slide} (${f.slideId})`);
+  }
+}
+if (networkUrls.length) {
+  console.error("Unexpected network:", [...new Set(networkUrls)]);
+  process.exit(1);
+}
+if (consoleErrors.length) {
+  console.error("Console errors:", consoleErrors);
+  process.exit(1);
+}
+if (failed.length) process.exit(1);
+console.log(`\nOK — ${results.length} checks; screenshots in ${outDir}`);
