@@ -1,7 +1,8 @@
 import * as THREE from "three";
 
+/** Saturated fills — blue, orange, teal, slate, gold, magenta (readable on black). */
 export const CHART_COLORS = [
-  0x6ee7ff, 0xa78bfa, 0xf472b6, 0x34d399, 0xfbbf24, 0xff6b6b, 0x818cf8, 0x22d3ee,
+  0x3b9dff, 0xff8c42, 0x2ee6c5, 0x8fa3bf, 0xffd54a, 0xe879f9, 0x5b8def, 0xf97316,
 ];
 
 export function colorAt(i: number, override?: string, accent = 0x6ee7ff): number {
@@ -10,13 +11,14 @@ export function colorAt(i: number, override?: string, accent = 0x6ee7ff): number
   return CHART_COLORS[i % CHART_COLORS.length] ?? accent;
 }
 
-export function emissiveMat(color: number, intensity = 1.2): THREE.MeshStandardMaterial {
+export function emissiveMat(color: number, intensity = 1.35): THREE.MeshStandardMaterial {
+  const c = new THREE.Color(color);
   return new THREE.MeshStandardMaterial({
-    color,
-    emissive: new THREE.Color(color),
+    color: c,
+    emissive: c.clone(),
     emissiveIntensity: intensity,
-    metalness: 0.35,
-    roughness: 0.42,
+    metalness: 0.18,
+    roughness: 0.32,
   });
 }
 

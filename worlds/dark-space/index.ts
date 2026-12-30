@@ -55,8 +55,9 @@ export const darkSpaceWorld: WorldModule = {
 
       const chartMount = new THREE.Group();
       chartMount.name = "chart-mount";
-      chartMount.position.set(0.05, 0, 0.35);
-      chartMount.scale.setScalar(1);
+      chartMount.position.set(0, -0.15, 0.5);
+      chartMount.scale.setScalar(0.48);
+      chartMount.quaternion.copy(group.quaternion).invert();
       group.add(chartMount);
 
       const backdrop = new THREE.Mesh(

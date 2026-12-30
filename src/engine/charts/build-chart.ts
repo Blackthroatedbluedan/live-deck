@@ -6,16 +6,18 @@ import type { ChartBuildResult } from "./types.js";
 import { buildBarRace } from "./bar-race.js";
 import {
   CHART_FLOOR_Y,
-  CHART_H,
+  CHART_PLOT_H,
   CHART_W,
   attachCategoryLabel,
   attachValueLabel,
   createChartStage,
   make3dLabel,
   makeBarMesh,
+  makeSolidMesh,
 } from "./chart-scene.js";
 
-const CHART_D = 0.42;
+const CHART_D = 0.48;
+const PLOT = CHART_PLOT_H;
 
 function disposeGroup(g: THREE.Group) {
   g.traverse((o) => {
@@ -72,7 +74,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const cw = usedW / n;
       numeric.forEach((col, i) => {
         const avg = col.nums.reduce((a, b) => a + b, 0) / col.nums.length;
-        const barH = 0.35 + Math.min(CHART_H * 0.62, Math.abs(avg) / 40);
+        const barH = 0.45 + Math.min(PLOT * 0.72, (Math.abs(avg) / 40) * (PLOT * 0.55));
         const mesh = makeBarMesh(cw * 0.72, barH, CHART_D, colorAt(i, undefined, accent));
         mesh.position.x = -usedW / 2 + cw * (i + 0.5);
         root.add(mesh);
@@ -85,24 +87,26 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
 
     case "timeline": {
       const n = slide.events.length;
+      const span = CHART_W * 0.82;
       slide.events.forEach((ev, i) => {
-        const x = -CHART_W / 2 + (i / Math.max(n - 1, 1)) * CHART_W;
-        const h = 0.45 + (i % 3) * 0.12;
-        const mesh = makeBarMesh(0.14, h, 0.14, colorAt(i, undefined, accent));
+        const x = -span / 2 + (i / Math.max(n - 1, 1)) * span;
+        const h = Math.min(PLOT * (0.18 + (i % 3) * 0.04), PLOT * 0.24);
+        const mesh = makeBarMesh(0.22, h, 0.22, colorAt(i, undefined, accent));
         mesh.position.x = x;
         root.add(mesh);
         growBar(mesh);
-        const orb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.1, 14, 14),
-          makeBarMesh(0.1, 0.1, 0.1, colorAt(i, undefined, accent)).material,
+        const orb = makeSolidMesh(
+          new THREE.SphereGeometry(0.11, 14, 14),
+          colorAt(i, undefined, accent),
+          { chartBar: true },
         );
-        orb.position.set(x, CHART_FLOOR_Y + h + 0.16, 0.12);
+        orb.position.set(x, CHART_FLOOR_Y + h + 0.08, 0.1);
         root.add(orb);
         const lb = make3dLabel(ev.year ? `${ev.year}` : ev.label.slice(0, 8), "category", 7);
-        lb.position.set(x, CHART_FLOOR_Y - 0.22, 0);
+        lb.position.set(x, CHART_FLOOR_Y - 0.18, 0);
         root.add(lb);
-        const val = make3dLabel(ev.label, "value", 8);
-        val.position.set(x, CHART_FLOOR_Y + h + 0.32, 0);
+        const val = make3dLabel(ev.label.slice(0, 12), "value", 8);
+        val.position.set(x, CHART_FLOOR_Y + h + 0.14, 0);
         root.add(val);
       });
       break;
@@ -112,8 +116,8 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const n = slide.steps.length;
       slide.steps.forEach((st, i) => {
         const x = -CHART_W / 2 + (i / Math.max(n - 1, 1)) * CHART_W;
-        const h = CHART_H * (0.42 + (i % 2) * 0.12);
-        const mesh = makeBarMesh(0.52, h, CHART_D, colorAt(i, undefined, accent));
+        const h = PLOT * (0.5 + (i % 2) * 0.12);
+        const mesh = makeBarMesh(0.65, h, CHART_D, colorAt(i, undefined, accent));
         mesh.position.x = x;
         mesh.position.z = 0;
         root.add(mesh);
@@ -128,7 +132,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const max = Math.max(...slide.items.map((i) => Math.abs(i.value)), 1);
       const n = slide.items.length;
       slide.items.forEach((it, i) => {
-        const h = (Math.abs(it.value) / max) * (CHART_H * 0.72);
+        const h = (Math.abs(it.value) / max) * (PLOT * 0.78);
         const x = -CHART_W / 2 + ((i + 0.5) / n) * CHART_W;
         const mesh = makeBarMesh(0.52, h, CHART_D, colorAt(i, undefined, accent));
         mesh.position.x = x;
@@ -144,13 +148,19 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const cats = slide.categories.length;
       const series = slide.series;
       const max = Math.max(...series.flatMap((s) => s.values.map(Math.abs)), 1);
+      const maxStackTotal = Math.max(
+        ...slide.categories.map((_cat, c) =>
+          series.reduce((a, s) => a + Math.abs(s.values[c] ?? 0), 0),
+        ),
+        1,
+      );
       if (slide.variant === "stacked") {
         slide.categories.forEach((cat, c) => {
           let stack = 0;
           const x = -CHART_W / 2 + ((c + 0.5) / cats) * CHART_W;
           series.forEach((s, si) => {
             const v = s.values[c] ?? 0;
-            const h = (v / max) * (CHART_H * 0.72);
+            const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
             const mesh = makeBarMesh(0.58, h, CHART_D, colorAt(si, s.color, accent));
             mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2, 0);
             stack += h;
@@ -173,7 +183,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         series.forEach((s, si) => {
           slide.categories.forEach((cat, c) => {
             const v = s.values[c] ?? 0;
-            const h = (v / max) * (CHART_H * 0.72);
+            const h = (v / max) * (PLOT * 0.78);
             const x =
               -CHART_W / 2 + c * groupW + ((si + 0.5) / series.length) * groupW * 0.88;
             const w = (groupW * 0.72) / series.length;
@@ -202,14 +212,15 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         const pts: THREE.Vector3[] = [];
         s.values.forEach((v, i) => {
           const x = -CHART_W / 2 + (i / Math.max(n - 1, 1)) * CHART_W;
-          const y = CHART_FLOOR_Y + (v / max) * (CHART_H * 0.75) + 0.12;
+          const y = CHART_FLOOR_Y + (v / max) * (PLOT * 0.78) + 0.12;
           pts.push(new THREE.Vector3(x, y, si * 0.08));
         });
         const curve = new THREE.CatmullRomCurve3(pts);
         const color = colorAt(si, s.color, accent);
-        const tube = new THREE.Mesh(
-          new THREE.TubeGeometry(curve, n * 5, 0.055, 8, false),
-          makeBarMesh(0.1, 0.1, 0.1, color).material,
+        const tube = makeSolidMesh(
+          new THREE.TubeGeometry(curve, n * 5, 0.06, 8, false),
+          color,
+          { chartBar: true },
         );
         root.add(tube);
         if (slide.fill && si === 0) {
@@ -218,15 +229,16 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
           pts.forEach((p) => shape.lineTo(p.x, p.y));
           shape.lineTo(pts[pts.length - 1]!.x, CHART_FLOOR_Y);
           shape.lineTo(pts[0]!.x, CHART_FLOOR_Y);
-          const fill = new THREE.Mesh(
-            new THREE.ExtrudeGeometry(shape, { depth: 0.1, bevelEnabled: false }),
-            makeBarMesh(0.1, 0.1, 0.1, color).material,
+          const fill = makeSolidMesh(
+            new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false }),
+            color,
+            { chartBar: true },
           );
           fill.position.z = -0.05;
           root.add(fill);
         }
         const leg = make3dLabel(s.name, "axis", 7);
-        leg.position.set(-CHART_W / 2 + 0.5 + si * 0.9, CHART_FLOOR_Y + CHART_H * 0.72, 0);
+        leg.position.set(-CHART_W / 2 + 0.5 + si * 0.9, CHART_FLOOR_Y + PLOT * 0.76, 0);
         root.add(leg);
       });
       slide.labels.forEach((lb, i) => {
@@ -242,8 +254,9 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
     case "pie": {
       const total = slide.slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       let ang = 0;
-      const inner = slide.donut ? 0.5 : 0;
-      const R = 1.42;
+      const inner = slide.donut ? 1.55 : 0;
+      const R = 3.55;
+      const pieY = CHART_FLOOR_Y + PLOT * 0.5;
       slide.slices.forEach((sl, i) => {
         const sweep = (Math.abs(sl.value) / total) * Math.PI * 2;
         const shape = new THREE.Shape();
@@ -254,14 +267,12 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
           shape.holes.push(hole);
         }
         const ext = new THREE.ExtrudeGeometry(shape, {
-          depth: 0.38,
-          bevelEnabled: true,
-          bevelSize: 0.025,
-          bevelThickness: 0.03,
+          depth: 0.34,
+          bevelEnabled: false,
         });
-        const mesh = new THREE.Mesh(ext, makeBarMesh(0.1, 0.1, 0.1, colorAt(i, sl.color, accent)).material);
+        const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent), { chartBar: true });
         mesh.rotation.x = -Math.PI / 2;
-        mesh.position.y = CHART_FLOOR_Y + 0.05;
+        mesh.position.set(0, pieY, 0);
         mesh.scale.z = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "z" });
         root.add(mesh);
@@ -269,10 +280,10 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         const lx = Math.cos(mid) * (R * 0.72);
         const lz = Math.sin(mid) * (R * 0.72);
         const lb = make3dLabel(`${sl.label}`, "category", 8);
-        lb.position.set(lx, CHART_FLOOR_Y + 0.35, lz);
+        lb.position.set(lx, pieY + 0.45, lz);
         root.add(lb);
         const val = make3dLabel(String(sl.value), "value", 9);
-        val.position.set(lx, CHART_FLOOR_Y + 0.55, lz);
+        val.position.set(lx, pieY + 0.72, lz);
         root.add(val);
         ang += sweep;
       });
@@ -286,8 +297,8 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       slide.steps.forEach((st, i) => {
         const prev = cursor;
         cursor += st.value;
-        const h = Math.max(0.08, (Math.abs(st.value) / max) * (CHART_H * 0.65));
-        const base = (Math.min(prev, cursor) / max) * (CHART_H * 0.65);
+        const h = Math.max(0.12, (Math.abs(st.value) / max) * (PLOT * 0.55));
+        const base = (Math.min(prev, cursor) / max) * (PLOT * 0.55);
         const x = -CHART_W / 2 + ((i + 0.5) / n) * CHART_W;
         const col = st.value < 0 ? 0xff6b6b : colorAt(i, undefined, accent);
         const mesh = makeBarMesh(0.48, h, CHART_D, col);
@@ -311,11 +322,12 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const maxY = Math.max(...ys);
       slide.points.forEach((p, i) => {
         const x = -CHART_W / 2 + ((p.x - minX) / Math.max(maxX - minX, 1)) * CHART_W;
-        const y = CHART_FLOOR_Y + ((p.y - minY) / Math.max(maxY - minY, 1)) * (CHART_H * 0.72) + 0.12;
+        const y = CHART_FLOOR_Y + ((p.y - minY) / Math.max(maxY - minY, 1)) * (PLOT * 0.76) + 0.12;
         const z = ((p.z ?? 0) / 4) * 0.35;
-        const m = new THREE.Mesh(
-          new THREE.SphereGeometry(0.09 + z, 12, 12),
-          makeBarMesh(0.1, 0.1, 0.1, colorAt(i, undefined, accent)).material,
+        const m = makeSolidMesh(
+          new THREE.SphereGeometry(0.1 + z * 0.04, 12, 12),
+          colorAt(i, undefined, accent),
+          { chartBar: true },
         );
         m.position.set(x, y, z);
         m.scale.setScalar(0.001);
@@ -334,7 +346,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       }
       if (slide.yLabel) {
         const ay = make3dLabel(slide.yLabel, "axis", 9);
-        ay.position.set(-CHART_W / 2 - 0.35, CHART_FLOOR_Y + CHART_H * 0.35, 0);
+        ay.position.set(-CHART_W / 2 - 0.35, CHART_FLOOR_Y + PLOT * 0.38, 0);
         root.add(ay);
       }
       break;
@@ -344,21 +356,21 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const max = Math.max(...slide.stages.map((s) => s.value), 1);
       let yOff = CHART_FLOOR_Y;
       slide.stages.forEach((st, i) => {
-        const wTop = (st.value / max) * CHART_W * 0.82;
+        const wTop = (st.value / max) * CHART_W * 0.58;
         const wBot =
-          ((slide.stages[i + 1]?.value ?? st.value * 0.7) / max) * CHART_W * 0.82;
-        const h = (CHART_H * 0.68) / slide.stages.length;
+          ((slide.stages[i + 1]?.value ?? st.value * 0.7) / max) * CHART_W * 0.58;
+        const h = (PLOT * 0.72) / slide.stages.length;
         const geom = new THREE.CylinderGeometry(wTop / 2, wBot / 2, h, 4, 1);
-        const mesh = new THREE.Mesh(geom, makeBarMesh(0.1, 0.1, 0.1, colorAt(i, st.color, accent)).material);
+        const mesh = makeSolidMesh(geom, colorAt(i, st.color, accent), { chartBar: true });
         mesh.position.set(0, yOff + h / 2, 0);
         mesh.scale.y = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "y" });
         root.add(mesh);
         const lb = make3dLabel(`${st.label}`, "category", 8);
-        lb.position.set(-wTop / 2 - 0.35, yOff + h / 2, 0.2);
+        lb.position.set(-wTop / 2 + 0.25, yOff + h / 2, 0.35);
         root.add(lb);
         const val = make3dLabel(String(st.value), "value", 9);
-        val.position.set(wTop / 2 + 0.25, yOff + h / 2, 0.2);
+        val.position.set(wTop / 2 - 0.35, yOff + h / 2, 0.35);
         root.add(val);
         yOff += h * 0.95;
       });
@@ -366,33 +378,47 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
     }
 
     case "gauge": {
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(2.35, 1.55, 0.45),
-        new THREE.MeshBasicMaterial({ visible: false }),
-      );
-      frame.position.y = CHART_FLOOR_Y + 0.55;
-      root.add(frame);
       const t = (slide.value - slide.min) / Math.max(slide.max - slide.min, 1);
-      const arc = new THREE.Mesh(
-        new THREE.TorusGeometry(1.05, 0.09, 12, 48, Math.PI * 1.12 * t),
-        makeBarMesh(0.1, 0.1, 0.1, accent).material,
+      const cx = 0;
+      const cy = CHART_FLOOR_Y + PLOT * 0.52;
+      const R = 2.55;
+      const sweep = Math.PI * 0.92;
+      const startAng = Math.PI + (Math.PI - sweep) / 2;
+
+      const track = makeSolidMesh(
+        new THREE.TorusGeometry(R, 0.14, 20, 72, sweep),
+        0x3d4f66,
       );
-      arc.rotation.x = -0.35;
-      arc.position.y = CHART_FLOOR_Y + 0.75;
-      root.add(arc);
-      const needle = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 0.95, 0.06),
-        makeBarMesh(0.1, 0.1, 0.1, 0xffffff).material,
+      track.rotation.z = startAng + sweep / 2;
+      track.position.set(cx, cy, 0);
+      root.add(track);
+
+      const valueArc = makeSolidMesh(
+        new THREE.TorusGeometry(R, 0.2, 20, 72, sweep * t),
+        colorAt(0, undefined, accent),
+        { chartBar: true },
       );
-      needle.position.set(0, CHART_FLOOR_Y + 0.72, 0.12);
-      needle.rotation.z = -Math.PI * 0.56 + Math.PI * 1.12 * t;
+      valueArc.rotation.z = startAng + (sweep * t) / 2;
+      valueArc.position.set(cx, cy, 0.06);
+      root.add(valueArc);
+
+      const hub = makeSolidMesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 24), 0xe2e8f0);
+      hub.rotation.x = Math.PI / 2;
+      hub.position.set(cx, cy, 0.1);
+      root.add(hub);
+
+      const needleAng = startAng + sweep * t;
+      const needle = makeSolidMesh(new THREE.BoxGeometry(0.09, R * 0.88, 0.1), 0xffffff);
+      needle.position.set(cx, cy, 0.14);
+      needle.rotation.z = needleAng + Math.PI / 2;
       root.add(needle);
+
       const val = make3dLabel(`${slide.value}${slide.unit ?? ""}`, "value", 10);
-      val.position.set(0, CHART_FLOOR_Y + 0.35, 0.25);
+      val.position.set(cx, cy - R * 0.38, 0.35);
       root.add(val);
       if (slide.label) {
         const lb = make3dLabel(slide.label, "category", 8);
-        lb.position.set(0, CHART_FLOOR_Y + 0.15, 0.25);
+        lb.position.set(cx, cy - R * 0.58, 0.35);
         root.add(lb);
       }
       break;

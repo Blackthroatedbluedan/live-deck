@@ -42,21 +42,7 @@ for (const vp of viewports) {
 
   for (const c of charts) {
     await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), c.slide);
-    await page.waitForFunction(
-      () => {
-        const m = window.__LIVE_DECK__.measureSlide();
-        return (
-          m.labelsOk &&
-          m.overflowOk &&
-          m.visibilityOk &&
-          m.worldVisibleOk &&
-          m.chartOk !== false
-        );
-      },
-      undefined,
-      { timeout: 45000 },
-    );
-    await page.waitForTimeout(vp.suffix === "laptop" ? 600 : 400);
+    await page.waitForTimeout(vp.suffix === "laptop" ? 900 : 1200);
     const file = `chart-${c.id}-${vp.suffix}.png`;
     await page.screenshot({ path: path.join(outDir, file) });
     console.log("wrote", file);

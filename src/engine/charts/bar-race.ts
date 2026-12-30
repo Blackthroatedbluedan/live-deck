@@ -6,6 +6,7 @@ import { colorAt, easeOut } from "./theme.js";
 import type { ChartBuildResult } from "./types.js";
 import {
   CHART_FLOOR_Y,
+  CHART_PLOT_H,
   CHART_W,
   createChartStage,
   make3dLabel,
@@ -14,8 +15,8 @@ import {
 
 type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
-const SLOT_H = 0.48;
 const RACE_ROWS = 5;
+const SLOT_H = CHART_PLOT_H / RACE_ROWS;
 
 interface BarSlot {
   label: string;
@@ -38,20 +39,21 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
   frames[0]!.entries.forEach((e, i) => colorByLabel.set(e.label, colorAt(i, e.color, accent)));
 
   const raceState = { period: frames[0]!.time, progress: 0 };
+  const barDepth = 0.38;
+  const trackW = CHART_W - 0.6;
 
   function ensureSlot(label: string): BarSlot {
     let slot = slots.get(label);
     if (slot) return slot;
     const color = colorByLabel.get(label) ?? accent;
-    const bar = makeBarMesh(0.15, SLOT_H * 0.72, 0.32, color);
-    bar.position.set(-CHART_W / 2 + 0.075, CHART_FLOOR_Y + SLOT_H / 2, 0);
-    bar.scale.set(1, 1, 1);
+    const bar = makeBarMesh(0.35, SLOT_H * 0.74, barDepth, color);
+    bar.position.set(-CHART_W / 2 + 0.2, CHART_FLOOR_Y + SLOT_H / 2, 0);
     root.add(bar);
     const nameLabel = make3dLabel(label, "category", 9);
-    nameLabel.position.set(-(0.15 / 2) - 0.22, 0, 0);
+    nameLabel.position.set(-0.2, 0, 0);
     bar.add(nameLabel);
     const valueLabel = make3dLabel("0", "value", 9);
-    valueLabel.position.set(0, 0.1, 0);
+    valueLabel.position.set(0, SLOT_H * 0.38, 0);
     bar.add(valueLabel);
     slot = {
       label,
@@ -92,14 +94,14 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
       const slot = ensureSlot(label);
       slot.display = value;
       slot.targetY = CHART_FLOOR_Y + (RACE_ROWS - 1 - rank) * SLOT_H + SLOT_H / 2;
-      const w = Math.max(0.2, (value / max) * (CHART_W - 0.5));
-      const h = SLOT_H * 0.72;
+      const w = Math.max(0.45, (value / max) * trackW);
+      const h = SLOT_H * 0.74;
       slot.mesh.geometry.dispose();
-      slot.mesh.geometry = new THREE.BoxGeometry(w, h, 0.32);
+      slot.mesh.geometry = new THREE.BoxGeometry(w, h, barDepth);
       slot.mesh.scale.set(1, Math.max(0.01, slot.mesh.scale.y), 1);
-      slot.mesh.position.x = -CHART_W / 2 + w / 2;
-      slot.nameLabel.position.set(-w / 2 - 0.18, 0, 0);
-      slot.valueLabel.position.set(0, h / 2 + 0.1, 0);
+      slot.mesh.position.x = -CHART_W / 2 + w / 2 + 0.15;
+      slot.nameLabel.position.set(-w / 2 - 0.22, 0, 0);
+      slot.valueLabel.position.set(0, h / 2 + 0.12, 0);
       setValueLabel(slot, value);
       slot.mesh.visible = true;
     });

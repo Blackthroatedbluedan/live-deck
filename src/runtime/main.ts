@@ -29,9 +29,20 @@ import {
   getViewportInfo,
 } from "../engine/viewport.js";
 import { ChartHost } from "../engine/charts/chart-host.js";
-import { computeChartCamera } from "../engine/charts/chart-camera.js";
+import {
+  chartContentWorldBox,
+  computeChartCamera,
+  computeChartCameraForContent,
+  projectionFitBox,
+} from "../engine/charts/chart-camera.js";
+import { chartHudMargins } from "../engine/charts/chart-hud-layout.js";
 import { renderChartHud } from "../engine/charts/chart-hud.js";
-import { projectBoxBounds, visibleViewportFraction } from "../engine/chart-screen-bounds.js";
+import {
+  projectedCoverage,
+  projectBoxBounds,
+  projectPointsBounds,
+  visibleViewportFraction,
+} from "../engine/chart-screen-bounds.js";
 import { isChartSlide, type ChartSlide } from "../schema/chart-slides.js";
 import { getWorld } from "../engine/world-registry.js";
 import type { CameraPose } from "../../worlds/types.js";
@@ -62,6 +73,9 @@ export interface MeasureReport {
   panelWidthFrac: number;
   panelAreaFrac: number;
   chartAreaFrac: number;
+  chartInsideFrac?: number;
+  chartAvailableAreaFrac?: number;
+  chartContrastOk?: boolean;
   minFontPx: number;
   has3d: boolean;
   _screen?: {
@@ -76,38 +90,11 @@ export interface MeasureReport {
   };
 }
 
-/** Smaller span → closer camera → chart fills more of the viewport. */
-function chartSpanFor(slide: ChartSlide, vp: { width: number; height: number }): number {
-  const aspect = vp.width / Math.max(vp.height, 1);
-  let span: number;
-  switch (slide.type) {
-    case "bar-race":
-      span = 2.85;
-      break;
-    case "gauge":
-      span = aspect > 1.15 ? 2.5 : 3.05;
-      break;
-    case "pie":
-      span = 3.05;
-      break;
-    case "table":
-    case "timeline":
-      span = 3.05;
-      break;
-    case "process":
-      span = 3.1;
-      break;
-    case "scatter":
-    case "line-area":
-    case "waterfall":
-      span = 4.0;
-      break;
-    default:
-      span = 4.2;
-  }
-  if (aspect < 0.72) span *= 0.7;
-  else if (aspect > 1.85) span *= 0.86;
-  return span;
+function chartHudLayoutFor(slide: ChartSlide) {
+  return {
+    hasSidePanel: slide.type === "bar" || slide.type === "table" || slide.type === "bar-race",
+    barRace: slide.type === "bar-race",
+  };
 }
 
 function getDeck(): Deck {
@@ -213,7 +200,7 @@ function boot() {
     }
     const slide = deck.slides[index];
     if (slide && isChartSlide(slide) && stop.chartMount) {
-      return computeChartCamera(stop.chartMount, vp, chartSpanFor(slide, vp));
+      return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide));
     }
     const mount = stop.panelMount ?? stop.group!;
     return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx());
@@ -229,9 +216,18 @@ function boot() {
     return holo.fitContent(maxW, limits.min, limits.max);
   }
 
+  function applyChartMountScale(vp: ReturnType<typeof getViewportInfo>) {
+    const portrait = vp.width / Math.max(vp.height, 1) < 0.85;
+    const scale = 0.48 * (portrait ? 1.72 : 1.38);
+    for (const stop of stops) {
+      stop.chartMount?.scale.setScalar(scale);
+    }
+  }
+
   function recomputePoses() {
     scene.updateMatrixWorld(true);
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+    applyChartMountScale(vp);
     fitHoloPanel();
     const panelPx = holo.getPanelCssPx();
     poses.length = 0;
@@ -240,7 +236,7 @@ function boot() {
       const stop = stops[i]!;
       const slide = deck.slides[i]!;
       if (isChartSlide(slide) && stop.chartMount) {
-        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartSpanFor(slide, vp));
+        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide));
         worldScales.push(s);
         poses.push(pose);
       } else {
@@ -521,35 +517,62 @@ function boot() {
     const vh = window.innerHeight;
     const chartRoot = chartHosts[slideIndex]?.getRoot();
     if (!chartRoot) return null;
-    const box = new THREE.Box3();
-    chartRoot.updateWorldMatrix(true, true);
-    chartRoot.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      if (o.userData.excludeBounds) return;
-      box.expandByObject(o);
-    });
-    if (box.isEmpty()) box.setFromObject(chartRoot);
-    else box.expandByScalar(0.06);
-    return projectBoxBounds(box, camera, { width: vw, height: vh });
-  }
-
-  function chartVisibleAreaFrac(): number {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const screen = chartMeshScreenBounds();
-    if (!screen) return 0;
-    return visibleViewportFraction(screen, { width: vw, height: vh }).areaFrac;
+    let worldBox = chartContentWorldBox(chartRoot);
+    if (!worldBox.isEmpty()) worldBox = projectionFitBox(worldBox);
+    if (worldBox.isEmpty()) {
+      const box = new THREE.Box3();
+      chartRoot.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        if (o.userData.excludeBounds) return;
+        box.expandByObject(o);
+      });
+      if (box.isEmpty()) return null;
+      return projectBoxBounds(box, camera, { width: vw, height: vh });
+    }
+    const pts = [
+      new THREE.Vector3(worldBox.min.x, worldBox.min.y, worldBox.min.z),
+      new THREE.Vector3(worldBox.max.x, worldBox.min.y, worldBox.min.z),
+      new THREE.Vector3(worldBox.max.x, worldBox.max.y, worldBox.min.z),
+      new THREE.Vector3(worldBox.min.x, worldBox.max.y, worldBox.min.z),
+      new THREE.Vector3(worldBox.min.x, worldBox.min.y, worldBox.max.z),
+      new THREE.Vector3(worldBox.max.x, worldBox.min.y, worldBox.max.z),
+      new THREE.Vector3(worldBox.max.x, worldBox.max.y, worldBox.max.z),
+      new THREE.Vector3(worldBox.min.x, worldBox.max.y, worldBox.max.z),
+    ];
+    return projectPointsBounds(pts, camera, { width: vw, height: vh });
   }
 
   function resetChartPoseFromLayout() {
-    const { pose, worldScale } = cameraForStop(slideIndex);
+    const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+    applyChartMountScale(vp);
+    const slide = deck.slides[slideIndex]!;
+    const stop = stops[slideIndex];
+    if (
+      stop?.chartMount &&
+      isChartSlide(slide) &&
+      slide.type === "timeline" &&
+      vp.width > vp.height &&
+      vp.height < 440
+    ) {
+      stop.chartMount.scale.setScalar(0.48 * 0.9);
+    }
+    const chartRoot = chartHosts[slideIndex]?.getRoot();
+    let result = cameraForStop(slideIndex);
+    if (stop?.chartMount && chartRoot && isChartSlide(slide)) {
+      result = computeChartCameraForContent(
+        stop.chartMount,
+        chartRoot,
+        vp,
+        chartHudLayoutFor(slide),
+      );
+    }
     poses[slideIndex] = {
-      position: pose.position.clone(),
-      target: pose.target.clone(),
-      fov: pose.fov,
-      roll: pose.roll,
+      position: result.pose.position.clone(),
+      target: result.pose.target.clone(),
+      fov: result.pose.fov,
+      roll: result.pose.roll,
     };
-    worldScales[slideIndex] = worldScale;
+    worldScales[slideIndex] = result.worldScale;
     applyCameraPose(camera, poses[slideIndex]!);
   }
 
@@ -592,68 +615,24 @@ function boot() {
     }
   }
 
-  function nudgeChartCameraToView() {
-    const vw = window.innerWidth;
-    const pose = poses[slideIndex];
-    if (!pose || vw > 520) return;
-    const screen = chartMeshScreenBounds();
-    if (!screen) return;
-    const vis = visibleViewportFraction(screen, { width: vw, height: window.innerHeight });
-    const errX = vis.centerX - vw * 0.5;
-    if (Math.abs(errX) < 10) return;
-    const pan = errX * 0.0045;
-    pose.target.x -= pan;
-    pose.position.x -= pan;
-    poses[slideIndex] = {
-      position: pose.position.clone(),
-      target: pose.target.clone(),
-      fov: pose.fov,
-      roll: pose.roll,
-    };
-    applyCameraPose(camera, pose);
-  }
-
-  function fitChartCameraForMeasure() {
-    resetChartPoseFromLayout();
-    const pose = poses[slideIndex];
-    if (!pose) return;
-    const dir = pose.position.clone().sub(pose.target);
-    let dist = dir.length();
-    if (dist < 0.01) return;
-    dir.normalize();
-    const initialDist = dist;
-    const minDist = initialDist * 0.52;
-    const maxDist = initialDist * 2.35;
-    for (let i = 0; i < 16; i++) {
-      applyCameraPose(camera, pose);
-      chartHosts[slideIndex]?.tick(idleTimeMs, 1, 1);
-      scene.updateMatrixWorld(true);
-      const screen = chartMeshScreenBounds();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const sane =
-        screen &&
-        screen.width > 24 &&
-        screen.height > 24 &&
-        screen.width < vw * 1.35 &&
-        screen.height < vh * 1.35;
-      const area = sane ? chartVisibleAreaFrac() : 0;
-      const slideType = deck.slides[slideIndex]?.type;
-      const maxA = slideType === "bar-race" ? 0.86 : 0.81;
-      if (sane && area >= 0.54 && area <= maxA) return;
-      if (!sane) dist = Math.min(maxDist, dist * 1.12);
-      else if (area > 0.8) dist = Math.min(maxDist, dist * 1.07);
-      else if (area < 0.55) dist = Math.max(minDist, dist * 0.92);
-      else return;
-      dist = Math.min(maxDist, Math.max(minDist, dist));
-      pose.position.copy(pose.target).addScaledVector(dir, dist);
-      poses[slideIndex] = {
-        position: pose.position.clone(),
-        target: pose.target.clone(),
-        fov: pose.fov,
-        roll: pose.roll,
-      };
-    }
+  function chartBarContrastOk(chartRoot: THREE.Object3D): boolean {
+    let lum = 0;
+    let n = 0;
+    chartRoot.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+        const c =
+          m.emissiveIntensity > 0.05
+            ? m.emissive
+            : m.color;
+        lum += 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        n++;
+      }
+    });
+    const bg = 0.04;
+    return n > 0 && lum / n - bg >= 0.2;
   }
 
   function measureChartQuality(): {
@@ -663,6 +642,9 @@ function boot() {
     visibilityOk: boolean;
     worldVisibleOk: boolean;
     chartAreaFrac: number;
+    chartInsideFrac: number;
+    chartAvailableAreaFrac: number;
+    chartContrastOk: boolean;
     minFontPx: number;
     _screen?: MeasureReport["_screen"];
   } {
@@ -679,6 +661,9 @@ function boot() {
         visibilityOk: false,
         worldVisibleOk: false,
         chartAreaFrac: 0,
+        chartInsideFrac: 0,
+        chartAvailableAreaFrac: 0,
+        chartContrastOk: false,
         minFontPx: 0,
       };
     }
@@ -691,23 +676,28 @@ function boot() {
         visibilityOk: false,
         worldVisibleOk: false,
         chartAreaFrac: 0,
+        chartInsideFrac: 0,
+        chartAvailableAreaFrac: 0,
+        chartContrastOk: false,
         minFontPx: 0,
       };
     }
     const vis = visibleViewportFraction(screen, { width: vw, height: vh });
     const chartAreaFrac = vis.areaFrac;
-    const hudBand = vw < 420 ? 0.2 : 0.16;
-    const centered =
-      vis.centerX >= vw * 0.16 &&
-      vis.centerX <= vw * 0.84 &&
-      vis.centerY >= vh * hudBand &&
-      vis.centerY <= vh * 0.88;
-    const slideType = slide.type;
-    let minArea = vw < 420 || vh < 460 ? 0.33 : 0.45;
-    if (slideType === "gauge" || slideType === "pie") minArea = 0.34;
-    const maxArea = slideType === "bar-race" ? 0.86 : 0.81;
+    const margins = chartHudMargins(getViewportInfo(vw, vh, window.devicePixelRatio), chartHudLayoutFor(slide));
+    const cov = projectedCoverage(screen, { width: vw, height: vh }, margins);
+    const chartInsideFrac = cov.insideViewportFrac;
+    const chartAvailableAreaFrac = cov.availableAreaFrac;
+    const chartContrastOk = chartBarContrastOk(chartRoot);
+    const shortViewport = vh < 460 || vw < 460;
+    const minInside = shortViewport ? 0.9 : 0.96;
+    const minAvail = shortViewport ? 0.38 : 0.42;
     const chartOk =
-      vis.onScreen && centered && chartAreaFrac >= minArea && chartAreaFrac <= maxArea;
+      vis.onScreen &&
+      chartInsideFrac >= minInside &&
+      chartAvailableAreaFrac >= minAvail &&
+      chartAreaFrac >= 0.22 &&
+      chartContrastOk;
 
     const labelSel =
       ".chart-3d-label, .chart-hero-title, .chart-hero-value, .chart-race-period, .chart-side-panel td, .chart-side-panel th";
@@ -753,11 +743,14 @@ function boot() {
       visibilityOk: chartOk,
       worldVisibleOk: chartOk,
       chartAreaFrac,
+      chartInsideFrac,
+      chartAvailableAreaFrac,
+      chartContrastOk,
       minFontPx,
       _screen: testMode
         ? {
             onScreen: vis.onScreen,
-            centered,
+            centered: chartInsideFrac >= 0.98 && chartAvailableAreaFrac >= 0.45,
             centerX: vis.centerX,
             centerY: vis.centerY,
             left: screen.left,
@@ -800,6 +793,9 @@ function boot() {
         panelWidthFrac: 0,
         panelAreaFrac: cq.chartAreaFrac,
         chartAreaFrac: cq.chartAreaFrac,
+        chartInsideFrac: cq.chartInsideFrac,
+        chartAvailableAreaFrac: cq.chartAvailableAreaFrac,
+        chartContrastOk: cq.chartContrastOk,
         minFontPx: cq.minFontPx,
         has3d: true,
         _screen: cq._screen,
@@ -863,8 +859,11 @@ function boot() {
       if (isChartSlide(deck.slides[slideIndex]!)) {
         chartHosts[slideIndex]?.tick(idleTimeMs, 1, 1);
         scene.updateMatrixWorld(true);
-        for (let f = 0; f < 16; f++) fitChartCameraForMeasure();
-        for (let n = 0; n < 5; n++) nudgeChartCameraToView();
+        for (let r = 0; r < 3; r++) {
+          chartHosts[slideIndex]?.tick(idleTimeMs, 1, 1);
+          scene.updateMatrixWorld(true);
+          resetChartPoseFromLayout();
+        }
         fitChartValueLabelsInFrame();
         labelRenderer.render(scene, camera);
       }
