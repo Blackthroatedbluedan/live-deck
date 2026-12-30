@@ -24,10 +24,10 @@ export const darkSpaceWorld: WorldModule = {
     const rng = mulberry32(seed);
     env = {};
 
-    scene.background = new THREE.Color(0x010108);
-    scene.fog = new THREE.FogExp2(0x030312, 0.0045);
+    scene.background = new THREE.Color(0x06061a);
+    scene.fog = new THREE.FogExp2(0x0a0a24, 0.0028);
 
-    scene.add(new THREE.AmbientLight(0x2a2a44, 0.45));
+    scene.add(new THREE.AmbientLight(0x3a3a66, 0.62));
 
     const path = buildJourneyPath(stopCount, rng);
     env.farStars = addStarLayer(scene, 7000, 100, 240, 0.22, rng, 0);
@@ -54,20 +54,21 @@ export const darkSpaceWorld: WorldModule = {
       group.add(panelMount);
 
       const backdrop = new THREE.Mesh(
-        new THREE.CircleGeometry(3.4, 64),
+        new THREE.CircleGeometry(1.35, 48),
         new THREE.MeshBasicMaterial({
-          color: 0x010208,
+          color: 0x02040c,
           transparent: true,
-          opacity: 0.93,
+          opacity: 0.78,
           depthWrite: false,
         }),
       );
-      backdrop.position.set(0, 0, -0.65);
+      backdrop.position.set(0, 0, -0.45);
       panelMount.add(backdrop);
 
       const decor = new THREE.Group();
-      decor.position.set(0, -0.4, -4.5);
-      decor.scale.setScalar(0.42);
+      decor.name = "stop-decor";
+      decor.position.set(2.6, -0.25, -0.85);
+      decor.scale.setScalar(0.92);
       group.add(decor);
       buildStopStructure(decor, kind, color, scale, rng);
 
@@ -129,10 +130,21 @@ export const darkSpaceWorld: WorldModule = {
       if (!g) continue;
       const active = i === ctx.activeIndex;
       const pulse = active ? 1 : 0.55;
-      g.rotation.y += (active ? 0.004 : 0.0012) * (i % 2 === 0 ? 1 : -1);
-      g.children.forEach((ch) => {
+      const decor = g.getObjectByName("stop-decor");
+      const mount = stops[i]?.panelMount;
+      if (active && decor && !ctx.flying) {
+        decor.rotation.y = t * 0.14 + i * 0.9;
+        decor.rotation.x = Math.sin(t * 0.45 + i) * 0.06;
+      }
+      if (active && mount && !ctx.flying) {
+        mount.position.y = Math.sin(t * 0.55 + i * 1.1) * 0.06;
+        mount.position.x = Math.cos(t * 0.38 + i) * 0.04;
+      } else if (mount) {
+        mount.position.set(0, 0, 0);
+      }
+      g.traverse((ch) => {
         if (ch instanceof THREE.Mesh && ch.material instanceof THREE.MeshStandardMaterial) {
-          ch.material.emissiveIntensity = (active ? 1.6 : 0.9) * pulse;
+          ch.material.emissiveIntensity = (active ? 1.75 : 0.85) * pulse;
         }
       });
     }
@@ -140,7 +152,7 @@ export const darkSpaceWorld: WorldModule = {
 
   getCameraPose(stop, viewport) {
     const mount = stop.panelMount ?? stop.group!;
-    return computePanelCamera(mount, stop.group!, viewport).pose;
+    return computePanelCamera(mount, stop.group!, viewport, viewport.panelPx).pose;
   },
 
   dispose() {
@@ -390,7 +402,7 @@ function addColorNebulae(scene: THREE.Scene, rng: () => number): THREE.Group {
     const mat = new THREE.MeshBasicMaterial({
       color: new THREE.Color().setHSL(hue, 0.45, 0.06 + rng() * 0.03),
       transparent: true,
-      opacity: 0.03 + rng() * 0.025,
+      opacity: 0.055 + rng() * 0.04,
       side: THREE.DoubleSide,
       depthWrite: false,
     });

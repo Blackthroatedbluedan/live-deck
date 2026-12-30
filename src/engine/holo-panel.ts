@@ -21,11 +21,24 @@ export class HoloSlidePanel {
     this.object.rotation.order = "YXZ";
   }
 
-  setPixelSize(width: number, height: number) {
-    this.element.style.width = `${width}px`;
-    this.element.style.height = `${height}px`;
+  private panelCss = { width: 320, height: 200 };
+
+  getPanelCssPx() {
+    return { ...this.panelCss };
+  }
+
+  /** Fit panel box to HTML content within width / height clamps. */
+  fitContent(maxWidth: number, minHeight: number, maxHeight: number) {
+    this.element.style.width = `${maxWidth}px`;
+    this.element.style.height = "auto";
     this.inner.style.width = "100%";
-    this.inner.style.height = "100%";
+    this.inner.style.height = "auto";
+    const innerH = this.inner.scrollHeight;
+    const borderPad = 6;
+    const height = Math.min(maxHeight, Math.max(minHeight, innerH + borderPad));
+    this.element.style.height = `${height}px`;
+    this.panelCss = { width: maxWidth, height };
+    return this.panelCss;
   }
 
   setWorldScale(scale: number) {

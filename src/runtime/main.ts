@@ -21,7 +21,12 @@ import {
 } from "../engine/slide-renderer.js";
 import { computePanelCamera } from "../engine/panel-camera.js";
 import { projectPanelBounds } from "../engine/panel-screen-bounds.js";
-import { adaptivePixelRatio, getViewportInfo } from "../engine/viewport.js";
+import {
+  adaptivePixelRatio,
+  getPanelHeightLimits,
+  getPanelWidthMax,
+  getViewportInfo,
+} from "../engine/viewport.js";
 import { getWorld } from "../engine/world-registry.js";
 import type { CameraPose } from "../../worlds/types.js";
 
@@ -46,7 +51,9 @@ export interface MeasureReport {
   overflowOk: boolean;
   labelsOk: boolean;
   visibilityOk: boolean;
+  worldVisibleOk: boolean;
   panelWidthFrac: number;
+  panelAreaFrac: number;
   minFontPx: number;
   has3d: boolean;
 }
@@ -140,18 +147,27 @@ function boot() {
       return { pose: poses[index] ?? currentPose, worldScale: worldScales[index] ?? 0.008 };
     }
     const mount = stop.panelMount ?? stop.group!;
-    return computePanelCamera(mount, stop.group!, vp);
+    return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx());
+  }
+
+  function fitHoloPanel() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const maxW = getPanelWidthMax(w, h);
+    const limits = getPanelHeightLimits(w, h);
+    return holo.fitContent(maxW, limits.min, limits.max);
   }
 
   function recomputePoses() {
     scene.updateMatrixWorld(true);
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
-    holo.setPixelSize(vp.panelPx.width, vp.panelPx.height);
+    fitHoloPanel();
+    const panelPx = holo.getPanelCssPx();
     poses.length = 0;
     worldScales.length = 0;
     for (const stop of stops) {
       const mount = stop.panelMount ?? stop.group!;
-      const { pose, worldScale: s } = computePanelCamera(mount, stop.group!, vp);
+      const { pose, worldScale: s } = computePanelCamera(mount, stop.group!, vp, panelPx);
       worldScales.push(s);
       poses.push(pose);
     }
@@ -159,14 +175,35 @@ function boot() {
     holo.setWorldScale(activeScale);
   }
 
-  function applyStopCamera(index: number) {
+  let idleTimeMs = 0;
+
+  function applyStopCamera(index: number, timeMs = idleTimeMs) {
     const { pose, worldScale } = cameraForStop(index);
     poses[index] = pose;
     worldScales[index] = worldScale;
     holo.setWorldScale(worldScale);
-    applyCameraPose(camera, pose);
-    currentPose = pose;
+    const applied: CameraPose = {
+      position: pose.position.clone(),
+      target: pose.target.clone(),
+      fov: pose.fov,
+      roll: pose.roll,
+    };
+    if (!flying() && !reducedMotion && !testMode) {
+      const t = timeMs * 0.001;
+      const drift = new THREE.Vector3(
+        Math.sin(t * 0.31) * 0.18,
+        Math.cos(t * 0.27) * 0.12,
+        Math.sin(t * 0.22) * 0.08,
+      );
+      applied.position.add(drift);
+      applied.target.x += Math.sin(t * 0.25) * 0.04;
+      applied.target.y += Math.cos(t * 0.33) * 0.03;
+    }
+    applyCameraPose(camera, applied);
+    currentPose = applied;
   }
+
+  const flying = () => flightProgress < 1;
 
   let currentPose = poses[0] ?? { position: new THREE.Vector3(0, 0, 8), target: new THREE.Vector3(), fov: 48 };
 
@@ -222,7 +259,14 @@ function boot() {
 
   function updateSlideDom() {
     renderSlideContent();
+    fitHoloPanel();
     requestAnimationFrame(() => {
+      applyStopCamera(slideIndex, idleTimeMs);
+      const mount = stops[slideIndex]?.panelMount;
+      if (mount) {
+        holo.updateOrientation(camera, mount, flightProgress, flying());
+        holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
+      }
       cssRenderer.render(cssScene, camera);
       measureDom();
     });
@@ -262,11 +306,20 @@ function boot() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const portrait = vh >= vw;
-    const vp = getViewportInfo(vw, vh, 1);
-    const box = projectPanelBounds(holo.object, camera, vp.panelPx, { width: vw, height: vh });
+    const panelPx = holo.getPanelCssPx();
+    const box = projectPanelBounds(holo.object, camera, panelPx, { width: vw, height: vh });
     const widthFrac = box.width / Math.max(vw, 1);
     const heightFrac = box.height / Math.max(vh, 1);
-    const sizeOk = portrait ? widthFrac >= 0.55 : heightFrac >= 0.55;
+    const shortAxis = Math.min(vw, vh);
+    const panelShortPx = Math.min(box.width, box.height);
+    const shortFrac = panelShortPx / Math.max(shortAxis, 1);
+    const sizeOk =
+      shortFrac >= 0.26 &&
+      shortFrac <= 0.66 &&
+      widthFrac >= 0.34 &&
+      heightFrac >= 0.12;
+    const areaFrac = (box.width * box.height) / Math.max(vw * vh, 1);
+    const worldVisibleOk = areaFrac <= 0.7;
     const centered =
       box.centerX >= vw * 0.18 &&
       box.centerX <= vw * 0.82 &&
@@ -285,7 +338,9 @@ function boot() {
 
     return {
       visibilityOk: onScreen && centered && sizeOk && minFontPx >= 14,
+      worldVisibleOk,
       panelWidthFrac: widthFrac,
+      panelAreaFrac: areaFrac,
       minFontPx: minFontPx > 200 ? 0 : minFontPx,
     };
   }
@@ -300,8 +355,9 @@ function boot() {
       cssRenderer.render(cssScene, camera);
     }
     registerPanelLayoutRects();
-    const pw = holo.inner.clientWidth || holo.element.clientWidth;
-    const ph = holo.inner.clientHeight || holo.element.clientHeight;
+    const cssPx = holo.getPanelCssPx();
+    const pw = holo.inner.clientWidth || cssPx.width;
+    const ph = holo.inner.clientHeight || cssPx.height;
     const vis = measureVisibility();
     if (pw < 40 || ph < 40) {
       return {
@@ -309,7 +365,9 @@ function boot() {
         overflowOk: false,
         labelsOk: true,
         visibilityOk: false,
+        worldVisibleOk: false,
         panelWidthFrac: vis.panelWidthFrac,
+        panelAreaFrac: vis.panelAreaFrac,
         minFontPx: vis.minFontPx,
         has3d: true,
       };
@@ -322,8 +380,10 @@ function boot() {
       slideId: slideId(slide, slideIndex),
       overflowOk: !m.overflow && !innerOverflow && holo.inner.textContent.trim().length > 0,
       labelsOk: !m.overlaps,
-      visibilityOk: vis.visibilityOk,
+      visibilityOk: vis.visibilityOk && vis.worldVisibleOk,
+      worldVisibleOk: vis.worldVisibleOk,
       panelWidthFrac: vis.panelWidthFrac,
+      panelAreaFrac: vis.panelAreaFrac,
       minFontPx: vis.minFontPx,
       has3d: true,
     };
@@ -426,12 +486,12 @@ function boot() {
   });
 
   const clock = new THREE.Clock();
-  const flying = () => flightProgress < 1;
 
   function animate() {
     requestAnimationFrame(animate);
     const deltaMs = clock.getDelta() * 1000;
     const elapsed = clock.getElapsedTime() * 1000;
+    idleTimeMs = elapsed;
 
     camera.getWorldDirection(camForward);
 
@@ -459,7 +519,7 @@ function boot() {
     } else {
       bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
       renderer.toneMappingExposure += (bloomBase.exposure - renderer.toneMappingExposure) * 0.12;
-      applyStopCamera(slideIndex);
+      applyStopCamera(slideIndex, elapsed);
     }
 
     const wfx = flightMode === "warp" && flying() ? warpIntensity(flightProgress) : null;

@@ -70,7 +70,7 @@ body {
 .holo-panel-inner {
   border-radius: 12px;
   padding: clamp(14px, 3vw, 26px);
-  overflow: hidden;
+  overflow: visible;
   background: linear-gradient(165deg, rgba(6, 8, 18, 0.94), rgba(3, 4, 12, 0.92));
   border: 1px solid rgba(148, 163, 184, 0.35);
   box-shadow:
@@ -170,11 +170,33 @@ body {
   border: 1px solid var(--border);
 }
 
+.slide-kpi {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.slide-kpi h2 {
+  font-size: clamp(0.95rem, 2.8vw, 1.15rem);
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 0.15em;
+}
+
 .slide-kpi .kpi-value {
-  font-size: clamp(1.85rem, 7.5vw, 2.85rem);
-  font-weight: 700;
+  font-size: clamp(3.25rem, 12vw, 5.25rem);
+  line-height: 1;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: #8ef6ff;
+  text-shadow:
+    0 0 24px rgba(110, 231, 255, 0.65),
+    0 0 48px rgba(110, 231, 255, 0.35),
+    0 0 90px rgba(167, 139, 250, 0.22);
+  margin: 0.12em 0 0.08em;
 }
 
 .slide-kpi .unit {
