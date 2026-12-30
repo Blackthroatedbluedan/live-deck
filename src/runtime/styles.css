@@ -216,63 +216,180 @@ body {
   font-size: clamp(14px, 2vw, 0.9rem);
 }
 
-.slide-chart {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.chart-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  display: none;
+  padding: clamp(12px, 3vw, 28px);
+  box-sizing: border-box;
 }
 
-.slide-chart .chart-title {
-  margin: 0 0 0.25em;
-  font-size: clamp(1rem, 3.2vw, 1.35rem);
-  flex: 0 0 auto;
+.chart-hud.visible {
+  display: block;
 }
 
-.slide-chart .chart-subtitle {
-  margin: 0 0 0.35em;
-  color: var(--muted);
-  font-size: clamp(14px, 2.2vw, 0.92rem);
-  flex: 0 0 auto;
-}
-
-.chart-label-stage {
+.chart-hud-inner {
   position: relative;
   width: 100%;
-  min-height: clamp(44px, 11vh, 76px);
-  margin-top: 0.1rem;
-  overflow: hidden;
+  height: 100%;
 }
 
-.chart-label {
+.chart-hero {
   position: absolute;
-  transform: translate(-50%, -50%);
-  font-size: clamp(11px, 1.85vw, 12px);
-  line-height: 1.15;
-  padding: 0.1em 0.32em;
-  border-radius: 4px;
-  background: rgba(4, 6, 16, 0.72);
-  border: 1px solid rgba(110, 231, 255, 0.15);
-  max-width: min(42%, 9.5rem);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
+  top: clamp(8px, 2vh, 20px);
+  left: clamp(8px, 2vw, 20px);
+  max-width: min(52%, 22rem);
+  z-index: 2;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85);
 }
 
-.chart-label-value {
-  color: #8ef6ff;
+.chart-hero-value {
+  font-size: clamp(2.2rem, 8vw, 3.6rem);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #f8fafc;
+  letter-spacing: -0.03em;
+}
+
+.chart-hero-title {
+  margin: 0.2em 0 0.08em;
+  font-size: clamp(1.05rem, 3.2vw, 1.45rem);
+  font-weight: 650;
+  color: #e8edf7;
+}
+
+.chart-hero-sub {
+  margin: 0;
+  font-size: clamp(13px, 2.4vw, 0.95rem);
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.chart-side-panel {
+  position: absolute;
+  top: clamp(48px, 12vh, 100px);
+  right: clamp(8px, 2vw, 20px);
+  width: min(26%, 14rem);
+  max-height: 55%;
+  overflow: auto;
+  background: rgba(4, 8, 18, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 0.45rem 0.55rem;
+  backdrop-filter: blur(6px);
+  font-size: clamp(12px, 2vw, 13px);
+}
+
+.chart-side-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.chart-side-table th,
+.chart-side-table td {
+  text-align: left;
+  padding: 0.25em 0.35em;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.chart-race-ui {
+  position: absolute;
+  top: clamp(8px, 2vh, 18px);
+  right: clamp(8px, 2vw, 20px);
+  width: min(36%, 16rem);
+  text-align: right;
+  z-index: 2;
+}
+
+.chart-race-period {
+  font-size: clamp(1.35rem, 4.5vw, 2rem);
+  font-weight: 750;
+  color: #f8fafc;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
+}
+
+.chart-race-progress {
+  height: 4px;
+  margin-top: 0.45rem;
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.chart-race-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+}
+
+.chart-race-replay {
+  pointer-events: auto;
+  margin-top: 0.35rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(8, 12, 24, 0.65);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.15em 0.5em;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.chart-2d-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.chart-3d-label {
+  font-family: var(--font);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+  max-width: 7.5rem;
+}
+
+.chart-3d-label-value {
+  color: #ffffff;
+  font-size: clamp(12px, 2.4vw, 17px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chart-3d-label-category {
+  color: #f1f5f9;
+  font-size: clamp(12px, 2vw, 15px);
+  white-space: normal;
+  word-break: break-word;
+  max-width: 5.5rem;
+}
+
+.chart-3d-label-axis {
+  color: #94a3b8;
+  font-size: clamp(12px, 1.9vw, 14px);
   font-weight: 600;
 }
 
-.chart-label-axis {
-  color: var(--muted);
-  font-size: clamp(11px, 1.9vw, 12px);
-}
+@media (max-width: 480px) {
+  .chart-side-panel {
+    top: auto;
+    bottom: clamp(72px, 14vh, 110px);
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: 28%;
+  }
 
-.chart-label-legend {
-  color: var(--accent2);
-  font-size: clamp(11px, 1.9vw, 12px);
+  .chart-race-ui {
+    width: auto;
+    left: 8px;
+    right: 8px;
+  }
 }
 
 .btn-row {

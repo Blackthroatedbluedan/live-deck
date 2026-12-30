@@ -1,98 +1,118 @@
 import * as THREE from "three";
+import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { z } from "zod";
 import type { barRaceChartSchema } from "../../schema/chart-slides.js";
-import { colorAt, easeOut, emissiveMat } from "./theme.js";
-import type { ChartBuildResult, LabelPlacement } from "./types.js";
+import { colorAt, easeOut } from "./theme.js";
+import type { ChartBuildResult } from "./types.js";
+import {
+  CHART_FLOOR_Y,
+  CHART_W,
+  createChartStage,
+  make3dLabel,
+  makeBarMesh,
+} from "./chart-scene.js";
 
 type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
-const SLOT_H = 0.42;
-const CHART_W = 4.2;
-const RACE_TOP = 1.05;
+const SLOT_H = 0.48;
+const RACE_ROWS = 5;
 
 interface BarSlot {
   label: string;
   color: number;
   mesh: THREE.Mesh;
-  valueMesh: THREE.Mesh;
+  nameLabel: THREE.Object3D;
+  valueLabel: THREE.Object3D;
   display: number;
   targetY: number;
   currentY: number;
-  rank: number;
 }
 
 export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: boolean): ChartBuildResult {
   const root = new THREE.Group();
+  root.add(createChartStage(accent));
   const slots = new Map<string, BarSlot>();
-  const labelParts: LabelPlacement[] = [];
-
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(CHART_W + 0.5, 2.8),
-    new THREE.MeshStandardMaterial({ color: 0x060612, opacity: 0.6, transparent: true, roughness: 0.9 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -1.35;
-  root.add(floor);
 
   const frames = slide.frames;
   const colorByLabel = new Map<string, number>();
   frames[0]!.entries.forEach((e, i) => colorByLabel.set(e.label, colorAt(i, e.color, accent)));
 
+  const raceState = { period: frames[0]!.time, progress: 0 };
+
   function ensureSlot(label: string): BarSlot {
     let slot = slots.get(label);
     if (slot) return slot;
     const color = colorByLabel.get(label) ?? accent;
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.02, SLOT_H * 0.82, 0.28), emissiveMat(color, 1.35));
-    const val = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), emissiveMat(0xffffff, 0.9));
-    val.position.set(CHART_W / 2 - 0.35, 0, 0.18);
-    bar.add(val);
-    bar.position.set(-CHART_W / 2, 0, 0);
+    const bar = makeBarMesh(0.15, SLOT_H * 0.72, 0.32, color);
+    bar.position.set(-CHART_W / 2 + 0.075, CHART_FLOOR_Y + SLOT_H / 2, 0);
+    bar.scale.set(1, 1, 1);
     root.add(bar);
+    const nameLabel = make3dLabel(label, "category", 9);
+    nameLabel.position.set(-(0.15 / 2) - 0.22, 0, 0);
+    bar.add(nameLabel);
+    const valueLabel = make3dLabel("0", "value", 9);
+    valueLabel.position.set(0, 0.1, 0);
+    bar.add(valueLabel);
     slot = {
       label,
       color,
       mesh: bar,
-      valueMesh: val,
+      nameLabel,
+      valueLabel,
       display: 0,
       targetY: 0,
       currentY: 0,
-      rank: 0,
     };
     slots.set(label, slot);
     return slot;
   }
 
-  const maxVal = () =>
-    Math.max(...frames.flatMap((f) => f.entries.map((e) => e.value)), 1);
+  const maxVal = () => Math.max(...frames.flatMap((f) => f.entries.map((e) => e.value)), 1);
+
+  function setValueLabel(slot: BarSlot, value: number) {
+    const el = (slot.valueLabel as THREE.Object3D & { element: HTMLElement }).element;
+    if (el) el.textContent = String(Math.round(value));
+  }
 
   function applyFrame(frameIndex: number) {
     const f0 = frames[Math.floor(frameIndex)]!;
     const f1 = frames[Math.min(Math.ceil(frameIndex), frames.length - 1)]!;
     const t = frameIndex - Math.floor(frameIndex);
+    raceState.period = t > 0.5 ? f1.time : f0.time;
+    raceState.progress = frameIndex / Math.max(frames.length - 1, 1);
     const map = new Map<string, number>();
     for (const e of f0.entries) map.set(e.label, e.value);
     for (const e of f1.entries) {
       const prev = map.get(e.label) ?? e.value;
       map.set(e.label, prev + (e.value - prev) * (f1 === f0 ? 0 : t));
     }
-    const ranked = [...map.entries()].sort((a, b) => b[1] - a[1]);
+    const ranked = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, RACE_ROWS);
     const max = maxVal();
     ranked.forEach(([label, value], rank) => {
       const slot = ensureSlot(label);
-      slot.rank = rank;
       slot.display = value;
-      slot.targetY = RACE_TOP - rank * SLOT_H;
-      const w = Math.max(0.08, (value / max) * (CHART_W - 0.9));
-      slot.mesh.scale.x = w;
+      slot.targetY = CHART_FLOOR_Y + (RACE_ROWS - 1 - rank) * SLOT_H + SLOT_H / 2;
+      const w = Math.max(0.2, (value / max) * (CHART_W - 0.5));
+      const h = SLOT_H * 0.72;
+      slot.mesh.geometry.dispose();
+      slot.mesh.geometry = new THREE.BoxGeometry(w, h, 0.32);
+      slot.mesh.scale.set(1, Math.max(0.01, slot.mesh.scale.y), 1);
       slot.mesh.position.x = -CHART_W / 2 + w / 2;
-      valText(slot, value);
+      slot.nameLabel.position.set(-w / 2 - 0.18, 0, 0);
+      slot.valueLabel.position.set(0, h / 2 + 0.1, 0);
+      setValueLabel(slot, value);
+      slot.mesh.visible = true;
     });
-    syncRaceLabels(ranked, f1.time, labelParts);
+    for (const slot of slots.values()) {
+      if (!ranked.find(([l]) => l === slot.label)) slot.mesh.visible = false;
+    }
   }
 
   let startMs = 0;
   const duration = testMode || slide.autoplay === false ? 0 : slide.durationMs;
   applyFrame(frames.length - 1);
+  raceState.progress = 1;
+  raceState.period = frames[frames.length - 1]!.time;
 
   const tick = (elapsedMs: number, arrival: number) => {
     const a = easeOut(arrival);
@@ -105,19 +125,24 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
       applyFrame(framePos);
     }
     for (const slot of slots.values()) {
-      slot.currentY += (slot.targetY - slot.currentY) * 0.14;
-      slot.mesh.position.y = -0.2 + slot.currentY * a;
+      slot.currentY += (slot.targetY - slot.currentY) * 0.16;
+      slot.mesh.position.y = slot.currentY * a + (1 - a) * slot.mesh.position.y;
       slot.mesh.scale.y = Math.max(0.01, a);
     }
-    root.rotation.y = Math.sin(elapsedMs * 0.00028) * 0.06;
   };
 
   return {
     root,
-    labels: labelParts,
+    labels: [],
     tick,
+    getBounds: () => new THREE.Box3().setFromObject(root),
+    getRaceState: () => ({ ...raceState }),
     dispose: () => {
       root.traverse((o) => {
+        if (o instanceof CSS2DObject) {
+          o.element.remove();
+          return;
+        }
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();
           if (!Array.isArray(o.material)) o.material.dispose();
@@ -125,34 +150,4 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
       });
     },
   };
-}
-
-function valText(slot: BarSlot, value: number) {
-  slot.valueMesh.scale.x = 1 + Math.log10(Math.max(value, 1)) * 0.05;
-}
-
-function syncRaceLabels(ranked: [string, number][], timeLabel: string, out: LabelPlacement[]) {
-  out.length = 0;
-  const rows = ranked.slice(0, 5);
-  const ySpan = rows.length <= 1 ? 0 : 0.62 / (rows.length - 1);
-  rows.forEach(([label, value], i) => {
-    const y = 0.16 + i * ySpan;
-    out.push({
-      id: `race-name-${i}`,
-      text: label,
-      x: 0.1,
-      y,
-      role: "category",
-      priority: 8,
-    });
-    out.push({
-      id: `race-val-${i}`,
-      text: String(Math.round(value)),
-      x: 0.88,
-      y,
-      role: "value",
-      priority: 8,
-    });
-  });
-  out.push({ id: "race-time", text: timeLabel, x: 0.42, y: 0.08, role: "title", priority: 10 });
 }

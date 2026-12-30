@@ -1,6 +1,5 @@
 import type { Deck, Slide } from "../schema/deck.js";
-import { emptyPlacements, renderChartSlideShell } from "./charts/chart-labels.js";
-import type { LabelPlacement } from "./charts/types.js";
+import { isChartSlide } from "../schema/chart-slides.js";
 import { renderRichText } from "./rich-text.js";
 
 export interface SlideRenderState {
@@ -12,11 +11,8 @@ function attr(id: string, priority: number): string {
   return `data-layout-id="${id}" data-layout-priority="${priority}"`;
 }
 
-export function renderSlideHtml(
-  slide: Slide,
-  state: SlideRenderState,
-  chartLabels: LabelPlacement[] = emptyPlacements(),
-): string {
+export function renderSlideHtml(slide: Slide, state: SlideRenderState): string {
+  if (isChartSlide(slide)) return "";
   const parts: string[] = [];
   const frag = state.fragmentStep;
 
@@ -100,20 +96,6 @@ export function renderSlideHtml(
       }
       parts.push("</div>");
       break;
-
-    case "table":
-    case "timeline":
-    case "process":
-    case "comparison":
-    case "bar":
-    case "line-area":
-    case "pie":
-    case "waterfall":
-    case "scatter":
-    case "funnel":
-    case "gauge":
-    case "bar-race":
-      return renderChartSlideShell(slide, chartLabels);
 
     default: {
       const _exhaustive: never = slide;

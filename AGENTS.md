@@ -27,9 +27,9 @@ live-deck turns **one content file** (YAML or JSON) into **one offline HTML file
 | `kpi` | `value`, optional `unit`, `delta`, `footnote` |
 | `closing` | `title`, optional `subtitle`, `buttons[]` with `text` + `href` |
 
-## Chart slides (PR 2 — 3D geometry + holo labels)
+## Chart slides (PR 2 — 3D geometry + HUD + CSS2D labels)
 
-Chart slides render **real WebGL geometry** on each stop’s `chart-mount` (not flat SVG). Values and axis text are projected into the holo panel via the shared **label manager** (overlap / overflow checked in CI).
+Chart slides render **real WebGL geometry** on each stop’s `chart-mount` (not flat SVG). A fixed **chart HUD** (`#chart-hud`) shows the hero number, title, optional side table, and bar-race controls. **Value and category labels** are `CSS2DObject` nodes in the WebGL scene. In `?test=1`, CI projects chart mesh bounds to assert ~45–81% visible viewport fill (type-specific floors for gauge/pie) and label readability.
 
 | type | Purpose | Key fields |
 |------|---------|------------|

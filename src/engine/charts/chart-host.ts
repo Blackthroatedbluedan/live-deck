@@ -2,12 +2,10 @@ import type * as THREE from "three";
 import type { Slide } from "../../schema/deck.js";
 import { isChartSlide } from "../../schema/chart-slides.js";
 import { buildChart3D } from "./build-chart.js";
-import type { LabelPlacement } from "./types.js";
 
 export class ChartHost {
   private mount: THREE.Group | null = null;
   private built: ReturnType<typeof buildChart3D> | null = null;
-  private labels: LabelPlacement[] = [];
   private visible = false;
 
   attach(mount: THREE.Group) {
@@ -20,23 +18,28 @@ export class ChartHost {
     this.clear();
     if (!this.mount) return;
     if (!isChartSlide(slide)) {
-      this.labels = [];
       this.visible = false;
       return;
     }
     this.built = buildChart3D(slide, accent, testMode);
     if (this.built) {
       this.mount.add(this.built.root);
-      this.labels = this.built.labels;
       this.visible = true;
     } else {
-      this.labels = [];
       this.visible = false;
     }
   }
 
-  getLabels(): LabelPlacement[] {
-    return this.labels;
+  getRoot(): THREE.Group | null {
+    return this.built?.root ?? null;
+  }
+
+  getChartBounds(): import("three").Box3 | null {
+    return this.built?.getBounds?.() ?? null;
+  }
+
+  getRaceState(): { period: string; progress: number } | undefined {
+    return this.built?.getRaceState?.();
   }
 
   isChartVisible(): boolean {
@@ -50,6 +53,7 @@ export class ChartHost {
   }
 
   hide() {
+    this.clear();
     if (this.mount) this.mount.visible = false;
   }
 
@@ -63,7 +67,6 @@ export class ChartHost {
       this.built.root.removeFromParent();
       this.built = null;
     }
-    this.labels = [];
     this.visible = false;
   }
 

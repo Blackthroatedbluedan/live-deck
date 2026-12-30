@@ -58,10 +58,16 @@ for (const deckFile of decks) {
       await page.waitForFunction(
         () => {
           const m = window.__LIVE_DECK__.measureSlide();
-          return m.overflowOk && m.labelsOk && m.visibilityOk && m.worldVisibleOk;
+          return (
+            m.overflowOk &&
+            m.labelsOk &&
+            m.visibilityOk &&
+            m.worldVisibleOk &&
+            m.chartOk !== false
+          );
         },
         undefined,
-        { timeout: 20000 },
+        { timeout: 45000 },
       );
       const measure = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
 
@@ -74,14 +80,17 @@ for (const deckFile of decks) {
         overflowOk: measure.overflowOk,
         visibilityOk: measure.visibilityOk,
         worldVisibleOk: measure.worldVisibleOk,
+        chartOk: measure.chartOk !== false,
         panelWidthFrac: Math.round(measure.panelWidthFrac * 100) / 100,
         panelAreaFrac: Math.round(measure.panelAreaFrac * 100) / 100,
+        chartAreaFrac: Math.round((measure.chartAreaFrac ?? 0) * 100) / 100,
         minFontPx: measure.minFontPx,
         pass:
           measure.labelsOk &&
           measure.overflowOk &&
           measure.visibilityOk &&
-          measure.worldVisibleOk,
+          measure.worldVisibleOk &&
+          measure.chartOk !== false,
       };
       results.push(row);
 

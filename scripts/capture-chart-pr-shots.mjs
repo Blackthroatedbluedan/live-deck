@@ -45,10 +45,16 @@ for (const vp of viewports) {
     await page.waitForFunction(
       () => {
         const m = window.__LIVE_DECK__.measureSlide();
-        return m.labelsOk && m.overflowOk && m.visibilityOk && m.worldVisibleOk;
+        return (
+          m.labelsOk &&
+          m.overflowOk &&
+          m.visibilityOk &&
+          m.worldVisibleOk &&
+          m.chartOk !== false
+        );
       },
       undefined,
-      { timeout: 25000 },
+      { timeout: 45000 },
     );
     await page.waitForTimeout(vp.suffix === "laptop" ? 600 : 400);
     const file = `chart-${c.id}-${vp.suffix}.png`;
