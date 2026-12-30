@@ -29,7 +29,7 @@ live-deck turns **one content file** (YAML or JSON) into **one offline HTML file
 
 ## Chart slides (PR 2 — 3D geometry + HUD + CSS2D labels)
 
-Chart slides render **real WebGL geometry** on each stop’s `chart-mount` (not flat SVG). A fixed **chart HUD** (`#chart-hud`) shows the hero number, title, optional side table, and bar-race controls. **Value and category labels** are `CSS2DObject` nodes in the WebGL scene. In `?test=1`, CI projects chart mesh bounds to assert ~45–81% visible viewport fill (type-specific floors for gauge/pie) and label readability.
+Chart slides render **real WebGL geometry** on a normalized **ChartStage** (10×6 local units + grid floor) on each stop’s world-upright `chart-mount`. A **chart HUD** (`#chart-hud`) reserves headline (top-left), bar-race UI (top-right), and side table (right on laptop, below on portrait). The camera is fitted from content bounds with ~11° elevation and no roll. Materials use saturated emissive fills. In `?test=1`, CI projects chart bounds for ≥96% in-frame (≥90% on short viewports), ≥42% of HUD-available area, contrast on bar meshes, and label readability.
 
 | type | Purpose | Key fields |
 |------|---------|------------|
