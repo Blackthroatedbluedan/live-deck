@@ -28,7 +28,7 @@ for (const s of shots) {
   await page.goto("file://" + deck + "?test=1", { waitUntil: "load", timeout: 120000 });
   await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
   await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), s.slide);
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(1200);
   await page.screenshot({ path: path.join(outDir, s.file) });
   await page.close();
   console.log("wrote", s.file);
