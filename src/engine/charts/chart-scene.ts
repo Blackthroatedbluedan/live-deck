@@ -8,6 +8,16 @@ export const STAGE_H = 6;
 export const CHART_W = 9;
 export const CHART_PLOT_H = 5.05;
 export const CHART_FLOOR_Y = 0.32;
+
+/** Screen-left → screen-right in t ∈ [0, 1] (chart mount faces the camera). */
+export function chartXSpan01(t: number): number {
+  return CHART_W / 2 - t * CHART_W;
+}
+
+/** Evenly spaced slot centers; index 0 is the leftmost column on screen. */
+export function chartSlotX(index: number, count: number): number {
+  return chartXSpan01((index + 0.5) / Math.max(count, 1));
+}
 /** @deprecated use CHART_PLOT_H */
 export const CHART_H = CHART_PLOT_H;
 

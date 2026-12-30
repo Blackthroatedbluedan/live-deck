@@ -65,7 +65,7 @@ export const darkSpaceWorld: WorldModule = {
         new THREE.MeshBasicMaterial({
           color: 0x02040c,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.52,
           depthWrite: false,
         }),
       );

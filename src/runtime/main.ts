@@ -325,6 +325,7 @@ function boot() {
     if (flightProgress >= 1) {
       applyCameraPose(camera, poses[slideIndex] ?? currentPose);
     }
+    syncPanelBackdrop();
     updateSlideDom();
   }
 
@@ -340,18 +341,69 @@ function boot() {
     });
   }
 
+  /** Bar-race layout must match the final ranked frame, not an in-flight tick. */
+  function settleChartForLayout(index: number) {
+    const slide = deck.slides[index]!;
+    const host = chartHosts[index];
+    if (!host) return;
+    if (slide.type === "bar-race") {
+      host.tick(1_000_000, 1, 1);
+    } else {
+      host.tick(testMode ? 1_000_000 : idleTimeMs, 1, 1);
+    }
+  }
+
+  function chartHeroBandBottom(): number {
+    const hero = document.querySelector<HTMLElement>(".chart-hero");
+    return hero ? hero.getBoundingClientRect().bottom + 12 : 0;
+  }
+
+  /** Top inset when panning/zooming chart content (bar-race clears the hero band). */
+  function chartFitTopEdgePad(slide: (typeof deck.slides)[number], vw: number, vh: number): number {
+    const base = vw < 420 ? 8 : vw < 768 ? 10 : 12;
+    if (slide.type !== "bar-race") return base;
+    const heroBottom = chartHeroBandBottom();
+    const shortWide = vh < 460 && vw > vh * 1.05;
+    return Math.max(base, heroBottom, shortWide ? vh * 0.38 : vh * 0.17);
+  }
+
+  function syncPanelBackdrop() {
+    const slide = deck.slides[slideIndex]!;
+    const mount = stops[slideIndex]?.panelMount;
+    if (!mount) return;
+    const backdrop = mount.children[0];
+    if (!(backdrop instanceof THREE.Mesh)) return;
+    const hideOnPhoneTitle =
+      slide.type === "title" && window.innerWidth <= 480 && window.innerHeight > window.innerWidth;
+    backdrop.visible = !hideOnPhoneTitle;
+    const mat = backdrop.material;
+    if (!Array.isArray(mat) && mat instanceof THREE.MeshBasicMaterial) {
+      mat.opacity = hideOnPhoneTitle ? 0 : 0.52;
+    }
+  }
+
   function renderSlideContent() {
     const slide = deck.slides[slideIndex]!;
     const maxFrag = maxFragmentSteps(slide);
     const step = Math.min(fragmentStep, maxFrag);
     syncChartsForSlide();
+    syncPanelBackdrop();
     const onChart = isChartSlide(slide);
     holo.object.visible = !onChart;
+    if (onChart) {
+      holo.element.style.display = "none";
+      holo.element.style.opacity = "0";
+      holo.element.style.pointerEvents = "none";
+    } else {
+      holo.element.style.display = "";
+      holo.element.style.pointerEvents = "";
+    }
     chartHudEl.classList.toggle("visible", onChart);
     if (onChart) {
       const race = chartHosts[slideIndex]?.getRaceState();
       chartHudEl.innerHTML = renderChartHud(slide, race);
       holo.setHtml("");
+      cssRenderer.render(cssScene, camera);
     } else {
       chartHudEl.innerHTML = "";
       holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
@@ -557,17 +609,21 @@ function boot() {
     if (!pose || !stop?.chartMount) return;
     const shortWide = vh < 460 && vw > vh * 1.05;
     const pad = vw < 420 ? 8 : shortWide ? 6 : vw < 768 ? 10 : 12;
+    const topPad = chartFitTopEdgePad(slide, vw, vh);
     const minInsideTarget = shortWide ? 0.9 : vw < 420 || vh < 460 ? 0.94 : 0.97;
 
-    for (let iter = 0; iter < 24; iter++) {
+    for (let iter = 0; iter < 28; iter++) {
       const screen = chartCompositeScreenBounds();
       if (!screen) return;
+      const meshBounds = chartMeshScreenBounds();
 
       let dx = 0;
       if (screen.left < pad) dx += pad - screen.left;
       if (screen.right > vw - pad) dx -= screen.right - (vw - pad);
+      const topEdge =
+        slide.type === "bar-race" && meshBounds ? meshBounds.top : screen.top;
       let dy = 0;
-      if (screen.top < pad) dy += pad - screen.top;
+      if (topEdge < topPad) dy += topPad - topEdge;
       if (screen.bottom > vh - pad) dy -= screen.bottom - (vh - pad);
 
       const margins = chartHudMargins(
@@ -578,7 +634,7 @@ function boot() {
       const edgesOk =
         screen.left >= pad - 1 &&
         screen.right <= vw - pad + 1 &&
-        screen.top >= pad - 1 &&
+        topEdge >= topPad - 1 &&
         screen.bottom <= vh - pad + 1;
 
       if (
@@ -593,7 +649,18 @@ function boot() {
       stop.chartMount.updateWorldMatrix(true, false);
       _chartPanFwd.set(1, 0, 0).transformDirection(stop.chartMount.matrixWorld).normalize();
       _chartPanUp.set(0, 1, 0).transformDirection(stop.chartMount.matrixWorld).normalize();
-      const panScale = vw < 420 ? 0.0055 : shortWide ? 0.0022 : 0.0015;
+      const panScale =
+        slide.type === "bar-race"
+          ? vw < 420
+            ? 0.0075
+            : shortWide
+              ? 0.0038
+              : 0.0034
+          : vw < 420
+            ? 0.0055
+            : shortWide
+              ? 0.0022
+              : 0.0015;
       const panBoost = Math.max(1, Math.abs(dx) / 80, Math.abs(dy) / 80);
       pose.target.addScaledVector(_chartPanFwd, dx * panScale * panBoost);
       pose.target.addScaledVector(_chartPanUp, -dy * panScale * panBoost);
@@ -604,8 +671,13 @@ function boot() {
         dir.normalize();
         if (!edgesOk || cov.insideViewportFrac < minInsideTarget) {
           const clipX = screen.left < pad || screen.right > vw - pad;
-          const clipY = screen.top < pad || screen.bottom > vh - pad;
-          const zoom = clipX || clipY ? (clipX && screen.left < pad ? 1.07 : 1.055) : 0.98;
+          const clipY = topEdge < topPad || screen.bottom > vh - pad;
+          let zoom = 0.98;
+          if (clipX || clipY) {
+            if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.14;
+            else if (clipX && screen.left < pad) zoom = 1.07;
+            else zoom = 1.055;
+          }
           pose.position.copy(pose.target).addScaledVector(dir, dist * zoom);
         }
       }
@@ -713,6 +785,25 @@ function boot() {
     return n > 0 && lum / n - bg >= 0.2;
   }
 
+  function chartHoloOcclusionOk(): boolean {
+    const slide = deck.slides[slideIndex]!;
+    if (!isChartSlide(slide)) return true;
+    const holoR = holo.element.getBoundingClientRect();
+    if (!holo.object.visible || holo.element.style.display === "none") {
+      return holoR.width * holoR.height < 80;
+    }
+    if (holoR.width * holoR.height < 80) return true;
+    const screen = chartCompositeScreenBounds();
+    if (!screen) return true;
+    const il = Math.max(holoR.left, screen.left);
+    const ir = Math.min(holoR.right, screen.right);
+    const it = Math.max(holoR.top, screen.top);
+    const ib = Math.min(holoR.bottom, screen.bottom);
+    const inter = Math.max(0, ir - il) * Math.max(0, ib - it);
+    const chartArea = Math.max(screen.width * screen.height, 1);
+    return inter / chartArea < 0.035;
+  }
+
   function measureChartQuality(): {
     chartOk: boolean;
     labelsOk: boolean;
@@ -787,33 +878,54 @@ function boot() {
     const edgePad = vw < 420 ? 8 : shortWide ? 6 : 10;
     const edgeSlack = shortWide ? 12 : vw < 420 ? 2 : 0;
     const edgeVert = meshScreen && meshScreen.bottom <= vh + 4 ? meshScreen : screen;
+    let frameTopOk = edgeVert.top >= edgePad - edgeSlack;
+    if (slide.type === "bar-race") {
+      if (shortWide) {
+        frameTopOk =
+          screen.top >= edgePad - edgeSlack &&
+          edgeVert.bottom <= vh - edgePad + edgeSlack &&
+          edgeVert.top >= edgePad - edgeSlack;
+      } else {
+        const heroBottom = chartHeroBandBottom();
+        const heroSlack = Math.max(edgeSlack, 6);
+        frameTopOk =
+          screen.top >= heroBottom - heroSlack &&
+          edgeVert.bottom <= vh - edgePad + edgeSlack &&
+          edgeVert.top >= edgePad - edgeSlack;
+      }
+    }
     const frameEdgesOk =
       screen.left >= edgePad - edgeSlack &&
       screen.right <= vw - edgePad + edgeSlack &&
-      edgeVert.top >= edgePad - edgeSlack &&
+      frameTopOk &&
       edgeVert.bottom <= vh - edgePad + edgeSlack;
     const slideType = slide.type;
     const minAvail =
       slideType === "timeline" && shortViewport ? 0.34 : shortViewport ? 0.38 : 0.42;
     const minInside =
-      slideType === "timeline"
-        ? shortWide
-          ? 0.84
-          : shortViewport
-            ? 0.86
-            : 0.84
-        : shortWide
-          ? 0.9
-          : shortViewport
-            ? 0.94
-            : 0.97;
+      slideType === "bar-race" && shortWide
+        ? 0.88
+        : slideType === "timeline"
+          ? shortWide
+            ? 0.84
+            : shortViewport
+              ? 0.86
+              : 0.84
+          : shortWide
+            ? 0.9
+            : shortViewport
+              ? 0.94
+              : 0.97;
+    const minChartArea =
+      slideType === "bar-race" && shortWide ? 0.17 : slideType === "bar-race" ? 0.2 : 0.22;
     const chartOk =
       vis.onScreen &&
       frameEdgesOk &&
       chartInsideFrac >= minInside &&
       chartAvailableAreaFrac >= minAvail &&
-      chartAreaFrac >= 0.22 &&
+      chartAreaFrac >= minChartArea &&
       chartContrastOk;
+
 
     const labelSel =
       ".chart-3d-label-value, .chart-3d-label-category, .chart-hero-title, .chart-hero-value, .chart-race-period, .chart-side-panel td, .chart-side-panel th";
@@ -880,7 +992,11 @@ function boot() {
     };
   }
 
-  function measureDom(): MeasureReport {
+  type MeasureReportExt = MeasureReport & {
+    holoOcclusionOk?: boolean;
+  };
+
+  function measureDom(): MeasureReportExt {
     const slide = deck.slides[slideIndex]!;
     if (flightProgress >= 1) {
       if (isChartSlide(slide) && poses[slideIndex]) {
@@ -897,17 +1013,19 @@ function boot() {
       cssRenderer.render(cssScene, camera);
     }
     if (onChart) {
-      chartHosts[slideIndex]?.tick(testMode ? 1_000_000 : idleTimeMs, 1, 1);
+      settleChartForLayout(slideIndex);
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
       const cq = measureChartQuality();
+      const holoOk = chartHoloOcclusionOk();
       return {
         slideId: slideId(slide, slideIndex),
         overflowOk: cq.overflowOk,
         labelsOk: cq.labelsOk,
-        visibilityOk: cq.visibilityOk,
-        worldVisibleOk: cq.worldVisibleOk,
+        visibilityOk: cq.visibilityOk && holoOk,
+        worldVisibleOk: cq.worldVisibleOk && holoOk,
         chartOk: cq.chartOk,
+        holoOcclusionOk: holoOk,
         panelWidthFrac: 0,
         panelAreaFrac: cq.chartAreaFrac,
         chartAreaFrac: cq.chartAreaFrac,
@@ -972,12 +1090,12 @@ function boot() {
       updateSlideDom();
       const landedChart = isChartSlide(deck.slides[slideIndex]!);
       if (landedChart) {
-        chartHosts[slideIndex]?.tick(idleTimeMs, 1, 1);
+        settleChartForLayout(slideIndex);
         scene.updateMatrixWorld(true);
         let settled = false;
         for (let attempt = 0; attempt < 4; attempt++) {
           resetChartPoseFromLayout();
-          chartHosts[slideIndex]?.tick(idleTimeMs, 1, 1);
+          settleChartForLayout(slideIndex);
           scene.updateMatrixWorld(true);
           fitChartValueLabelsInFrame();
           fitChartContentInFrame();
@@ -1129,7 +1247,8 @@ function boot() {
     });
 
     const mount = stops[slideIndex]?.panelMount;
-    if (mount) {
+    const onChartFrame = isChartSlide(deck.slides[slideIndex]!);
+    if (mount && !onChartFrame) {
       holo.updateOrientation(camera, mount, flightProgress, flying());
       holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
     }
@@ -1148,7 +1267,7 @@ function boot() {
     }
 
     composer.render();
-    if (!isChartSlide(activeSlide)) cssRenderer.render(cssScene, camera);
+    cssRenderer.render(cssScene, camera);
     labelRenderer.setSize(window.innerWidth, window.innerHeight);
     labelRenderer.render(scene, camera);
   }

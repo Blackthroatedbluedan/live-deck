@@ -192,7 +192,9 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
             const v = s.values[c] ?? 0;
             const h = (v / max) * (PLOT * 0.78);
             const x =
-              -CHART_W / 2 + c * groupW + ((si + 0.5) / series.length) * groupW * 0.88;
+              -CHART_W / 2 +
+              c * groupW +
+              ((si + 0.5) / series.length) * groupW * 0.88;
             const w = (groupW * 0.72) / series.length;
             const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent));
             mesh.position.x = x;
@@ -287,7 +289,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         const mid = ang + sweep / 2;
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
         const innerR = R * 0.92;
-        const outerR = R + 0.95;
+        const outerR = R + 1.35;
         const sx = Math.cos(mid) * innerR;
         const sz = Math.sin(mid) * innerR;
         const ox = Math.cos(mid) * outerR;
@@ -301,7 +303,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         );
         root.add(leader);
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 8);
-        lb.position.set(ox, pieY + 0.22, oz);
+        lb.position.set(ox, pieY + 0.26, oz);
         root.add(lb);
         ang += sweep;
       });
@@ -312,7 +314,6 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const steps = slide.steps;
       const n = steps.length;
       const barW = 0.62;
-      const gap = CHART_W / n;
       let running = steps[0]?.subtotal ? steps[0]!.value : 0;
       let endTotal = running;
       steps.forEach((st, i) => {
@@ -331,7 +332,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       };
 
       steps.forEach((st, i) => {
-        const x = -CHART_W / 2 + (i + 0.5) * gap;
+        const x = -CHART_W / 2 + ((n - 1 - i + 0.5) / n) * CHART_W;
         if (i === 0 && st.subtotal) {
           const h = (running / scaleMax) * scaleH;
           const mesh = makeBarMesh(barW, h, CHART_D, colorAt(0, undefined, accent));

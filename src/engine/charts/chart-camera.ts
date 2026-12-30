@@ -162,6 +162,10 @@ function fitCameraDistance(
     else dist *= 0.86;
   }
 
+  if (layout.barRace) {
+    dist *= viewport.height < 460 ? 1.48 : 1.18;
+  }
+
   return dist;
 }
 
@@ -188,7 +192,6 @@ function buildPose(
   const panScale = vh < 520 ? 0.0024 : 0.0011;
   targetWorld.addScaledVector(_up, (availCy - vh / 2) * panScale);
   targetWorld.addScaledVector(_forward, (availCx - vw / 2) * panScale);
-
   const bestDist = fitCameraDistance(chartMount, corners, worldBox, viewport, layout, targetWorld);
   const { position, target } = poseFromMount(chartMount, bestDist, elevRad, targetWorld);
   return {

@@ -50,6 +50,21 @@ body {
   pointer-events: none;
 }
 
+@media (max-width: 480px) {
+  .holo-panel-outer {
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+    backdrop-filter: none;
+  }
+
+  .holo-panel-inner {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  .slide-title .holo-panel-inner {
+    background: linear-gradient(165deg, rgba(8, 10, 22, 0.96), rgba(5, 6, 14, 0.94));
+  }
+}
+
 .holo-panel-outer {
   pointer-events: auto;
   border-radius: 14px;

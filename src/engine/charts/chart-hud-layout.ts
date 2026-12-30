@@ -21,6 +21,16 @@ export function chartHudMargins(
   options: ChartHudLayoutOptions,
 ): { left: number; top: number; right: number; bottom: number } {
   const portrait = viewport.width / Math.max(viewport.height, 1) < 0.85;
+  const shortWide = viewport.height < 460 && viewport.width > viewport.height * 1.05;
+
+  if (options.barRace && shortWide) {
+    return {
+      left: 0.04,
+      top: 0.4,
+      right: 0.36,
+      bottom: 0.06,
+    };
+  }
 
   if (portrait) {
     return {
@@ -34,9 +44,9 @@ export function chartHudMargins(
   if (options.barRace) {
     return {
       left: 0.02,
-      top: 0.13,
+      top: portrait ? 0.22 : 0.3,
       right: 0.34,
-      bottom: 0.07,
+      bottom: 0.08,
     };
   }
 

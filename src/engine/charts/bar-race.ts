@@ -16,7 +16,9 @@ import {
 type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
 const RACE_ROWS = 5;
-const SLOT_H = CHART_PLOT_H / RACE_ROWS;
+const RACE_PLOT_H = CHART_PLOT_H * 0.78;
+const SLOT_H = RACE_PLOT_H / RACE_ROWS;
+const RACE_BASE_Y = CHART_FLOOR_Y + 0.12;
 const LEFT_BASE = -CHART_W / 2 + 0.38;
 const TRACK_W = CHART_W - 0.85;
 
@@ -33,6 +35,7 @@ interface BarSlot {
 
 export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: boolean): ChartBuildResult {
   const root = new THREE.Group();
+  root.position.y = -0.55;
   root.add(createChartStage(accent));
   const slots = new Map<string, BarSlot>();
 
@@ -49,7 +52,7 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
     if (slot) return slot;
     const color = colorByLabel.get(label) ?? accent;
     const bar = makeBarMesh(0.4, barH, barDepth, color);
-    bar.position.set(LEFT_BASE + 0.2, CHART_FLOOR_Y + SLOT_H / 2, 0);
+    bar.position.set(LEFT_BASE + 0.2, RACE_BASE_Y + SLOT_H / 2, 0);
     root.add(bar);
     const nameLabel = make3dLabel(label, "category", 9);
     nameLabel.center.set(0, 0.5);
@@ -81,6 +84,7 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
     slot.mesh.geometry.dispose();
     slot.mesh.geometry = new THREE.BoxGeometry(w, barH, barDepth);
     slot.mesh.position.x = LEFT_BASE + w / 2;
+    slot.nameLabel.center.set(0, 0.5);
     slot.nameLabel.position.set(0.32, 0, 0.12);
     slot.valueLabel.position.set(w / 2 - 0.2, 0, 0.12);
     const el = slot.valueLabel.element;
@@ -103,7 +107,7 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
     ranked.forEach(([label, value], rank) => {
       const slot = ensureSlot(label);
       slot.display = value;
-      slot.targetY = CHART_FLOOR_Y + (RACE_ROWS - 1 - rank) * SLOT_H + SLOT_H / 2;
+      slot.targetY = RACE_BASE_Y + (RACE_ROWS - 1 - rank) * SLOT_H + SLOT_H / 2;
       layoutSlot(slot, value);
       slot.mesh.visible = true;
     });
@@ -118,21 +122,26 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
   raceState.progress = 1;
   raceState.period = frames[frames.length - 1]!.time;
 
+  const LAYOUT_SNAP_MS = 900_000;
+
+  const snapToFinalFrame = (scale: number) => {
+    applyFrame(frames.length - 1);
+    for (const slot of slots.values()) {
+      slot.currentY = slot.targetY;
+      slot.mesh.position.y = slot.targetY;
+      slot.mesh.scale.y = Math.max(0.01, scale);
+    }
+  };
+
   const tick = (elapsedMs: number, arrival: number) => {
     const a = easeOut(arrival);
-    if (duration <= 0) {
-      applyFrame(frames.length - 1);
-      for (const slot of slots.values()) {
-        slot.currentY = slot.targetY;
-        slot.mesh.position.y = slot.targetY;
-        slot.mesh.scale.y = 1;
-      }
+    if (duration <= 0 || elapsedMs >= LAYOUT_SNAP_MS) {
+      snapToFinalFrame(a >= 1 ? 1 : a);
       return;
-    } else {
-      if (!startMs) startMs = elapsedMs;
-      const prog = Math.min(1, (elapsedMs - startMs) / duration);
-      applyFrame(prog * (frames.length - 1));
     }
+    if (!startMs || elapsedMs < startMs) startMs = elapsedMs;
+    const prog = Math.min(1, (elapsedMs - startMs) / duration);
+    applyFrame(prog * (frames.length - 1));
     for (const slot of slots.values()) {
       slot.currentY += (slot.targetY - slot.currentY) * 0.16;
       slot.mesh.position.y = slot.currentY * a + (1 - a) * slot.mesh.position.y;
