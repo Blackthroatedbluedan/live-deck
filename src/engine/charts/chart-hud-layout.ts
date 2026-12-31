@@ -11,23 +11,40 @@ export interface ChartHudLayoutOptions {
   cameraFill?: number;
 }
 
-export function chartHudLayoutFor(slide: ChartSlide): ChartHudLayoutOptions {
+export function chartHudLayoutFor(
+  slide: ChartSlide,
+  viewport?: Pick<ViewportInfo, "width" | "height">,
+): ChartHudLayoutOptions {
+  const portrait = viewport
+    ? viewport.width / Math.max(viewport.height, 1) < 0.85
+    : false;
+  const shortWide = viewport
+    ? viewport.height < 460 && viewport.width > viewport.height * 1.05
+    : false;
+  const baseFill =
+    slide.type === "pie"
+      ? 0.78
+      : slide.type === "bar-race"
+        ? 0.72
+        : slide.type === "scatter"
+          ? 0.62
+          : slide.type === "timeline"
+            ? 0.58
+            : slide.type === "bar" || slide.type === "comparison"
+              ? 0.64
+              : undefined;
+  let cameraFill = portrait && baseFill !== undefined ? Math.min(0.9, baseFill * 1.14) : baseFill;
+  if (shortWide) {
+    cameraFill = Math.min(0.94, (cameraFill ?? 0.66) * 1.36);
+  }
+
   return {
     hasSidePanel: slide.type === "bar" || slide.type === "table" || slide.type === "bar-race",
     barRace: slide.type === "bar-race",
     pie: slide.type === "pie",
     timeline: slide.type === "timeline",
-    elevationDeg: slide.type === "pie" ? 32 : undefined,
-    cameraFill:
-      slide.type === "pie"
-        ? 0.78
-        : slide.type === "bar-race"
-          ? 0.72
-          : slide.type === "scatter"
-            ? 0.62
-            : slide.type === "timeline"
-              ? 0.58
-              : undefined,
+    elevationDeg: slide.type === "pie" ? (portrait ? 24 : 32) : undefined,
+    cameraFill,
   };
 }
 
@@ -45,6 +62,15 @@ export function chartHudMargins(
       top: 0.4,
       right: 0.36,
       bottom: 0.06,
+    };
+  }
+
+  if (shortWide) {
+    return {
+      left: 0.04,
+      top: 0.1,
+      right: 0.04,
+      bottom: 0.05,
     };
   }
 

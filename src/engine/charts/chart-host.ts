@@ -1,4 +1,5 @@
-import type * as THREE from "three";
+import * as THREE from "three";
+import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Slide } from "../../schema/deck.js";
 import { isChartSlide } from "../../schema/chart-slides.js";
 import { buildChart3D } from "./build-chart.js";
@@ -52,13 +53,41 @@ export class ChartHost {
     this.built.tick(elapsedMs, arrive * arrival);
   }
 
-  hide() {
-    this.clear();
+  /** @param disposeWhenHidden when false, keep geometry for outgoing flight fade */
+  hide(disposeWhenHidden = true) {
+    if (disposeWhenHidden) this.clear();
     if (this.mount) this.mount.visible = false;
   }
 
   show() {
     if (this.mount) this.mount.visible = true;
+  }
+
+  setMountVisible(visible: boolean) {
+    if (this.mount) this.mount.visible = visible && this.built !== null;
+  }
+
+  setFade(alpha: number) {
+    const a = Math.max(0, Math.min(1, alpha));
+    if (!this.built?.root) return;
+    this.built.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (!("opacity" in m)) continue;
+          m.transparent = a < 1;
+          m.opacity = a;
+        }
+      }
+      if (o instanceof CSS2DObject) {
+        o.element.style.opacity = String(a);
+      }
+    });
+  }
+
+  release() {
+    this.clear();
+    if (this.mount) this.mount.visible = false;
   }
 
   private clear() {

@@ -144,7 +144,7 @@ export const darkSpaceWorld: WorldModule = {
         decor.rotation.y = t * 0.14 + i * 0.9;
         decor.rotation.x = Math.sin(t * 0.45 + i) * 0.06;
       }
-      if (active && mount && !ctx.flying) {
+      if (active && mount && !ctx.flying && !ctx.chartSlide) {
         mount.position.y = Math.sin(t * 0.55 + i * 1.1) * 0.06;
         mount.position.x = Math.cos(t * 0.38 + i) * 0.04;
       } else if (mount) {

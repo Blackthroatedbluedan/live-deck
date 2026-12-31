@@ -412,6 +412,33 @@ body {
   max-width: 9.5rem;
 }
 
+.chart-pie-legend-mode .chart-pie-callout {
+  visibility: hidden !important;
+  pointer-events: none;
+}
+
+.chart-pie-legend {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0 0.5rem 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: clamp(13px, 3.4vw, 16px);
+}
+
+.chart-pie-legend li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-pie-legend-swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 2px;
+}
+
 .chart-3d-label-lg.chart-3d-label-value {
   font-size: clamp(17px, 4.6vw, 25px);
 }

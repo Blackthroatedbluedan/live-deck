@@ -81,9 +81,14 @@ export interface BarRaceHudState {
   progress: number;
 }
 
+export interface ChartHudOptions {
+  piePortraitLegend?: boolean;
+}
+
 export function renderChartHud(
   slide: ChartSlide,
   race?: BarRaceHudState,
+  options?: ChartHudOptions,
 ): string {
   if (!isChartSlide(slide)) return "";
   const hero = chartHeroValue(slide);
@@ -116,6 +121,20 @@ export function renderChartHud(
   if (side) {
     parts.push(`<aside class="chart-side-panel" ${attr("chart-side-panel", 8)}>${side}</aside>`);
   }
+
+  if (options?.piePortraitLegend && slide.type === "pie") {
+    const total = slide.slices.reduce((a, s) => a + s.value, 0);
+    const rows = slide.slices
+      .map(
+        (s, i) =>
+          `<li><span class="chart-pie-legend-swatch" style="background:${esc(s.color ?? `hsl(${i * 47},70%,55%)`)}"></span><span>${esc(s.label)}</span><strong>${esc(((s.value / total) * 100).toFixed(0))}%</strong></li>`,
+      )
+      .join("");
+    parts.push(
+      `<ul class="chart-pie-legend" ${attr("chart-pie-legend", 9)}>${rows}</ul>`,
+    );
+  }
+
   parts.push("</div>");
   return parts.join("");
 }
