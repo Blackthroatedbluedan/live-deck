@@ -403,6 +403,9 @@ function boot() {
       labelRenderer.render(scene, camera);
     } else {
       updateSlideDom();
+      holo.element.style.opacity = "1";
+      holo.setReveal(1, false, reducedMotion || testMode);
+      cssRenderer.render(cssScene, camera);
     }
   }
 
@@ -1555,7 +1558,12 @@ function boot() {
     const onChartFrame = isChartSlide(deck.slides[slideIndex]!);
     if (mount && !onChartFrame) {
       holo.updateOrientation(camera, mount, flightProgress, flying());
-      holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
+      if (!flying()) {
+        holo.element.style.opacity = "1";
+        holo.setReveal(1, false, reducedMotion || testMode);
+      } else {
+        holo.setReveal(flightProgress, true, reducedMotion || testMode);
+      }
     }
 
     tickChartHostsForFrame(testMode ? 1_000_000 : elapsed);
