@@ -1161,7 +1161,6 @@ function boot() {
     }
     const minGeomInCard =
       slideType === "pie" ? (vw < 480 ? 0.5 : 0.72) : vw < 480 ? 0.58 : 0.84;
-    const portraitPlotStrict = new Set(["timeline"]);
     const minPortraitPlotH = slideType === "timeline" ? 0.68 : 0.2;
     const portraitPlotOk =
       !cardLayout || vw >= 480 || chartPlotHeightFrac >= minPortraitPlotH;
