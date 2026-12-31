@@ -26,7 +26,6 @@ import {
   makeBarMesh,
   makeSolidMesh,
 } from "./chart-scene.js";
-import { createAnnularSectorParts } from "./pie-sector.js";
 import { emissiveMat } from "./theme.js";
 
 const CHART_D = 0.48;
@@ -137,7 +136,7 @@ export function buildChart3D(
         val.center.set(0.5, titleAboveYear ? 0 : 0);
         val.position.set(
           x,
-          titleAboveYear ? axisY + h + 0.58 : yearLineY - 0.46,
+          titleAboveYear ? axisY + h + 0.58 : yearLineY - 0.62,
           0.12,
         );
         root.add(val);
@@ -238,22 +237,22 @@ export function buildChart3D(
       const pieZ = 0.08;
       const lineMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.9 });
       const pieCallouts = !spec.portrait;
-      const sliceDepth = 0.55;
+      const tubeR = (R - inner) * 0.5;
+      const majorR = inner + tubeR;
       slide.slices.forEach((sl, i) => {
         const sweep = (Math.abs(sl.value) / total) * Math.PI * 2;
+        const segs = Math.max(12, Math.ceil((sweep / (Math.PI * 2)) * 48));
+        const geo = new THREE.TorusGeometry(majorR, tubeR, 14, segs, sweep);
         const col = colorAt(i, sl.color, accent);
         const mat = emissiveMat(col, 1.15);
         mat.side = THREE.DoubleSide;
-        const sliceGroup = new THREE.Group();
-        for (const geo of createAnnularSectorParts(R, inner, ang, sweep, sliceDepth)) {
-          const part = new THREE.Mesh(geo, mat);
-          part.userData.chartBar = true;
-          sliceGroup.add(part);
-        }
-        sliceGroup.position.set(0, pieCy, pieZ);
-        sliceGroup.scale.z = 0.001;
-        animMeshes.push({ mesh: sliceGroup as unknown as THREE.Mesh, target: 1, axis: "z" });
-        root.add(sliceGroup);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.userData.chartBar = true;
+        mesh.rotation.z = ang + sweep / 2;
+        mesh.position.set(0, pieCy, pieZ);
+        mesh.scale.z = 0.001;
+        animMeshes.push({ mesh, target: 1, axis: "z" });
+        root.add(mesh);
         const mid = ang + sweep / 2;
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
         const innerR = R * 0.92;
