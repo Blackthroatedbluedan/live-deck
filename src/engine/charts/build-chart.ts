@@ -248,7 +248,7 @@ export function buildChart3D(
         mat.side = THREE.DoubleSide;
         const mesh = new THREE.Mesh(geo, mat);
         mesh.userData.chartBar = true;
-        mesh.rotation.z = ang + sweep / 2;
+        mesh.rotation.z = ang;
         mesh.position.set(0, pieCy, pieZ);
         mesh.scale.z = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "z" });
