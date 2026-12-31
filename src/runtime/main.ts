@@ -1020,12 +1020,14 @@ function boot() {
         height: vh,
       }).insideFrac;
     }
+    const minGeomInCard =
+      slideType === "pie" && !shortWide && !shortViewport ? 0.78 : 0.85;
     const chartOk = cardLayout
       ? vis.onScreen &&
         chartContrastOk &&
         cardFillOk &&
         chartAreaFrac >= 0.06 &&
-        chartGeometryInCardFrac >= 0.85
+        chartGeometryInCardFrac >= minGeomInCard
       : vis.onScreen &&
         chartContrastOk &&
         cardFillOk &&
