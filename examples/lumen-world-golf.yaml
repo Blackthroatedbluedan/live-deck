@@ -24,7 +24,7 @@ slides:
     value: "4:12"
     unit: min
     delta: "-6% vs prior week"
-    footnote: Average foursome round time.
+    footnote: Illustrative round-time average.
 
   - type: bar
     id: bar-grouped

@@ -226,6 +226,29 @@ body {
   font-size: clamp(14px, 2.2vw, 0.95rem);
 }
 
+/* Phone landscape / short holo panels — keep KPI blocks inside the panel. */
+@media (max-height: 440px) {
+  .slide-kpi {
+    gap: 0.2rem;
+  }
+
+  .slide-kpi h2 {
+    font-size: clamp(0.85rem, 2.4vw, 1rem);
+    margin: 0;
+  }
+
+  .slide-kpi .kpi-value {
+    font-size: clamp(2rem, 9vw, 3.1rem);
+    margin: 0;
+  }
+
+  .kpi-delta,
+  .footnote {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+}
+
 .footnote {
   color: var(--muted);
   font-size: clamp(14px, 2vw, 0.9rem);
