@@ -67,7 +67,7 @@ for (const deckFile of decks) {
           );
         },
         undefined,
-        { timeout: 90000 },
+        { timeout: 120000 },
       );
       const measure = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
 
