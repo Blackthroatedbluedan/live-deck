@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import type { z } from "zod";
-import type { barChartSchema } from "../../schema/chart-slides.js";
+import type { barChartSchema, processChartSchema } from "../../schema/chart-slides.js";
 import { colorAt } from "./theme.js";
 import { cardPlotRect, type CardSpec } from "./chart-card-space.js";
 import { make3dLabel, makeBarMesh } from "./chart-scene.js";
 
 type BarSlide = z.infer<typeof barChartSchema>;
+type ProcessSlide = z.infer<typeof processChartSchema>;
 
 const DEPTH = 0.48;
 
@@ -94,6 +95,47 @@ export function buildBarOnCard(
 }
 
 const CHART_LEGACY_W = 9;
+
+/** Portrait launch-sequence bars in card plot units (matches grouped-bar row layout). */
+export function buildProcessPortraitOnCard(
+  content: THREE.Group,
+  slide: ProcessSlide,
+  accent: number,
+  spec: CardSpec,
+  growBar: (mesh: THREE.Mesh, axis?: "y" | "z") => void,
+): void {
+  const plot = cardPlotRect(spec);
+  const plotW = plot.right - plot.left;
+  const plotH = plot.bottom - plot.top;
+  const floorY = plotH * 0.04;
+  const n = slide.steps.length;
+  const gapFrac = 0.14;
+  const rowH = (plotH * 0.82) / Math.max(n, 1);
+  const barH = rowH * (1 - gapFrac);
+  const trackW = plotW * 0.54;
+  const x0 = plotW * 0.22;
+  const maxIdx = Math.max(n - 1, 1);
+
+  slide.steps.forEach((st, i) => {
+    const barLen = trackW * (0.42 + (i / maxIdx) * 0.58);
+    const y = floorY + (n - 1 - i) * rowH + rowH / 2;
+    const mesh = makeBarMesh(barLen, barH, DEPTH * 0.85, colorAt(i, undefined, accent));
+    mesh.position.set(x0 + barLen / 2, y, 0);
+    content.add(mesh);
+    growBar(mesh);
+
+    const catLb = make3dLabel(st.title, "category", 8);
+    catLb.element.classList.add("chart-portrait-category", "chart-3d-label-wrap");
+    catLb.center.set(0.5, 0);
+    catLb.position.set(x0 + barLen / 2, y + barH / 2 + rowH * 0.16, DEPTH * 0.12);
+    content.add(catLb);
+
+    const valLb = make3dLabel(String(i + 1), "value", 9);
+    valLb.center.set(0, 0.5);
+    valLb.position.set(barLen / 2 + 0.22, 0, DEPTH * 0.55);
+    mesh.add(valLb);
+  });
+}
 
 function buildHorizontalGrouped(
   content: THREE.Group,

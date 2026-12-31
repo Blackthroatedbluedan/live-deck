@@ -174,7 +174,7 @@ export function fitLegacyPlotIntoCard(
       legacyPlot.scale.set(sX, sY, (sX + sY) / 2);
       legacyPlot.position.set(plotW / 2, -CHART_FLOOR_Y * sY, 0);
     } else {
-      const s = Math.min((plotW / CHART_W) * 0.88, (plotH / CHART_PLOT_H) * 0.88);
+      const s = Math.min((plotW / CHART_W) * 0.905, (plotH / CHART_PLOT_H) * 0.905);
       legacyPlot.scale.setScalar(s);
       const floorY = plotH * 0.04;
       legacyPlot.position.set(plotW / 2, floorY - CHART_FLOOR_Y * s, 0);
