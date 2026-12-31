@@ -1,3 +1,4 @@
+import type { Slide } from "../../schema/deck.js";
 import type { ChartSlide } from "../../schema/chart-slides.js";
 import { isChartSlide } from "../../schema/chart-slides.js";
 
