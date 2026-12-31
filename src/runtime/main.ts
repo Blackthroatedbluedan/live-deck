@@ -1082,13 +1082,10 @@ function boot() {
     if (engineMin > 0) minFontPx = Math.min(minFontPx > 200 ? engineMin : minFontPx, engineMin);
     const overlapCount = chartLabelOverlapCount();
     const overlapOk = overlapCount === 0;
-    const geomCard = cardLayout
-      ? projectedGeometryInsideCardFrac(
-          chartHosts[slideIndex]!.getRoot(),
-          camera,
-          { width: vw, height: vh },
-        ).cardScreen
-      : null;
+    const geomCard =
+      cardLayout && chartRoot
+        ? projectedGeometryInsideCardFrac(chartRoot, camera, { width: vw, height: vh }).cardScreen
+        : null;
     labelRenderer.render(scene, camera);
     const edgeClips =
       cardLayout && geomCard
@@ -1405,13 +1402,12 @@ function boot() {
     measureChartLabelEdgeClips: () => {
       labelRenderer.render(scene, camera);
       applyChart3dLabelLayout(window.innerWidth);
-      const spec = chartHosts[slideIndex]?.getCardSpec();
-      if (!spec) return 0;
-      const g = projectedGeometryInsideCardFrac(
-        chartHosts[slideIndex]!.getRoot(),
-        camera,
-        { width: window.innerWidth, height: window.innerHeight },
-      );
+      const root = chartHosts[slideIndex]?.getRoot();
+      if (!root) return 0;
+      const g = projectedGeometryInsideCardFrac(root, camera, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
       return chartLabelEdgeClipCount(g.cardScreen, window.innerWidth < 480 ? 8 : 6);
     },
   };
