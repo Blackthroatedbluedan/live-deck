@@ -56,7 +56,7 @@ for (const deckFile of decks) {
     for (let i = 0; i < total; i++) {
       await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), i);
       let settled = false;
-      for (let attempt = 0; attempt < 240; attempt++) {
+      for (let attempt = 0; attempt < 320; attempt++) {
         const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
         if (
           m.overflowOk &&

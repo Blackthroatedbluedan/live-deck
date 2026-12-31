@@ -134,9 +134,10 @@ export function buildChart3D(
         const val = make3dLabel(ev.label, "category", 11);
         val.element.classList.add("chart-3d-label-wrap", "chart-timeline-event", "chart-3d-label-lg");
         val.center.set(0.5, titleAboveYear ? 0 : 0);
+        const belowGap = spec.portrait ? 0.78 : 0.62;
         val.position.set(
           x,
-          titleAboveYear ? axisY + h + 0.58 : yearLineY - 0.62,
+          titleAboveYear ? axisY + h + 0.58 : yearLineY - belowGap,
           0.12,
         );
         root.add(val);
