@@ -55,6 +55,45 @@ async function readHudTitle(page) {
   return best || null;
 }
 
+async function assertSlideContentVisible(page, slideIndex) {
+  const v = await page.evaluate(
+    ({ idx, chartTypes }) => {
+      const slide = window.__LIVE_DECK_DATA__.slides[idx];
+      const chart = chartTypes.includes(slide?.type);
+      if (chart) {
+        const hud = document.querySelector(".chart-hud.visible");
+        const hudOp = hud ? parseFloat(getComputedStyle(hud).opacity) : 0;
+        const titles = [...document.querySelectorAll(".chart-hero-title")].map((el) =>
+          el.textContent?.trim(),
+        );
+        return {
+          ok: Boolean(hud) && hudOp > 0.45 && titles.some((t) => (t?.length ?? 0) > 0),
+          kind: "chart",
+          hudOp,
+          titles,
+        };
+      }
+      const holo = document.querySelector(".holo-panel-outer");
+      const op = holo ? parseFloat(getComputedStyle(holo).opacity) : 0;
+      const display = holo ? getComputedStyle(holo).display : "none";
+      const text = document.querySelector(".holo-panel-inner")?.textContent?.trim() ?? "";
+      return {
+        ok: holo && display !== "none" && op > 0.45 && text.length > 2,
+        kind: "holo",
+        op,
+        display,
+        textLen: text.length,
+      };
+    },
+    { idx: slideIndex, chartTypes: CHART_TYPES },
+  );
+  if (!v.ok) {
+    throw new Error(
+      `Slide ${slideIndex + 1}: expected visible ${v.kind} content after settle: ${JSON.stringify(v)}`,
+    );
+  }
+}
+
 async function assertHudForIndex(page, slideIndex) {
   const meta = await page.evaluate(
     ({ idx, chartTypes }) => {
@@ -73,6 +112,7 @@ async function assertHudForIndex(page, slideIndex) {
     throw new Error(`Index mismatch: expected ${slideIndex}, got ${meta.currentIndex}`);
   }
   const hud = await readHudTitle(page);
+  await assertSlideContentVisible(page, slideIndex);
   if (meta.expected === null) {
     if (hud) {
       throw new Error(

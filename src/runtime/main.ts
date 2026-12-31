@@ -382,6 +382,8 @@ function boot() {
       settleChartForLayout(slideIndex);
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
+    } else {
+      updateSlideDom();
     }
   }
 
@@ -521,9 +523,9 @@ function boot() {
     syncChartsForSlide();
     syncPanelBackdrop();
     const onChart = isChartSlide(slide);
-    const showChartHud = syncChartHudDom();
-    holo.object.visible = !onChart && !showChartHud;
-    if (onChart || showChartHud) {
+    syncChartHudDom();
+    holo.object.visible = !onChart;
+    if (onChart) {
       holo.element.style.display = "none";
       holo.element.style.opacity = "0";
       holo.element.style.pointerEvents = "none";
@@ -532,8 +534,11 @@ function boot() {
     } else {
       holo.element.style.display = "";
       holo.element.style.pointerEvents = "";
-      chartHudEl.innerHTML = "";
+      if (!flying()) {
+        holo.element.style.opacity = "1";
+      }
       holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
+      cssRenderer.render(cssScene, camera);
     }
     hud.textContent = `${slideIndex + 1} / ${deck.slides.length}`;
     progress.style.width = `${((slideIndex + 1) / deck.slides.length) * 100}%`;
