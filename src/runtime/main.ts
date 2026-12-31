@@ -51,6 +51,7 @@ import {
   unionDomLabelBounds,
   visibleViewportFraction,
 } from "../engine/chart-screen-bounds.js";
+import { applyChart3dLabelLayout } from "../engine/charts/chart-3d-label-layout.js";
 import { isChartSlide } from "../schema/chart-slides.js";
 import { getWorld } from "../engine/world-registry.js";
 import type { CameraPose } from "../../worlds/types.js";
@@ -91,6 +92,13 @@ export interface LiveDeckApi {
   sampleTransitionFrame: () => TransitionFrameSample;
   chartCategoryScreenXs: () => number[];
   chartNumericAxisScreenXs: () => number[];
+  chartScreenBounds: () => {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+  } | null;
+  reflowChart: () => void;
   chartCategoryScreenYs: () => number[];
 }
 
@@ -412,9 +420,7 @@ function boot() {
     chartHosts[dep]?.release();
     const slide = deck.slides[slideIndex]!;
     if (isChartSlide(slide)) {
-      settleChartForLayout(slideIndex);
-      scene.updateMatrixWorld(true);
-      labelRenderer.render(scene, camera);
+      reflowChartFrame(slideIndex);
     } else {
       updateSlideDom();
       holo.element.style.opacity = "1";
@@ -452,6 +458,7 @@ function boot() {
         currentPose = clonePose(poses[slideIndex]!);
         resizeFromPose = clonePose(currentPose);
         resizeTween = 0;
+        reflowChartFrame(slideIndex);
       }
     } else {
       recomputePoses();
@@ -682,6 +689,23 @@ function boot() {
     } else {
       host.tick(testMode ? 1_000_000 : idleTimeMs, 1, 1);
     }
+  }
+
+  /** Projected mesh + 3D labels inside the viewport (no transition motion). */
+  function reflowChartFrame(index: number) {
+    const slide = deck.slides[index]!;
+    if (!isChartSlide(slide) || !poses[index]) return;
+    applyChart3dLabelLayout(window.innerWidth);
+    settleChartForLayout(index);
+    scene.updateMatrixWorld(true);
+    labelRenderer.render(scene, camera);
+    for (let pass = 0; pass < 2; pass++) {
+      fitChartContentInFrame();
+      fitChartValueLabelsInFrame();
+    }
+    applyCameraPose(camera, poses[index]!);
+    scene.updateMatrixWorld(true);
+    labelRenderer.render(scene, camera);
   }
 
   function chartHeroBandBottom(): number {
@@ -982,11 +1006,12 @@ function boot() {
         chartHudLayoutFor(slide),
       );
       const cov = projectedCoverage(screen, { width: vw, height: vh }, margins);
+      const edgeEps = vw < 420 ? 0 : 1;
       const edgesOk =
-        screen.left >= pad - 1 &&
-        screen.right <= vw - pad + 1 &&
-        topEdge >= topPad - 1 &&
-        screen.bottom <= vh - pad + 1;
+        screen.left >= pad - edgeEps &&
+        screen.right <= vw - pad + edgeEps &&
+        topEdge >= topPad - edgeEps &&
+        screen.bottom <= vh - pad + edgeEps;
 
       if (
         Math.abs(dx) < 0.75 &&
@@ -1025,7 +1050,9 @@ function boot() {
           const clipY = topEdge < topPad || screen.bottom > vh - pad;
           let zoom = 0.98;
           if (clipX || clipY) {
+            const clipBothX = screen.left < pad && screen.right > vw - pad;
             if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.14;
+            else if (clipBothX) zoom = 0.93;
             else if (clipX && screen.left < pad) zoom = 1.07;
             else zoom = 1.055;
           }
@@ -1228,8 +1255,8 @@ function boot() {
     const chartContrastOk = chartBarContrastOk(chartRoot);
     const shortViewport = vh < 460 || vw < 460;
     const shortWide = vh < 460 && vw > vh * 1.05;
-    const edgePad = vw < 420 ? 8 : shortWide ? 6 : 10;
-    const edgeSlack = shortWide ? 12 : vw < 420 ? 2 : 0;
+    const edgePad = vw < 420 ? 16 : shortWide ? 6 : 10;
+    const edgeSlack = shortWide ? 12 : 0;
     const edgeVert = meshScreen && meshScreen.bottom <= vh + 4 ? meshScreen : screen;
     let frameTopOk = edgeVert.top >= edgePad - edgeSlack;
     if (slide.type === "bar-race") {
@@ -1450,11 +1477,7 @@ function boot() {
           let settled = false;
           for (let attempt = 0; attempt < 4; attempt++) {
             resetChartPoseFromLayout(slideIndex);
-            settleChartForLayout(slideIndex);
-            scene.updateMatrixWorld(true);
-            fitChartValueLabelsInFrame();
-            fitChartContentInFrame();
-            labelRenderer.render(scene, camera);
+            reflowChartFrame(slideIndex);
             const cq = measureChartQuality();
             if (cq.chartOk && cq.labelsOk) {
               settled = true;
@@ -1527,6 +1550,19 @@ function boot() {
     chartCategoryScreenXs,
     chartNumericAxisScreenXs,
     chartCategoryScreenYs,
+    chartScreenBounds() {
+      const screen = chartCompositeScreenBounds();
+      if (!screen) return null;
+      return {
+        left: screen.left,
+        right: screen.right,
+        top: screen.top,
+        bottom: screen.bottom,
+      };
+    },
+    reflowChart() {
+      reflowChartFrame(slideIndex);
+    },
   };
 
   window.addEventListener("keydown", (e) => {
