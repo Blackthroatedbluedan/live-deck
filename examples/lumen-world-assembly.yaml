@@ -1,0 +1,51 @@
+meta:
+  title: Lumen Assembly Pulse
+  subtitle: Fictional line telemetry
+  world: assembly
+
+slides:
+  - type: title
+    id: intro
+    title: Lumen Assembly Pulse
+    subtitle: Stations along the conveyor
+    badge: WORLD · FACTORY
+
+  - type: two-column
+    id: split
+    title: Shift snapshot
+    left: |
+      **Plan:** 12,400 units
+      **Stations:** 6 active
+    right: |
+      **Scrap:** 0.4%
+      **Dwell:** 42s mean
+
+  - type: timeline
+    id: timeline
+    title: Line milestones
+    events:
+      - { year: 2191, label: Conveyor v3 }
+      - { year: 2196, label: Vision QC bay }
+      - { year: 2201, label: Holo work instructions }
+
+  - type: gauge
+    id: gauge
+    title: Line health
+    value: 91
+    min: 0
+    max: 100
+    label: OEE
+
+  - type: process
+    id: process
+    title: Startup checklist
+    steps:
+      - { title: Power rails }
+      - { title: Belt tension }
+      - { title: Sensor sync }
+      - { title: Run batch }
+
+  - type: closing
+    id: close
+    title: Line clear
+    subtitle: Fictional metrics only

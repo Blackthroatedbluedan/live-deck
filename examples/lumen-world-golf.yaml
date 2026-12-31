@@ -1,0 +1,46 @@
+meta:
+  title: Lumen Fairway Review
+  subtitle: Fictional course metrics
+  world: golf
+
+slides:
+  - type: title
+    id: intro
+    title: Lumen Fairway Review
+    subtitle: Nine fictional holes, one deck
+    badge: WORLD · GOLF
+
+  - type: bullets
+    id: goals
+    title: Round goals
+    bullets:
+      - Keep pace under 4:30 per foursome
+      - Monitor green speed daily
+      - Track water use by fairway zone
+
+  - type: kpi
+    id: kpi
+    title: Week pace
+    value: "4:12"
+    unit: min
+    delta: "-6% vs prior week (fictional)"
+    footnote: Average foursome round time.
+
+  - type: bar
+    id: bar-grouped
+    title: Strokes by zone
+    variant: grouped
+    categories: [Tee, Fairway, Green]
+    series:
+      - { name: North, values: [42, 38, 29] }
+      - { name: South, values: [39, 41, 31] }
+
+  - type: quote
+    id: quote
+    quote: Clarity on the course mirrors clarity in the deck.
+    attribution: Fictional superintendent
+
+  - type: closing
+    id: close
+    title: See you on the green
+    subtitle: All figures illustrative

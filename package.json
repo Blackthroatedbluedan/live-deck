@@ -19,7 +19,8 @@
     "build:schema": "node scripts/export-schema.mjs",
     "build:examples": "node scripts/build-examples.mjs",
     "dev": "vite",
-    "test": "npm run build && npm run build:examples && node scripts/test-playwright.mjs && node scripts/test-gallery-viewer.mjs && node scripts/test-gallery-chart-hud.mjs && node scripts/test-gallery-chart-flight.mjs && node scripts/test-gallery-pie-labels-phone.mjs && node scripts/test-gallery-chart-reading-order.mjs",
+    "test": "npm run build && npm run build:examples && node scripts/test-playwright.mjs && node scripts/test-world-smoke.mjs && node scripts/test-gallery-viewer.mjs && node scripts/test-gallery-chart-hud.mjs && node scripts/test-gallery-chart-flight.mjs && node scripts/test-gallery-pie-labels-phone.mjs && node scripts/test-gallery-chart-reading-order.mjs",
+    "capture:worlds": "npm run build:examples && node scripts/capture-world-shots.mjs",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
