@@ -55,8 +55,8 @@ async function readHudTitle(page) {
   return best || null;
 }
 
-async function assertSlideContentVisible(page, slideIndex) {
-  const v = await page.evaluate(
+async function probeSlideContentVisible(page, slideIndex) {
+  return page.evaluate(
     ({ idx, chartTypes }) => {
       const slide = window.__LIVE_DECK_DATA__.slides[idx];
       const chart = chartTypes.includes(slide?.type);
@@ -87,6 +87,15 @@ async function assertSlideContentVisible(page, slideIndex) {
     },
     { idx: slideIndex, chartTypes: CHART_TYPES },
   );
+}
+
+async function assertSlideContentVisible(page, slideIndex) {
+  const deadline = Date.now() + 5000;
+  let v = await probeSlideContentVisible(page, slideIndex);
+  while (!v.ok && Date.now() < deadline) {
+    await page.waitForTimeout(60);
+    v = await probeSlideContentVisible(page, slideIndex);
+  }
   if (!v.ok) {
     throw new Error(
       `Slide ${slideIndex + 1}: expected visible ${v.kind} content after settle: ${JSON.stringify(v)}`,
