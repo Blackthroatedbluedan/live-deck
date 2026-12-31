@@ -16,11 +16,12 @@ import {
 type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
 const RACE_ROWS = 5;
-const RACE_PLOT_H = CHART_PLOT_H * 0.78;
+const RACE_PLOT_H = CHART_PLOT_H * 0.9;
 const SLOT_H = RACE_PLOT_H / RACE_ROWS;
-const RACE_BASE_Y = CHART_FLOOR_Y + 0.12;
-const LEFT_BASE = -CHART_W / 2 + 0.38;
-const TRACK_W = CHART_W - 0.85;
+const RACE_BASE_Y = CHART_FLOOR_Y + 0.08;
+/** Left edge of every bar — common baseline at stage left. */
+const LEFT_BASE = -CHART_W / 2 + 0.06;
+const TRACK_W = CHART_W - 0.12;
 
 interface BarSlot {
   label: string;
@@ -33,9 +34,13 @@ interface BarSlot {
   currentY: number;
 }
 
+function tagLargeLabel(el: HTMLElement | undefined) {
+  if (el) el.classList.add("chart-3d-label-lg");
+}
+
 export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: boolean): ChartBuildResult {
   const root = new THREE.Group();
-  root.position.y = -0.55;
+  root.position.y = -0.32;
   root.add(createChartStage(accent));
   const slots = new Map<string, BarSlot>();
 
@@ -44,8 +49,8 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
   frames[0]!.entries.forEach((e, i) => colorByLabel.set(e.label, colorAt(i, e.color, accent)));
 
   const raceState = { period: frames[0]!.time, progress: 0 };
-  const barDepth = 0.4;
-  const barH = SLOT_H * 0.76;
+  const barDepth = 0.72;
+  const barH = SLOT_H * 0.88;
 
   function ensureSlot(label: string): BarSlot {
     let slot = slots.get(label);
@@ -54,13 +59,15 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
     const bar = makeBarMesh(0.4, barH, barDepth, color);
     bar.position.set(LEFT_BASE + 0.2, RACE_BASE_Y + SLOT_H / 2, 0);
     root.add(bar);
-    const nameLabel = make3dLabel(label, "category", 9);
+    const nameLabel = make3dLabel(label, "category", 11);
+    tagLargeLabel(nameLabel.element);
     nameLabel.center.set(0, 0.5);
-    nameLabel.position.set(0.28, 0, 0.12);
+    nameLabel.position.set(0.42, 0, barDepth / 2 + 0.06);
     bar.add(nameLabel);
-    const valueLabel = make3dLabel("0", "value", 9);
+    const valueLabel = make3dLabel("0", "value", 11);
+    tagLargeLabel(valueLabel.element);
     valueLabel.center.set(1, 0.5);
-    valueLabel.position.set(0, 0, 0.12);
+    valueLabel.position.set(0, 0, barDepth / 2 + 0.06);
     bar.add(valueLabel);
     slot = {
       label,
@@ -80,13 +87,12 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
 
   function layoutSlot(slot: BarSlot, value: number) {
     const max = maxVal();
-    const w = Math.max(0.55, (value / max) * TRACK_W);
+    const w = Math.max(0.65, (value / max) * TRACK_W);
     slot.mesh.geometry.dispose();
     slot.mesh.geometry = new THREE.BoxGeometry(w, barH, barDepth);
     slot.mesh.position.x = LEFT_BASE + w / 2;
-    slot.nameLabel.center.set(0, 0.5);
-    slot.nameLabel.position.set(0.32, 0, 0.12);
-    slot.valueLabel.position.set(w / 2 - 0.2, 0, 0.12);
+    slot.nameLabel.position.set(Math.min(w * 0.22, 0.85), 0, barDepth / 2 + 0.06);
+    slot.valueLabel.position.set(w / 2 - 0.28, 0, barDepth / 2 + 0.06);
     const el = slot.valueLabel.element;
     if (el) el.textContent = String(Math.round(value));
   }

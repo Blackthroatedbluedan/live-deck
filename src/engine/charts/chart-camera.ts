@@ -144,7 +144,7 @@ function fitCameraDistance(
   const fovRad = (FOV_DEG * Math.PI) / 180;
   const availW = 1 - margins.left - margins.right;
   const availH = 1 - margins.top - margins.bottom;
-  const fill = Math.min(availW, availH) * 0.55;
+  const fill = Math.min(availW, availH) * (layout.cameraFill ?? 0.55);
   let dist = radius / (Math.tan(fovRad / 2) * Math.max(fill, 0.28));
   dist *= 0.92;
 
@@ -163,7 +163,10 @@ function fitCameraDistance(
   }
 
   if (layout.barRace) {
-    dist *= viewport.height < 460 ? 1.48 : 1.18;
+    dist *= viewport.height < 460 ? 1.38 : 1.08;
+  }
+  if (layout.pie) {
+    dist *= 0.88;
   }
 
   return dist;

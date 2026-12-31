@@ -395,10 +395,32 @@ body {
   font-weight: 700;
 }
 
+.chart-timeline-event.chart-3d-label-lg {
+  max-width: 7.5rem;
+  font-size: clamp(15px, 3.8vw, 19px);
+}
+
 .chart-3d-label-axis {
   color: #94a3b8;
   font-size: clamp(12px, 1.9vw, 14px);
   font-weight: 600;
+}
+
+.chart-3d-label-lg.chart-3d-label-category,
+.chart-pie-callout {
+  font-size: clamp(16px, 4.2vw, 22px);
+  max-width: 9.5rem;
+}
+
+.chart-3d-label-lg.chart-3d-label-value {
+  font-size: clamp(17px, 4.6vw, 25px);
+}
+
+.chart-3d-label-lg.chart-3d-label-axis,
+.chart-scatter-axis {
+  color: #cbd5e1;
+  font-size: clamp(14px, 2.6vw, 19px);
+  font-weight: 700;
 }
 
 @media (max-width: 480px) {

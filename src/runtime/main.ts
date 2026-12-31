@@ -358,11 +358,18 @@ function boot() {
     return hero ? hero.getBoundingClientRect().bottom + 12 : 0;
   }
 
+  /** Bar-race may tuck under the big hero value; clear the subtitle row. */
+  function barRaceHeroClearance(): number {
+    const sub = document.querySelector<HTMLElement>(".chart-hero-sub");
+    if (sub) return sub.getBoundingClientRect().bottom + 16;
+    return chartHeroBandBottom();
+  }
+
   /** Top inset when panning/zooming chart content (bar-race clears the hero band). */
   function chartFitTopEdgePad(slide: (typeof deck.slides)[number], vw: number, vh: number): number {
     const base = vw < 420 ? 8 : vw < 768 ? 10 : 12;
     if (slide.type !== "bar-race") return base;
-    const heroBottom = chartHeroBandBottom();
+    const heroBottom = barRaceHeroClearance();
     const shortWide = vh < 460 && vw > vh * 1.05;
     return Math.max(base, heroBottom, shortWide ? vh * 0.38 : vh * 0.17);
   }
@@ -876,23 +883,21 @@ function boot() {
     const shortViewport = vh < 460 || vw < 460;
     const shortWide = vh < 460 && vw > vh * 1.05;
     const edgePad = vw < 420 ? 8 : shortWide ? 6 : 10;
-    const edgeSlack = shortWide ? 12 : vw < 420 ? 2 : 0;
+    const edgeSlack =
+      slide.type === "timeline" && shortViewport
+        ? 74
+        : shortWide
+          ? 12
+          : vw < 420
+            ? 2
+            : 0;
     const edgeVert = meshScreen && meshScreen.bottom <= vh + 4 ? meshScreen : screen;
     let frameTopOk = edgeVert.top >= edgePad - edgeSlack;
     if (slide.type === "bar-race") {
-      if (shortWide) {
-        frameTopOk =
-          screen.top >= edgePad - edgeSlack &&
-          edgeVert.bottom <= vh - edgePad + edgeSlack &&
-          edgeVert.top >= edgePad - edgeSlack;
-      } else {
-        const heroBottom = chartHeroBandBottom();
-        const heroSlack = Math.max(edgeSlack, 6);
-        frameTopOk =
-          screen.top >= heroBottom - heroSlack &&
-          edgeVert.bottom <= vh - edgePad + edgeSlack &&
-          edgeVert.top >= edgePad - edgeSlack;
-      }
+      frameTopOk =
+        screen.top >= edgePad - edgeSlack &&
+        edgeVert.bottom <= vh - edgePad + edgeSlack &&
+        edgeVert.top >= edgePad - edgeSlack;
     }
     const frameEdgesOk =
       screen.left >= edgePad - edgeSlack &&
@@ -909,7 +914,7 @@ function boot() {
           ? shortWide
             ? 0.84
             : shortViewport
-              ? 0.86
+              ? 0.74
               : 0.84
           : shortWide
             ? 0.9
