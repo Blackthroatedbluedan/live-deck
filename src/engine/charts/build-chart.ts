@@ -21,7 +21,6 @@ import {
   CHART_W,
   attachCategoryLabel,
   attachValueLabel,
-  createChartStage,
   make3dLabel,
   makeBarMesh,
   makeSolidMesh,
@@ -43,10 +42,6 @@ function disposeGroup(g: THREE.Group) {
       else mats.dispose();
     }
   });
-}
-
-function boundsOf(root: THREE.Object3D): THREE.Box3 {
-  return new THREE.Box3().setFromObject(root);
 }
 
 export function buildChart3D(

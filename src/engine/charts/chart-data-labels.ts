@@ -20,7 +20,6 @@ export function expectedChartDataLabelCount(slide: ChartSlide): number {
     case "waterfall":
       return slide.steps.filter((s) => !s.subtotal).length + slide.steps.length;
     case "table": {
-      const cols = slide.headers.length;
       const numericCols = slide.headers.filter((_h, c) =>
         slide.rows.some((row) => typeof row[c] === "number" || !Number.isNaN(Number(row[c]))),
       ).length;

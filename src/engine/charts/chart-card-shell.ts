@@ -84,7 +84,7 @@ export function fitLegacyPlotIntoCard(content: THREE.Group, legacyPlot: THREE.Gr
   legacyPlot.scale.setScalar(s);
   legacyPlot.position.set(plotW / 2, -plotH, 0);
   content.add(legacyPlot);
-  legacyPlot.updateMatrixWorld(true, true);
+  legacyPlot.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(legacyPlot);
   const c = box.getCenter(new THREE.Vector3());
   legacyPlot.position.x += plotW / 2 - c.x;

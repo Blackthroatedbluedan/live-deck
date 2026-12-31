@@ -555,27 +555,6 @@ function boot() {
     }
   }
 
-  function chartHeroBandBottom(): number {
-    const hero = document.querySelector<HTMLElement>(".chart-hero");
-    return hero ? hero.getBoundingClientRect().bottom + 12 : 0;
-  }
-
-  /** Bar-race may tuck under the big hero value; clear the subtitle row. */
-  function barRaceHeroClearance(): number {
-    const sub = document.querySelector<HTMLElement>(".chart-hero-sub");
-    if (sub) return sub.getBoundingClientRect().bottom + 16;
-    return chartHeroBandBottom();
-  }
-
-  /** Top inset when panning/zooming chart content (bar-race clears the hero band). */
-  function chartFitTopEdgePad(slide: (typeof deck.slides)[number], vw: number, vh: number): number {
-    const base = vw < 420 ? 8 : vw < 768 ? 10 : 12;
-    if (slide.type !== "bar-race") return base;
-    const heroBottom = barRaceHeroClearance();
-    const shortWide = vh < 460 && vw > vh * 1.05;
-    return Math.max(base, heroBottom, shortWide ? vh * 0.38 : vh * 0.17);
-  }
-
   function syncPanelBackdrop() {
     const slide = deck.slides[slideIndex]!;
     const mount = stops[slideIndex]?.panelMount;
@@ -732,9 +711,6 @@ function boot() {
     };
   }
 
-  const _chartPanFwd = new THREE.Vector3();
-  const _chartPanUp = new THREE.Vector3();
-
   function chartMeshScreenBounds(layoutIndex = slideIndex): ReturnType<typeof projectBoxBounds> | null {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -788,122 +764,6 @@ function boot() {
     return screen;
   }
 
-  function fitChartContentInFrame(layoutIndex = slideIndex) {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const slide = deck.slides[layoutIndex]!;
-    if (!isChartSlide(slide)) return;
-    const pose = poses[layoutIndex];
-    const stop = stops[layoutIndex];
-    if (!pose || !stop?.chartMount) return;
-    const shortWide = vh < 460 && vw > vh * 1.05;
-    const pad = vw < 420 ? 8 : shortWide ? 6 : vw < 768 ? 10 : 12;
-    const topPad = chartFitTopEdgePad(slide, vw, vh);
-    const minInsideTarget = shortWide ? 0.9 : vw < 420 || vh < 460 ? 0.94 : 0.97;
-
-    for (let iter = 0; iter < 28; iter++) {
-      const screen = chartCompositeScreenBounds(layoutIndex);
-      if (!screen) return;
-      const meshBounds = chartMeshScreenBounds(layoutIndex);
-
-      let dx = 0;
-      if (screen.left < pad) dx += pad - screen.left;
-      if (screen.right > vw - pad) dx -= screen.right - (vw - pad);
-      const topEdge =
-        slide.type === "bar-race" && meshBounds ? meshBounds.top : screen.top;
-      let dy = 0;
-      if (topEdge < topPad) dy += topPad - topEdge;
-      if (screen.bottom > vh - pad) dy -= screen.bottom - (vh - pad);
-
-      const margins = chartHudMargins(
-        getViewportInfo(vw, vh, window.devicePixelRatio),
-        chartHudLayoutFor(slide),
-      );
-      const cov = projectedCoverage(screen, { width: vw, height: vh }, margins);
-      const edgesOk =
-        screen.left >= pad - 1 &&
-        screen.right <= vw - pad + 1 &&
-        topEdge >= topPad - 1 &&
-        screen.bottom <= vh - pad + 1;
-
-      if (
-        Math.abs(dx) < 0.75 &&
-        Math.abs(dy) < 0.75 &&
-        edgesOk &&
-        cov.insideViewportFrac >= minInsideTarget
-      ) {
-        return;
-      }
-
-      stop.chartMount.updateWorldMatrix(true, false);
-      _chartPanFwd.set(1, 0, 0).transformDirection(stop.chartMount.matrixWorld).normalize();
-      _chartPanUp.set(0, 1, 0).transformDirection(stop.chartMount.matrixWorld).normalize();
-      const panScale =
-        slide.type === "bar-race"
-          ? vw < 420
-            ? 0.0075
-            : shortWide
-              ? 0.0038
-              : 0.0034
-          : vw < 420
-            ? 0.0055
-            : shortWide
-              ? 0.0022
-              : 0.0015;
-      const panBoost = Math.max(1, Math.abs(dx) / 80, Math.abs(dy) / 80);
-      pose.target.addScaledVector(_chartPanFwd, dx * panScale * panBoost);
-      pose.target.addScaledVector(_chartPanUp, -dy * panScale * panBoost);
-
-      const dir = pose.position.clone().sub(pose.target);
-      const dist = dir.length();
-      if (dist > 0.01) {
-        dir.normalize();
-        if (!edgesOk || cov.insideViewportFrac < minInsideTarget) {
-          const clipX = screen.left < pad || screen.right > vw - pad;
-          const clipY = topEdge < topPad || screen.bottom > vh - pad;
-          let zoom = 0.98;
-          if (clipX || clipY) {
-            if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.14;
-            else if (clipX && screen.left < pad) zoom = 1.07;
-            else zoom = 1.055;
-          }
-          pose.position.copy(pose.target).addScaledVector(dir, dist * zoom);
-        }
-      }
-
-      poses[layoutIndex] = {
-        position: pose.position.clone(),
-        target: pose.target.clone(),
-        fov: pose.fov,
-        roll: pose.roll,
-      };
-      applyCameraPose(camera, pose);
-      scene.updateMatrixWorld(true);
-    }
-
-    if (shortWide) {
-      for (let z = 0; z < 10; z++) {
-        const screen = chartCompositeScreenBounds(layoutIndex);
-        if (!screen) break;
-        const frac = visibleViewportFraction(screen, { width: vw, height: vh });
-        if (frac.areaFrac >= 0.2) break;
-        const dir = pose.position.clone().sub(pose.target);
-        const dist = dir.length();
-        if (dist < 0.02) break;
-        dir.normalize();
-        pose.position.copy(pose.target).addScaledVector(dir, dist * 0.9);
-        poses[layoutIndex] = {
-          position: pose.position.clone(),
-          target: pose.target.clone(),
-          fov: pose.fov,
-          roll: pose.roll,
-        };
-        applyCameraPose(camera, pose);
-        scene.updateMatrixWorld(true);
-      }
-    }
-  }
-
   function resetChartPoseFromLayout(layoutIndex = slideIndex) {
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
     applyChartMountScale(vp);
@@ -927,44 +787,6 @@ function boot() {
     };
     worldScales[layoutIndex] = result.worldScale;
     applyCameraPose(camera, poses[layoutIndex]!);
-  }
-
-  function fitChartValueLabelsInFrame(layoutIndex = slideIndex) {
-    const vh = window.innerHeight;
-    const pose = poses[layoutIndex];
-    if (!pose) return;
-    for (let i = 0; i < 10; i++) {
-      labelRenderer.render(scene, camera);
-      let needDown = 0;
-      let needUp = 0;
-      document.querySelectorAll<HTMLElement>(".chart-3d-label-value").forEach((el) => {
-        const r = el.getBoundingClientRect();
-        const cy = (r.top + r.bottom) / 2;
-        if (cy < 10) needDown++;
-        if (cy > vh - 10) needUp++;
-      });
-      if (needDown === 0 && needUp === 0) return;
-      const dir = pose.position.clone().sub(pose.target);
-      let dist = dir.length();
-      if (dist > 0.01) {
-        dir.normalize();
-        if (needDown > 0) {
-          dist *= 1.06;
-          pose.position.copy(pose.target).addScaledVector(dir, dist);
-        } else if (needUp > 0) {
-          dist *= 0.95;
-          pose.position.copy(pose.target).addScaledVector(dir, dist);
-        }
-      }
-      poses[layoutIndex] = {
-        position: pose.position.clone(),
-        target: pose.target.clone(),
-        fov: pose.fov,
-        roll: pose.roll,
-      };
-      applyCameraPose(camera, pose);
-      scene.updateMatrixWorld(true);
-    }
   }
 
   function chartBarContrastOk(chartRoot: THREE.Object3D): boolean {

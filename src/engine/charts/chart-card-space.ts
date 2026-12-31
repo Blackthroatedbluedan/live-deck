@@ -56,7 +56,7 @@ export function plotSizeU(spec: CardSpec): { w: number; h: number } {
 
 /** Target px per design unit once the card is contain-fit on screen. */
 export function pxPerDesignUnit(spec: CardSpec, viewport: { width: number; height: number }): number {
-  const { w: worldW, h: worldH } = cardWorldSize(spec);
+  void cardWorldSize(spec);
   const margin = 0.06;
   const availW = viewport.width * (1 - 2 * margin);
   const availH = viewport.height * (1 - 2 * margin);
