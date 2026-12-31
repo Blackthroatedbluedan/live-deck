@@ -89,6 +89,7 @@ export function buildChart3D(
 
   const animMeshes: { mesh: THREE.Mesh; target: number; axis: "y" | "z" | "s" }[] = [];
   const xInset = chartSideMargin01(viewport?.width ?? 1440);
+  const narrow = (viewport?.width ?? 1440) < 420;
 
   const growBar = (mesh: THREE.Mesh, axis: "y" | "z" = "y") => {
     if (axis === "y") {
@@ -167,7 +168,7 @@ export function buildChart3D(
       slide.items.forEach((it, i) => {
         const h = (Math.abs(it.value) / max) * (PLOT * 0.78);
         const x = chartSlotX(i, n, xInset);
-        const mesh = makeBarMesh(0.52, h, CHART_D, colorAt(i, undefined, accent));
+        const mesh = makeBarMesh(narrow ? 0.46 : 0.52, h, CHART_D, colorAt(i, undefined, accent));
         mesh.position.x = x;
         root.add(mesh);
         tagCategoryIndex(mesh, i);
@@ -195,7 +196,7 @@ export function buildChart3D(
           series.forEach((s, si) => {
             const v = s.values[c] ?? 0;
             const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
-            const mesh = makeBarMesh(0.58, h, CHART_D, colorAt(si, s.color, accent));
+            const mesh = makeBarMesh(narrow ? 0.42 : 0.58, h, CHART_D, colorAt(si, s.color, accent));
             mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2, 0);
             stack += h;
             root.add(mesh);
@@ -214,7 +215,8 @@ export function buildChart3D(
           anchor.add(top);
         });
       } else {
-        const groupW = CHART_W / cats;
+        const plotSpan = CHART_W * (1 - 2 * xInset);
+        const groupW = plotSpan / cats;
         series.forEach((s, si) => {
           slide.categories.forEach((cat, c) => {
             const v = s.values[c] ?? 0;
@@ -223,7 +225,7 @@ export function buildChart3D(
               chartSlotX(c, cats, xInset) -
               groupW / 2 +
               ((si + 0.5) / series.length) * groupW * 0.88;
-            const w = (groupW * 0.72) / series.length;
+            const w = ((groupW * 0.68) / series.length) * (narrow ? 0.82 : 1);
             const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent));
             mesh.position.x = x;
             mesh.position.z = si * 0.06;
@@ -256,11 +258,27 @@ export function buildChart3D(
         const curve = new THREE.CatmullRomCurve3(pts);
         const color = colorAt(si, s.color, accent);
         const tube = makeSolidMesh(
-          new THREE.TubeGeometry(curve, n * 5, 0.06, 8, false),
+          new THREE.TubeGeometry(curve, n * 5, 0.065, 12, false),
           color,
           { chartBar: true },
         );
         root.add(tube);
+        const crest = makeSolidMesh(
+          new THREE.TubeGeometry(curve, n * 5, 0.028, 8, false),
+          0xffffff,
+          { chartBar: true },
+        );
+        crest.position.z = 0.05;
+        root.add(crest);
+        s.values.forEach((v, i) => {
+          const p = pts[i]!;
+          const dot = makeSolidMesh(new THREE.SphereGeometry(0.1, 14, 14), color, { chartBar: true });
+          dot.position.set(p.x, p.y, p.z + 0.12);
+          root.add(dot);
+          const vLabel = make3dLabel(String(v), "value", 8);
+          vLabel.position.set(p.x, p.y + 0.2, p.z + 0.14);
+          root.add(vLabel);
+        });
         if (slide.fill && si === 0) {
           const shape = new THREE.Shape();
           shape.moveTo(pts[0]!.x, pts[0]!.y);
