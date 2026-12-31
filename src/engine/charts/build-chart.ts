@@ -89,7 +89,6 @@ export function buildChart3D(
 
   const animMeshes: { mesh: THREE.Mesh; target: number; axis: "y" | "z" | "s" }[] = [];
   const xInset = chartSideMargin01(viewport?.width ?? 1440);
-  const narrow = (viewport?.width ?? 1440) < 420;
 
   const growBar = (mesh: THREE.Mesh, axis: "y" | "z" = "y") => {
     if (axis === "y") {
@@ -154,10 +153,7 @@ export function buildChart3D(
         tagCategoryIndex(mesh, i);
         growBar(mesh);
         attachValueLabel(mesh, String(i + 1), 0.12);
-        const stepLb = make3dLabel(st.title, "category", 8);
-        stepLb.element.classList.add("chart-3d-label-wrap");
-        stepLb.position.set(0, -0.16, 0.38);
-        mesh.add(stepLb);
+        attachCategoryLabel(mesh, st.title.slice(0, 10), 0.38);
       });
       break;
     }
@@ -168,7 +164,7 @@ export function buildChart3D(
       slide.items.forEach((it, i) => {
         const h = (Math.abs(it.value) / max) * (PLOT * 0.78);
         const x = chartSlotX(i, n, xInset);
-        const mesh = makeBarMesh(narrow ? 0.46 : 0.52, h, CHART_D, colorAt(i, undefined, accent));
+        const mesh = makeBarMesh(0.52, h, CHART_D, colorAt(i, undefined, accent));
         mesh.position.x = x;
         root.add(mesh);
         tagCategoryIndex(mesh, i);
@@ -196,7 +192,7 @@ export function buildChart3D(
           series.forEach((s, si) => {
             const v = s.values[c] ?? 0;
             const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
-            const mesh = makeBarMesh(narrow ? 0.42 : 0.58, h, CHART_D, colorAt(si, s.color, accent));
+            const mesh = makeBarMesh(0.58, h, CHART_D, colorAt(si, s.color, accent));
             mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2, 0);
             stack += h;
             root.add(mesh);
@@ -215,8 +211,7 @@ export function buildChart3D(
           anchor.add(top);
         });
       } else {
-        const plotSpan = CHART_W * (1 - 2 * xInset);
-        const groupW = plotSpan / cats;
+        const groupW = CHART_W / cats;
         series.forEach((s, si) => {
           slide.categories.forEach((cat, c) => {
             const v = s.values[c] ?? 0;
@@ -225,7 +220,7 @@ export function buildChart3D(
               chartSlotX(c, cats, xInset) -
               groupW / 2 +
               ((si + 0.5) / series.length) * groupW * 0.88;
-            const w = ((groupW * 0.68) / series.length) * (narrow ? 0.82 : 1);
+            const w = (groupW * 0.72) / series.length;
             const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent));
             mesh.position.x = x;
             mesh.position.z = si * 0.06;
@@ -258,27 +253,11 @@ export function buildChart3D(
         const curve = new THREE.CatmullRomCurve3(pts);
         const color = colorAt(si, s.color, accent);
         const tube = makeSolidMesh(
-          new THREE.TubeGeometry(curve, n * 5, 0.065, 12, false),
+          new THREE.TubeGeometry(curve, n * 5, 0.06, 8, false),
           color,
           { chartBar: true },
         );
         root.add(tube);
-        const crest = makeSolidMesh(
-          new THREE.TubeGeometry(curve, n * 5, 0.028, 8, false),
-          0xffffff,
-          { chartBar: true },
-        );
-        crest.position.z = 0.05;
-        root.add(crest);
-        s.values.forEach((v, i) => {
-          const p = pts[i]!;
-          const dot = makeSolidMesh(new THREE.SphereGeometry(0.1, 14, 14), color, { chartBar: true });
-          dot.position.set(p.x, p.y, p.z + 0.12);
-          root.add(dot);
-          const vLabel = make3dLabel(String(v), "value", 8);
-          vLabel.position.set(p.x, p.y + 0.2, p.z + 0.14);
-          root.add(vLabel);
-        });
         if (slide.fill && si === 0) {
           const shape = new THREE.Shape();
           shape.moveTo(pts[0]!.x, pts[0]!.y);
@@ -311,9 +290,9 @@ export function buildChart3D(
     case "pie": {
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
-      const R = PLOT * 0.62;
-      const inner = slide.donut ? R * 0.44 : 0;
-      const pieY = CHART_FLOOR_Y + PLOT * 0.52;
+      const R = PLOT * 0.58;
+      const inner = slide.donut ? R * 0.46 : 0;
+      const pieY = CHART_FLOOR_Y + PLOT * 0.48;
       const lineMat = new THREE.LineBasicMaterial({
         color: 0xe2e8f0,
         transparent: true,
@@ -372,8 +351,8 @@ export function buildChart3D(
         pieMount.add(mesh);
 
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
-        const innerR = R * 0.96;
-        const outerR = R + 1.75 + (i % 2) * 0.16;
+        const innerR = R * 0.94;
+        const outerR = R + 1.42 + (i % 2) * 0.14;
         const sx = ox + Math.cos(mid) * innerR;
         const sz = oz + Math.sin(mid) * innerR;
         const lx = ox + Math.cos(mid) * outerR;
@@ -389,7 +368,7 @@ export function buildChart3D(
         );
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
-        lb.position.set(lx + Math.cos(mid) * 0.34, 0.22, lz + Math.sin(mid) * 0.34);
+        lb.position.set(lx + Math.cos(mid) * 0.22, 0.2, lz + Math.sin(mid) * 0.22);
         pieMount.add(lb);
 
         ang += sweep;
@@ -456,10 +435,7 @@ export function buildChart3D(
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
-          const wl = make3dLabel(st.label, "category", 8);
-          wl.element.classList.add("chart-3d-label-wrap");
-          wl.position.set(0, -0.16, CHART_D / 2 + 0.1);
-          mesh.add(wl);
+          attachCategoryLabel(mesh, st.label.slice(0, 10), CHART_D);
           prevX = x;
         }
       });
@@ -535,8 +511,8 @@ export function buildChart3D(
       const segH = (totalH - gap * (n - 1)) / n;
       let yTop = CHART_FLOOR_Y + totalH;
       const depth = CHART_D * 1.15;
-      const widthScale = narrow ? 0.44 : 0.64;
-      const gutterX = narrow ? CHART_W * 0.2 + 0.28 : CHART_W * 0.4 + 0.52;
+      const widthScale = narrow ? 0.52 : 0.64;
+      const gutterX = narrow ? CHART_W * 0.26 + 0.22 : CHART_W * 0.4 + 0.52;
       slide.stages.forEach((st, i) => {
         const nextVal = slide.stages[i + 1]?.value ?? st.value * 0.68;
         const topW = (st.value / max) * CHART_W * widthScale;

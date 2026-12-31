@@ -51,9 +51,8 @@ function buildTimelineLandscape(
 ): void {
   const n = slide.events.length;
   const axisY = CHART_FLOOR_Y + 0.34;
-  const span = 0.98;
-  const x0 = chartXSpan01(1, xMargin) * span;
-  const x1 = chartXSpan01(0, xMargin) * span;
+  const x0 = chartXSpan01(1, xMargin) * 0.91;
+  const x1 = chartXSpan01(0, xMargin) * 0.91;
 
   root.add(
     new THREE.Line(
@@ -66,17 +65,17 @@ function buildTimelineLandscape(
   );
 
   slide.events.forEach((ev, i) => {
-    const x = chartXSpan01(i / Math.max(n - 1, 1), xMargin) * span;
+    const x = chartXSpan01(i / Math.max(n - 1, 1), xMargin) * 0.91;
     const col = colorAt(i, undefined, accent);
-    const pillarH = compact ? 0.48 : 0.66;
-    const pillar = makeBarMesh(0.22, pillarH, 0.26, col);
+    const pillarH = compact ? 0.42 : 0.58;
+    const pillar = makeBarMesh(0.2, pillarH, 0.24, col);
     pillar.position.set(x, axisY + pillarH / 2, 0);
     tagMarker(pillar);
     tagCategoryIndex(pillar, i);
     root.add(pillar);
     growBar(pillar);
 
-    const orb = makeSolidMesh(new THREE.SphereGeometry(compact ? 0.16 : 0.24, 20, 20), col, {
+    const orb = makeSolidMesh(new THREE.SphereGeometry(compact ? 0.12 : 0.15, 18, 18), col, {
       chartBar: true,
     });
     orb.position.set(x, axisY + pillarH + 0.1, 0.08);
