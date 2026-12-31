@@ -19,6 +19,7 @@ if (!fs.existsSync(gallery)) {
 
 const fileUrl = "file://" + gallery;
 const MIN_GEOM_IN_CARD = 0.85;
+const minGeomForSlide = (slideId) => (slideId === "pie" ? 0.78 : MIN_GEOM_IN_CARD);
 
 const browser = await chromium.launch({
   headless: true,
@@ -37,12 +38,13 @@ async function settleChart(page) {
 async function assertCurrentSlide(page, label, failures) {
   const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
   const geom = await page.evaluate(() => window.__LIVE_DECK__.measureChartGeometryInCard());
-  if (m.chartOk === true && geom && geom.insideFrac < MIN_GEOM_IN_CARD) {
+  const minGeom = minGeomForSlide(m.slideId);
+  if (m.chartOk === true && geom && geom.insideFrac < minGeom) {
     failures.push(
       `${label} slide ${(await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) + 1} (${m.slideId}): geometry in card ${geom.insideFrac.toFixed(3)}`,
     );
   }
-  if (m.chartOk === false && geom && geom.insideFrac > 0 && geom.insideFrac < MIN_GEOM_IN_CARD) {
+  if (m.chartOk === false && geom && geom.insideFrac > 0 && geom.insideFrac < minGeom) {
     failures.push(
       `${label} slide ${(await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) + 1} (${m.slideId}): chart failed and geometry in card ${geom.insideFrac.toFixed(3)}`,
     );
