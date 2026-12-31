@@ -134,9 +134,17 @@ function barCornerRadius(w: number, h: number, d: number): number {
   return Math.min(0.12, w * 0.1, h * 0.08, d * 0.14);
 }
 
-export function makeBarMesh(w: number, h: number, d: number, color: number): THREE.Mesh {
-  const radius = barCornerRadius(w, h, d);
-  const geo = new RoundedBoxGeometry(w, h, d, 4, radius);
+export function makeBarMesh(
+  w: number,
+  h: number,
+  d: number,
+  color: number,
+  opts?: { flatBottom?: boolean },
+): THREE.Mesh {
+  const geo =
+    opts?.flatBottom
+      ? new THREE.BoxGeometry(w, h, d)
+      : new RoundedBoxGeometry(w, h, d, 4, barCornerRadius(w, h, d));
   const mesh = new THREE.Mesh(geo, barMaterials(color));
   mesh.position.y = CHART_FLOOR_Y + h / 2;
   mesh.userData.barHeight = h;

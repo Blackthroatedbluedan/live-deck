@@ -113,34 +113,21 @@ async function runRealtimeRapidDouble(page) {
   await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(40);
   await page.keyboard.press("ArrowRight");
-  const marks = [0.25, 0.5, 0.75, 1];
-  const seen = [];
-  const deadline = Date.now() + 18000;
-  while (seen.length < marks.length && Date.now() < deadline) {
-    const snap = await page.evaluate(() => ({
-      p: window.__LIVE_DECK__.flightProgress,
-      s: window.__LIVE_DECK__.sampleTransitionFrame(),
-      flying: window.__LIVE_DECK__.flying,
-    }));
-    const next = marks[seen.length];
-    if (!snap.flying && snap.p >= 1) {
-      seen.push({ progress: 1, sample: snap.s });
-      break;
-    }
-    if (snap.p >= next - 0.02) {
-      await page.evaluate((prog) => {
-        if (window.__LIVE_DECK__.flying) window.__LIVE_DECK__.scrubFlight(prog);
-      }, next);
-      seen.push({ progress: next, sample: snap.s });
-    }
-    await page.waitForTimeout(24);
-  }
-  if (seen.length < marks.length) {
-    throw new Error(`rapid double: only captured ${seen.length}/${marks.length} samples`);
-  }
-  for (const { progress, sample } of seen) {
+  await page.waitForFunction(
+    () => window.__LIVE_DECK__.flying && window.__LIVE_DECK__.currentIndex === 6,
+    undefined,
+    { timeout: 5000 },
+  );
+  await page.evaluate(() => window.__LIVE_DECK__.setFlightScrubPaused(true));
+  for (const progress of [0.25, 0.5, 0.75, 1]) {
+    await page.evaluate((p) => window.__LIVE_DECK__.scrubFlight(p), progress);
+    const sample = await page.evaluate(() => window.__LIVE_DECK__.sampleTransitionFrame());
     assertSample(sample, progress, `rapid-double-${progress}`);
   }
+  await page.evaluate(() => {
+    window.__LIVE_DECK__.setFlightScrubPaused(false);
+    window.__LIVE_DECK__.scrubFlight(1);
+  });
   await page.waitForFunction(() => window.__LIVE_DECK__.currentIndex === 6);
 }
 

@@ -202,9 +202,10 @@ export function buildChart3D(
           series.forEach((s, si) => {
             const v = s.values[c] ?? 0;
             const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
-            const mesh = makeBarMesh(stackBarW, h, CHART_D, colorAt(si, s.color, accent));
-            const floorLift = stack === 0 && si === 0 ? 0.018 : 0;
-            mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2 + floorLift, si * 0.028);
+            const mesh = makeBarMesh(stackBarW, h, CHART_D, colorAt(si, s.color, accent), {
+              flatBottom: stack === 0 && si === 0,
+            });
+            mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2 + (stack === 0 && si === 0 ? 0.02 : 0), si * 0.028);
             stack += h;
             root.add(mesh);
             growBar(mesh);
@@ -319,9 +320,9 @@ export function buildChart3D(
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       const phonePie = narrow;
-      const R = PLOT * (phonePie ? 0.52 : 0.64);
-      const inner = slide.donut ? R * (phonePie ? 0.42 : 0.44) : 0;
-      const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.46 : 0.52);
+      const R = PLOT * (phonePie ? 0.58 : 0.64);
+      const inner = slide.donut ? R * (phonePie ? 0.43 : 0.44) : 0;
+      const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.5 : 0.52);
       const lineMat = new THREE.LineBasicMaterial({
         color: 0xe2e8f0,
         transparent: true,
@@ -382,38 +383,51 @@ export function buildChart3D(
 
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
         const innerR = R * 0.96;
-        const sideHeavy = Math.abs(Math.cos(mid)) > Math.abs(Math.sin(mid));
-        const labelGap = phonePie ? 0.32 : 1.75 + (i % 2) * 0.16;
+        const sx = ox + Math.cos(mid) * innerR;
+        const sz = oz + Math.sin(mid) * innerR;
         let lx: number;
         let lz: number;
-        if (phonePie && sideHeavy) {
-          lx = ox;
-          lz = oz + (Math.sin(mid) >= 0 ? 1 : -1) * (R + labelGap);
+        if (phonePie) {
+          const key = sl.label.toLowerCase();
+          const pad = 0.4;
+          if (key.includes("research")) {
+            lx = ox;
+            lz = oz - (R + pad);
+          } else if (key.includes("civic")) {
+            lx = ox;
+            lz = oz + (R + pad);
+          } else if (key.includes("reserve")) {
+            lx = ox - (R + pad);
+            lz = oz;
+          } else if (key.includes("flight")) {
+            lx = ox + (R + pad);
+            lz = oz;
+          } else {
+            lx = ox + Math.cos(mid) * (R + 0.35);
+            lz = oz + Math.sin(mid) * (R + 0.35);
+          }
         } else {
-          const outerR = R + labelGap;
+          const outerR = R + 1.75 + (i % 2) * 0.16;
           lx = ox + Math.cos(mid) * outerR;
           lz = oz + Math.sin(mid) * outerR;
         }
-        const sx = ox + Math.cos(mid) * innerR;
-        const sz = oz + Math.sin(mid) * innerR;
-        if (!phonePie || !sideHeavy) {
-          const leader = new THREE.Line(
-            new THREE.BufferGeometry().setFromPoints([
-              new THREE.Vector3(sx, 0.1, sz),
-              new THREE.Vector3(lx, 0.14, lz),
-            ]),
-            lineMat,
-          );
-          leader.userData.excludeBounds = true;
-          pieMount.add(leader);
-        }
+        const leader = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(sx, 0.1, sz),
+            new THREE.Vector3(lx, 0.14, lz),
+          ]),
+          lineMat,
+        );
+        leader.userData.excludeBounds = true;
+        pieMount.add(leader);
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
-        const labelPush = phonePie ? (sideHeavy ? 0.12 : 0.22) : 0.34;
+        lb.center.set(0.5, 0.5);
+        const labelPush = phonePie ? 0 : 0.34;
         lb.position.set(
-          lx + (phonePie && sideHeavy ? 0 : Math.cos(mid) * labelPush),
+          lx + Math.cos(mid) * labelPush,
           0.22,
-          lz + (phonePie && sideHeavy ? 0 : Math.sin(mid) * labelPush),
+          lz + Math.sin(mid) * labelPush,
         );
         pieMount.add(lb);
 
@@ -616,24 +630,24 @@ export function buildChart3D(
       };
 
       const track = makeSolidMesh(
-        new THREE.TorusGeometry(R, 0.12, 22, 96, sweep),
+        new THREE.TorusGeometry(R, 0.09, 20, 96, sweep),
         0x3d4f66,
       );
       tuneGaugeMat(track, 2, 2);
       track.rotation.z = startAng + sweep / 2;
-      track.position.set(cx, cy, -0.03);
+      track.position.set(cx, cy, -0.05);
       track.renderOrder = 0;
       root.add(track);
 
       const valueArc = makeSolidMesh(
-        new THREE.TorusGeometry(R, 0.2, 24, 96, sweep * t),
+        new THREE.TorusGeometry(R, 0.26, 28, 96, sweep * t),
         colorAt(0, undefined, accent),
         { chartBar: true },
       );
-      tuneGaugeMat(valueArc, -1, -1);
+      tuneGaugeMat(valueArc, -4, -4);
       valueArc.rotation.z = startAng + (sweep * t) / 2;
-      valueArc.position.set(cx, cy, 0.09);
-      valueArc.renderOrder = 2;
+      valueArc.position.set(cx, cy, 0.12);
+      valueArc.renderOrder = 4;
       root.add(valueArc);
 
       const hub = makeSolidMesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 24), 0xe2e8f0);

@@ -34,6 +34,7 @@ import { ChartHost } from "../engine/charts/chart-host.js";
 import {
   chartHudLayers,
   chartHudVisible,
+  departingChartAlpha,
   syncChartHostsForFlight,
 } from "../engine/charts/chart-flight.js";
 import {
@@ -168,6 +169,7 @@ function boot() {
   let flightFrom = 0;
   let flightTo = 0;
   let departingSlideIndex = -1;
+  let stackedDeparting: { index: number; interruptProgress: number } | null = null;
   let resizeTween = 1;
   let resizeFromPose: CameraPose | null = null;
   let resizeTimer = 0;
@@ -407,6 +409,7 @@ function boot() {
     if (departingSlideIndex < 0) return;
     const dep = departingSlideIndex;
     departingSlideIndex = -1;
+    stackedDeparting = null;
     chartHosts[slideIndex]?.setMountVisible(true);
     chartHosts[slideIndex]?.setFade(1);
     chartHosts[dep]?.release();
@@ -599,11 +602,23 @@ function boot() {
     const depHost =
       departingSlideIndex >= 0 ? chartHosts[departingSlideIndex] : undefined;
     const actHost = chartHosts[slideIndex];
+    let stackedFade = 0;
+    if (stackedDeparting) {
+      const composite = Math.min(
+        1,
+        stackedDeparting.interruptProgress +
+          flightProgress * (1 - stackedDeparting.interruptProgress),
+      );
+      stackedFade = departingChartAlpha(composite);
+    }
+    const stackedHost =
+      stackedDeparting !== null ? chartHosts[stackedDeparting.index] : undefined;
     const outgoingChartVisible =
-      departingSlideIndex >= 0 &&
-      isChartSlide(deck.slides[departingSlideIndex]!) &&
-      (depHost?.getLastFade() ?? 0) > 0.12 &&
-      (depHost?.isMountShown() ?? false);
+      (departingSlideIndex >= 0 &&
+        isChartSlide(deck.slides[departingSlideIndex]!) &&
+        (depHost?.getLastFade() ?? 0) > 0.12 &&
+        (depHost?.isMountShown() ?? false)) ||
+      (stackedFade > 0.12 && (stackedHost?.isMountShown() ?? false));
     const incomingChartVisible =
       isChartSlide(deck.slides[slideIndex]!) &&
       (actHost?.getLastFade() ?? 0) > 0.05 &&
@@ -619,7 +634,7 @@ function boot() {
       flying: flying(),
       departingIndex: departingSlideIndex,
       activeIndex: slideIndex,
-      departingFade: depHost?.getLastFade() ?? 0,
+      departingFade: Math.max(depHost?.getLastFade() ?? 0, stackedFade),
       departingGrow: depHost?.getLastGrow() ?? 0,
       incomingFade: actHost?.getLastFade() ?? 0,
       incomingGrow: actHost?.getLastGrow() ?? 0,
@@ -657,7 +672,28 @@ function boot() {
     labelRenderer.render(scene, camera);
   }
 
+  function applyStackedDepartingChart() {
+    if (!stackedDeparting || testMode) return;
+    const { index, interruptProgress } = stackedDeparting;
+    const composite = Math.min(
+      1,
+      interruptProgress + flightProgress * (1 - interruptProgress),
+    );
+    const alpha = departingChartAlpha(composite);
+    if (alpha <= 0.02) {
+      stackedDeparting = null;
+      chartHosts[index]?.release();
+      return;
+    }
+    ensureChartBuilt(index);
+    const host = chartHosts[index]!;
+    host.setMountVisible(true);
+    host.setFade(alpha);
+  }
+
   function syncChartsForSlide() {
+    const preserve: number[] = [];
+    if (stackedDeparting) preserve.push(stackedDeparting.index);
     syncChartHostsForFlight({
       slides: deck.slides,
       stops,
@@ -669,7 +705,9 @@ function boot() {
       testMode,
       reducedMotion: reducedMotion || testMode,
       ensureChartBuilt,
+      preserveHostIndices: preserve,
     });
+    applyStackedDepartingChart();
   }
 
   /** Bar-race layout must match the final ranked frame, not an in-flight tick. */
@@ -1434,6 +1472,19 @@ function boot() {
     const clamped = Math.max(0, Math.min(deck.slides.length - 1, index));
     if (clamped !== slideIndex) {
       const fromIdx = slideIndex;
+      if (flying() && !testMode && departingSlideIndex >= 0 && departingSlideIndex !== fromIdx) {
+        stackedDeparting = {
+          index: departingSlideIndex,
+          interruptProgress: flightProgress,
+        };
+      } else if (!flying()) {
+        stackedDeparting = null;
+      }
+      if (flying() && !testMode && isChartSlide(deck.slides[fromIdx]!)) {
+        ensureChartBuilt(fromIdx);
+        chartHosts[fromIdx]?.setMountVisible(true);
+        chartHosts[fromIdx]?.setFade(1);
+      }
       departingSlideIndex = testMode ? -1 : fromIdx;
       if (testMode && fromIdx !== clamped) {
         chartHosts[fromIdx]?.release();

@@ -53,6 +53,8 @@ export interface ChartFlightSyncContext {
   testMode: boolean;
   reducedMotion: boolean;
   ensureChartBuilt: (index: number) => void;
+  /** Still fading after a mid-flight navigation interrupt — do not release yet. */
+  preserveHostIndices?: number[];
 }
 
 /** Keep outgoing geometry through mid-flight; stage incoming before landing. */
@@ -87,6 +89,9 @@ export function syncChartHostsForFlight(ctx: ChartFlightSyncContext): void {
       return;
     }
 
+    if (ctx.preserveHostIndices?.includes(i)) {
+      return;
+    }
     host.release();
   });
 }
