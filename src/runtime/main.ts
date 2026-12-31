@@ -62,6 +62,8 @@ declare global {
 export interface LiveDeckApi {
   totalSlides: number;
   currentIndex: number;
+  flightProgress: number;
+  flying: boolean;
   goTo: (index: number, fragmentStep?: number) => void;
   next: () => void;
   prev: () => void;
@@ -528,7 +530,9 @@ function boot() {
     if (showChartHud && hudSource) {
       const hudSlide = deck.slides[hudSource.index]!;
       const race = chartHosts[hudSource.index]?.getRaceState();
-      chartHudEl.innerHTML = renderChartHud(hudSlide, race);
+      if (isChartSlide(hudSlide)) {
+        chartHudEl.innerHTML = renderChartHud(hudSlide, race);
+      }
       chartHudEl.style.opacity = String(hudSource.alpha);
       holo.setHtml("");
       cssRenderer.render(cssScene, camera);
