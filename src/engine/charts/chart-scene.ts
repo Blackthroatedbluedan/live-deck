@@ -12,7 +12,7 @@ export const CHART_FLOOR_Y = 0.32;
 
 /** Inset from each plot edge (0–1 along span) — keeps phone bars off screen edges. */
 export function chartSideMargin01(viewportWidth = 1440): number {
-  return viewportWidth < 420 ? 0.1 : 0;
+  return viewportWidth < 420 ? 0.2 : 0;
 }
 
 /** Screen-left → screen-right in t ∈ [0, 1] (chart mount faces the camera). */
@@ -136,7 +136,7 @@ function barCornerRadius(w: number, h: number, d: number): number {
 
 export function makeBarMesh(w: number, h: number, d: number, color: number): THREE.Mesh {
   const radius = barCornerRadius(w, h, d);
-  const geo = new RoundedBoxGeometry(w, h, d, 3, radius);
+  const geo = new RoundedBoxGeometry(w, h, d, 4, radius);
   const mesh = new THREE.Mesh(geo, barMaterials(color));
   mesh.position.y = CHART_FLOOR_Y + h / 2;
   mesh.userData.barHeight = h;
