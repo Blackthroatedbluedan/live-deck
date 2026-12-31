@@ -153,7 +153,10 @@ export function buildChart3D(
         tagCategoryIndex(mesh, i);
         growBar(mesh);
         attachValueLabel(mesh, String(i + 1), 0.12);
-        attachCategoryLabel(mesh, st.title.slice(0, 10), 0.38);
+        const stepLb = make3dLabel(st.title, "category", 8);
+        stepLb.element.classList.add("chart-3d-label-wrap");
+        stepLb.position.set(0, -0.16, 0.38);
+        mesh.add(stepLb);
       });
       break;
     }
@@ -435,7 +438,10 @@ export function buildChart3D(
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
-          attachCategoryLabel(mesh, st.label.slice(0, 10), CHART_D);
+          const wl = make3dLabel(st.label, "category", 8);
+          wl.element.classList.add("chart-3d-label-wrap");
+          wl.position.set(0, -0.16, CHART_D / 2 + 0.1);
+          mesh.add(wl);
           prevX = x;
         }
       });
