@@ -43,7 +43,6 @@ import {
 import { cardSpecForViewport } from "../engine/charts/chart-card-space.js";
 import {
   chartPlotGeometryWorldBox,
-  geometryPlotHeightCoverageFrac,
   geometryPlotHeightCoverageScreen,
   projectedGeometryInsideCardFrac,
   timelineMarkerScreenBounds,
@@ -396,9 +395,6 @@ function boot() {
     };
   }
 
-  const _pieRay = new THREE.Raycaster();
-  const _pieNdc = new THREE.Vector2();
-
   function measurePieMidRingClosure(): { ok: boolean; misses: number } {
     const slide = deck.slides[slideIndex]!;
     if (slide.type !== "pie") return { ok: true, misses: 0 };
@@ -476,8 +472,6 @@ function boot() {
     const prevVisible = chartHudEl.classList.contains("visible");
     if (isChartSlide(slide)) {
       chartHudEl.classList.add("visible");
-      const portraitNarrow =
-        window.innerWidth < 520 && window.innerHeight > window.innerWidth;
       chartHudEl.innerHTML = renderChartHud(
         slide,
         chartHosts[index]?.getRaceState(),
