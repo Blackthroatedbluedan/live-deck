@@ -16,7 +16,7 @@ import {
   centerPlotContentVertically,
   stampCardLabelFonts,
 } from "./chart-card-shell.js";
-import { buildBarOnCard } from "./layout-bar-card.js";
+import { buildBarOnCard, buildProcessPortraitOnCard } from "./layout-bar-card.js";
 import {
   CHART_FLOOR_Y,
   CHART_PLOT_H,
@@ -65,7 +65,7 @@ export function buildChart3D(
   const legacyPlot = new THREE.Group();
   legacyPlot.name = "chart-legacy-plot";
   const root = legacyPlot;
-  let barBuiltOnCard = false;
+  let plotBuiltOnCard = false;
 
   const animMeshes: { mesh: THREE.Mesh; target: number; axis: "y" | "z" | "s" }[] = [];
 
@@ -113,30 +113,8 @@ export function buildChart3D(
     case "process": {
       const n = slide.steps.length;
       if (spec.portrait) {
-        const trackW = CHART_W * 0.48;
-        const x0 = -CHART_W / 2 + 1.05;
-        const rowH = (PLOT * 0.78) / Math.max(n, 1);
-        slide.steps.forEach((st, i) => {
-          const barLen = trackW * (0.42 + (i / Math.max(n - 1, 1)) * 0.58);
-          const rowBase = CHART_FLOOR_Y + (n - 1 - i) * rowH + rowH * 0.42;
-          const barH = rowH * 0.26;
-          const mesh = makeBarMesh(barLen, barH, CHART_D, colorAt(i, undefined, accent));
-          mesh.position.set(x0 + barLen / 2, rowBase, 0);
-          root.add(mesh);
-          growBar(mesh);
-
-          const cat = make3dLabel(st.title, "category", 8);
-          cat.element.classList.add("chart-portrait-category", "chart-3d-label-wrap");
-          cat.center.set(0, 0);
-          const barTopY = rowBase + barH * 0.5;
-          cat.position.set(x0 + barLen / 2, barTopY + rowH * 0.28, 0.12);
-          root.add(cat);
-
-          const val = make3dLabel(String(i + 1), "value", 9);
-          val.center.set(0, 0.5);
-          val.position.set(barLen / 2 + 0.14, 0, CHART_D / 2 + 0.1);
-          mesh.add(val);
-        });
+        buildProcessPortraitOnCard(content, slide, accent, spec, growBar);
+        plotBuiltOnCard = true;
       } else {
         slide.steps.forEach((st, i) => {
           const x = -CHART_W / 2 + (i / Math.max(n - 1, 1)) * CHART_W;
@@ -171,7 +149,7 @@ export function buildChart3D(
 
     case "bar": {
       buildBarOnCard(content, slide, accent, spec, growBar);
-      barBuiltOnCard = true;
+      plotBuiltOnCard = true;
       break;
     }
 
@@ -429,8 +407,10 @@ export function buildChart3D(
       const slabH = (PLOT * 0.86) / n;
       const gap = slabH * 0.06;
       const depth = 0.62;
-      const trackW = CHART_W * (spec.portrait ? 0.62 : 0.9);
-      const labelGutter = spec.portrait ? 1.15 : 0.55;
+      const longestLabel = Math.max(...stages.map((s) => s.label.length), 4);
+      const trackW = CHART_W * (spec.portrait ? 0.56 : 0.9);
+      const labelGutter = spec.portrait ? 0.45 + longestLabel * 0.1 : 0.55;
+      const xShift = spec.portrait ? labelGutter * 0.55 : 0;
       let yTop = CHART_FLOOR_Y + PLOT * 0.88;
       stages.forEach((st, i) => {
         const w = (st.value / max) * trackW;
@@ -438,18 +418,18 @@ export function buildChart3D(
         yTop -= h;
         const cy = yTop + h / 2;
         const mesh = makeBarMesh(w, h, depth, colorAt(i, st.color, accent));
-        mesh.position.set(0, cy, 0);
+        mesh.position.set(xShift, cy, 0);
         root.add(mesh);
         growBar(mesh);
         const lb = make3dLabel(st.label, "category", 11);
         lb.element.classList.add("chart-3d-label-lg");
         lb.center.set(1, 0.5);
-        lb.position.set(-w / 2 - labelGutter, cy, depth / 2 + 0.08);
+        lb.position.set(xShift - w / 2 - labelGutter, cy, depth / 2 + 0.08);
         root.add(lb);
         const val = make3dLabel(st.value.toLocaleString(), "value", 11);
         val.element.classList.add("chart-3d-label-lg");
         val.center.set(0, 0.5);
-        val.position.set(w / 2 + labelGutter, cy, depth / 2 + 0.08);
+        val.position.set(xShift + w / 2 + labelGutter * 0.65, cy, depth / 2 + 0.08);
         root.add(val);
       });
       break;
@@ -513,7 +493,7 @@ export function buildChart3D(
     void elapsedMs;
   };
 
-  if (!barBuiltOnCard) {
+  if (!plotBuiltOnCard) {
     fitLegacyPlotIntoCard(content, legacyPlot, spec, slide.type);
     if (spec.portrait && slide.type !== "timeline") {
       clampLegacyPlotToPlotBand(content, legacyPlot, spec);
