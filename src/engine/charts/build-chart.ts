@@ -316,7 +316,7 @@ export function buildChart3D(
     case "pie": {
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
-      const R = PLOT * 0.66;
+      const R = PLOT * 0.64;
       const inner = slide.donut ? R * 0.44 : 0;
       const pieY = CHART_FLOOR_Y + PLOT * 0.52;
       const lineMat = new THREE.LineBasicMaterial({

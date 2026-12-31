@@ -167,7 +167,7 @@ function fitCameraDistance(
   }
 
   if (layout.pieChart) {
-    dist *= viewport.height < 520 ? 0.68 : 0.58;
+    dist *= viewport.height < 520 ? 0.72 : 0.66;
   }
 
   return dist;
