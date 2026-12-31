@@ -17,8 +17,9 @@ export function emissiveMat(color: number, intensity = 1.35): THREE.MeshStandard
     color: c,
     emissive: c.clone(),
     emissiveIntensity: intensity,
-    metalness: 0.18,
-    roughness: 0.32,
+    metalness: 0.12,
+    roughness: 0.46,
+    flatShading: false,
   });
 }
 

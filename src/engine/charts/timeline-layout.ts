@@ -6,7 +6,6 @@ import type { CardSpec } from "./chart-card-space.js";
 import {
   CHART_FLOOR_Y,
   CHART_PLOT_H,
-  CHART_W,
   chartXSpan01,
   make3dLabel,
   makeBarMesh,

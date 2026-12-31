@@ -103,6 +103,7 @@ export const darkSpaceWorld: WorldModule = {
         panelMount,
         chartMount,
         accent: color,
+        chartStop: chartStopMask[i],
       });
     }
 
@@ -144,6 +145,22 @@ export const darkSpaceWorld: WorldModule = {
       });
     }
 
+    const starDim =
+      ctx.scatterStageActive && ctx.chartStageActive
+        ? 0.08
+        : ctx.chartStageActive
+          ? 0.22
+          : 1;
+    if (env.farStars?.material instanceof THREE.PointsMaterial) {
+      env.farStars.material.opacity = 0.22 * starDim;
+    }
+    if (env.nearStars?.material instanceof THREE.PointsMaterial) {
+      env.nearStars.material.opacity = 0.38 * starDim;
+    }
+    if (env.foreground?.material instanceof THREE.PointsMaterial) {
+      env.foreground.material.opacity = 0.55 * starDim;
+    }
+
     for (let i = 0; i < stops.length; i++) {
       const g = stops[i]?.group;
       if (!g) continue;
@@ -151,7 +168,11 @@ export const darkSpaceWorld: WorldModule = {
       const pulse = active ? 1 : 0.55;
       const decor = g.getObjectByName("stop-decor");
       const mount = stops[i]?.panelMount;
-      if (active && decor && !ctx.flying) {
+      const chartStop = stops[i]?.chartStop;
+      if (decor) {
+        decor.visible = !(active && chartStop);
+      }
+      if (active && decor && decor.visible && !ctx.flying) {
         decor.rotation.y = t * 0.14 + i * 0.9;
         decor.rotation.x = Math.sin(t * 0.45 + i) * 0.06;
       }

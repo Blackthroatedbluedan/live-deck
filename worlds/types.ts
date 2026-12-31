@@ -22,6 +22,8 @@ export interface WorldStop {
   chartMount?: THREE.Group;
   /** Accent color for this stop. */
   accent?: number;
+  /** Slide at this index is a WebGL chart (clear stage from decor / dim stars). */
+  chartStop?: boolean;
 }
 
 /** Camera pose for a stop at a given viewport. */
@@ -41,6 +43,8 @@ export interface WorldTickContext {
   flightProgress: number;
   transition: "warp" | "fly";
   warp?: { progress: number; streak: number };
+  chartStageActive?: boolean;
+  scatterStageActive?: boolean;
 }
 
 /**

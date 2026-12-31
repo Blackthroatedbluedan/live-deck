@@ -24,6 +24,32 @@ import {
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
 
+function gaugeBandGeometry(
+  cx: number,
+  cy: number,
+  innerR: number,
+  outerR: number,
+  startAng: number,
+  arcSweep: number,
+  depth: number,
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, outerR, startAng, startAng + arcSweep, false);
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, innerR, startAng + arcSweep, startAng, true);
+  shape.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: Math.min(0.05, depth * 0.35),
+    bevelSize: Math.min(0.04, depth * 0.28),
+    bevelSegments: 2,
+    curveSegments: 64,
+  });
+  geo.translate(cx, cy, 0);
+  return geo;
+}
+
 function makeFunnelSlab(
   topW: number,
   botW: number,
@@ -80,7 +106,11 @@ export function buildChart3D(
 
   const root = new THREE.Group();
   root.name = "chart-root";
-  root.add(createChartStage(accent));
+  root.add(
+    createChartStage(accent, {
+      backdropOpacity: slide.type === "scatter" ? 0.97 : 0.9,
+    }),
+  );
 
   const animMeshes: { mesh: THREE.Mesh; target: number; axis: "y" | "z" | "s" }[] = [];
 
@@ -128,7 +158,7 @@ export function buildChart3D(
         root,
         slide,
         accent,
-        { portrait: vw < 420 },
+        { w: vw, h: vh, portrait: vw < 420 },
         growBar,
         vh,
       );
@@ -313,12 +343,16 @@ export function buildChart3D(
       slices.forEach((sl, i) => {
         const sweep = sweeps[i]!;
         const shape = new THREE.Shape();
-        shape.absarc(0, 0, R, ang, ang + sweep, false);
+        const a0 = ang;
+        const a1 = ang + sweep;
         if (inner > 0) {
-          const hole = new THREE.Path();
-          hole.absarc(0, 0, inner, ang + sweep, ang, true);
-          shape.holes.push(hole);
+          shape.moveTo(Math.cos(a0) * inner, Math.sin(a0) * inner);
+          shape.lineTo(Math.cos(a0) * R, Math.sin(a0) * R);
+          shape.absarc(0, 0, R, a0, a1, false);
+          shape.lineTo(Math.cos(a1) * inner, Math.sin(a1) * inner);
+          shape.absarc(0, 0, inner, a1, a0, true);
         } else {
+          shape.absarc(0, 0, R, a0, a1, false);
           shape.lineTo(0, 0);
         }
         const ext = new THREE.ExtrudeGeometry(shape, {
@@ -496,16 +530,17 @@ export function buildChart3D(
       const max = Math.max(...slide.stages.map((s) => s.value), 1);
       const n = slide.stages.length;
       const gap = 0.07;
-      const totalH = PLOT * 0.76;
+      const narrow = (viewport?.width ?? 1440) < 420;
+      const totalH = narrow ? PLOT * 0.82 : PLOT * 0.9;
       const segH = (totalH - gap * (n - 1)) / n;
       let yTop = CHART_FLOOR_Y + totalH;
       const depth = CHART_D * 1.15;
-      const maxTopW = (max / max) * CHART_W * 0.64;
-      const gutterX = maxTopW / 2 + 0.72;
+      const widthScale = narrow ? 0.52 : 0.64;
+      const gutterX = narrow ? CHART_W * 0.26 + 0.22 : CHART_W * 0.4 + 0.52;
       slide.stages.forEach((st, i) => {
         const nextVal = slide.stages[i + 1]?.value ?? st.value * 0.68;
-        const topW = (st.value / max) * CHART_W * 0.64;
-        const botW = (nextVal / max) * CHART_W * 0.64;
+        const topW = (st.value / max) * CHART_W * widthScale;
+        const botW = (nextVal / max) * CHART_W * widthScale;
         const centerY = yTop - segH / 2;
         const mesh = makeFunnelSlab(topW, botW, segH, depth, colorAt(i, st.color, accent));
         mesh.position.set(0, centerY, 0);
@@ -515,13 +550,13 @@ export function buildChart3D(
         const val = make3dLabel(String(st.value), "value", 9);
         val.element.classList.add("chart-funnel-label");
         val.center.set(1, 0.5);
-        val.position.set(-gutterX, 0, depth / 2 + 0.18);
-        mesh.add(val);
+        val.position.set(-gutterX, centerY, depth / 2 + 0.22);
+        root.add(val);
         const lb = make3dLabel(st.label, "category", 8);
         lb.element.classList.add("chart-funnel-label");
         lb.center.set(0, 0.5);
-        lb.position.set(gutterX, 0, depth / 2 + 0.18);
-        mesh.add(lb);
+        lb.position.set(gutterX, centerY, depth / 2 + 0.22);
+        root.add(lb);
         yTop -= segH + gap;
       });
       break;
@@ -532,24 +567,46 @@ export function buildChart3D(
       const cx = 0;
       const cy = CHART_FLOOR_Y + PLOT * 0.52;
       const R = 2.55;
+      const trackHalf = 0.11;
+      const valueHalf = 0.22;
+      const trackGap = 0.12;
+      const trackInner = R - trackHalf;
+      const trackOuter = R + trackHalf;
+      const valueInner = trackOuter + trackGap;
+      const valueOuter = valueInner + valueHalf * 2;
       const sweep = Math.PI * 0.92;
       const startAng = Math.PI + (Math.PI - sweep) / 2;
 
+      const tuneGaugeMat = (mesh: THREE.Mesh, factor: number, units: number, depthWrite: boolean) => {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m instanceof THREE.MeshStandardMaterial) {
+            m.polygonOffset = true;
+            m.polygonOffsetFactor = factor;
+            m.polygonOffsetUnits = units;
+            m.depthWrite = depthWrite;
+          }
+        }
+      };
+
       const track = makeSolidMesh(
-        new THREE.TorusGeometry(R, 0.14, 20, 72, sweep),
+        gaugeBandGeometry(cx, cy, trackInner, trackOuter, startAng, sweep, 0.1),
         0x3d4f66,
       );
-      track.rotation.z = startAng + sweep / 2;
-      track.position.set(cx, cy, 0);
+      tuneGaugeMat(track, 2, 2, false);
+      track.position.z = -0.14;
+      track.renderOrder = 0;
       root.add(track);
 
+      const valueSweep = sweep * t;
       const valueArc = makeSolidMesh(
-        new THREE.TorusGeometry(R, 0.2, 20, 72, sweep * t),
+        gaugeBandGeometry(cx, cy, valueInner, valueOuter, startAng, valueSweep, 0.18),
         colorAt(0, undefined, accent),
         { chartBar: true },
       );
-      valueArc.rotation.z = startAng + (sweep * t) / 2;
-      valueArc.position.set(cx, cy, 0.06);
+      tuneGaugeMat(valueArc, -2, -2, true);
+      valueArc.position.z = 0.2;
+      valueArc.renderOrder = 4;
       root.add(valueArc);
 
       const hub = makeSolidMesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 24), 0xe2e8f0);

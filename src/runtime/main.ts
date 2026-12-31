@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Deck } from "../schema/deck.js";
@@ -219,6 +221,8 @@ function boot() {
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.32, 0.78);
   composer.addPass(bloom);
+  const fxaaPass = new ShaderPass(FXAAShader);
+  composer.addPass(fxaaPass);
 
   const poses: CameraPose[] = [];
   const worldScales: number[] = [];
@@ -434,7 +438,7 @@ function boot() {
     camera.updateProjectionMatrix();
     bloom.setSize(w * dpr, h * dpr);
     composer.setSize(w, h);
-
+    fxaaPass.material.uniforms.resolution.value.set(1 / (w * dpr), 1 / (h * dpr));
   }
 
   function applyResizeLayout() {
@@ -1611,6 +1615,7 @@ function boot() {
     }
 
     const wfx = flightMode === "warp" && flying() ? warpIntensity(flightProgress) : null;
+    const activeSlide = deck.slides[slideIndex]!;
     worldMod.tick?.(elapsed, stops, {
       cameraPosition: camera.position,
       cameraForward: camForward,
@@ -1619,6 +1624,8 @@ function boot() {
       flightProgress,
       transition: flightMode,
       warp: wfx ? { progress: flightProgress, streak: wfx.streak } : undefined,
+      chartStageActive: isChartSlide(activeSlide),
+      scatterStageActive: activeSlide.type === "scatter",
     });
 
     const mount = stops[slideIndex]?.panelMount;
@@ -1634,7 +1641,6 @@ function boot() {
     }
 
     tickChartHostsForFrame(testMode ? 1_000_000 : elapsed);
-    const activeSlide = deck.slides[slideIndex]!;
     if (
       !testMode &&
       activeSlide.type === "bar-race" &&

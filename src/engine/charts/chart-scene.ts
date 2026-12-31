@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { emissiveMat } from "./theme.js";
 
 /** Normalised chart stage — all geometry is authored inside this box (+ floor). */
@@ -49,7 +50,10 @@ export function stageBoxWorldCorners(chartMount: THREE.Object3D, out: THREE.Vect
   return out;
 }
 
-export function createChartStage(accent: number): THREE.Group {
+export function createChartStage(
+  accent: number,
+  opts?: { backdropOpacity?: number },
+): THREE.Group {
   const stage = new THREE.Group();
   stage.name = "chart-stage";
 
@@ -67,6 +71,21 @@ export function createChartStage(accent: number): THREE.Group {
   fill.position.set(-6, 4, 10);
   fill.userData.excludeBounds = true;
   stage.add(fill);
+
+  const backdropOpacity = opts?.backdropOpacity ?? 0.9;
+  const backdrop = new THREE.Mesh(
+    new THREE.CircleGeometry(STAGE_W * 0.54, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0x02040e,
+      transparent: true,
+      opacity: backdropOpacity,
+      depthWrite: true,
+    }),
+  );
+  backdrop.rotation.x = -Math.PI / 2;
+  backdrop.position.set(0, CHART_FLOOR_Y + 0.002, -0.02);
+  backdrop.userData.excludeBounds = true;
+  stage.add(backdrop);
 
   const grid = new THREE.GridHelper(STAGE_W + 0.4, 16, 0x4a7ab5, 0x1e3050);
   grid.position.set(0, CHART_FLOOR_Y + 0.004, 0);
@@ -94,17 +113,23 @@ export function barMaterials(baseColor: number): THREE.Material[] {
       color: c,
       emissive: c.clone(),
       emissiveIntensity,
-      metalness: 0.2,
-      roughness: 0.38,
+      metalness: 0.12,
+      roughness: 0.48,
+      flatShading: false,
     });
-  const mSide = mk(side, 1.05);
-  const mTop = mk(top, 1.35);
-  const mEdge = mk(edge, 0.85);
+  const mSide = mk(side, 0.88);
+  const mTop = mk(top, 1.05);
+  const mEdge = mk(edge, 0.72);
   return [mEdge, mEdge, mTop, mSide, mSide, mSide];
 }
 
+function barCornerRadius(w: number, h: number, d: number): number {
+  return Math.min(0.12, w * 0.1, h * 0.08, d * 0.14);
+}
+
 export function makeBarMesh(w: number, h: number, d: number, color: number): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(w, h, d);
+  const radius = barCornerRadius(w, h, d);
+  const geo = new RoundedBoxGeometry(w, h, d, 3, radius);
   const mesh = new THREE.Mesh(geo, barMaterials(color));
   mesh.position.y = CHART_FLOOR_Y + h / 2;
   mesh.userData.barHeight = h;
