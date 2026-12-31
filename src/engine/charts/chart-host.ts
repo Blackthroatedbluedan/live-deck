@@ -8,6 +8,8 @@ export class ChartHost {
   private mount: THREE.Group | null = null;
   private built: ReturnType<typeof buildChart3D> | null = null;
   private visible = false;
+  private lastFade = 0;
+  private lastGrow = 0;
 
   attach(mount: THREE.Group) {
     if (this.mount === mount) return;
@@ -49,8 +51,22 @@ export class ChartHost {
 
   tick(elapsedMs: number, arrival: number, flightProgress: number) {
     if (!this.built?.tick || !this.visible) return;
-    const arrive = flightProgress >= 1 ? 1 : Math.max(0, flightProgress - 0.35) / 0.65;
-    this.built.tick(elapsedMs, arrive * arrival);
+    const arrive =
+      flightProgress >= 1 ? 1 : Math.max(0, (flightProgress - 0.45) / 0.55);
+    this.lastGrow = arrive * arrival;
+    this.built.tick(elapsedMs, this.lastGrow);
+  }
+
+  getLastFade(): number {
+    return this.lastFade;
+  }
+
+  getLastGrow(): number {
+    return this.lastGrow;
+  }
+
+  isMountShown(): boolean {
+    return Boolean(this.mount?.visible && this.built);
   }
 
   hide(disposeWhenHidden = true) {
@@ -68,6 +84,7 @@ export class ChartHost {
 
   setFade(alpha: number) {
     const a = Math.max(0, Math.min(1, alpha));
+    this.lastFade = a;
     if (!this.built?.root) return;
     this.built.root.traverse((o) => {
       if (o instanceof THREE.Mesh) {

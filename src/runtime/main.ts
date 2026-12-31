@@ -60,6 +60,21 @@ declare global {
   }
 }
 
+export interface TransitionFrameSample {
+  flightProgress: number;
+  flying: boolean;
+  departingIndex: number;
+  activeIndex: number;
+  departingFade: number;
+  departingGrow: number;
+  incomingFade: number;
+  incomingGrow: number;
+  outgoingChartVisible: boolean;
+  incomingChartVisible: boolean;
+  anyChartOnScreen: boolean;
+  hudLayersAbove30: number;
+}
+
 export interface LiveDeckApi {
   totalSlides: number;
   currentIndex: number;
@@ -69,6 +84,9 @@ export interface LiveDeckApi {
   next: () => void;
   prev: () => void;
   measureSlide: () => MeasureReport;
+  setFlightScrubPaused: (paused: boolean) => void;
+  scrubFlight: (progress: number) => void;
+  sampleTransitionFrame: () => TransitionFrameSample;
 }
 
 export interface MeasureReport {
@@ -141,6 +159,7 @@ function boot() {
   let slideIndex = 0;
   let fragmentStep = 99;
   let flightProgress = 1;
+  let flightScrubPaused = false;
   let flightFrom = 0;
   let flightTo = 0;
   let departingSlideIndex = -1;
@@ -436,6 +455,135 @@ function boot() {
     }
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(applyResizeLayout, 220);
+  }
+
+  function cameraPoseAtFlightProgress(progress: number): CameraPose {
+    if (!fromPose || !toPose) return currentPose;
+    if (flightMode === "warp") {
+      const e = easeInOutCubic(progress);
+      const pose = lerpCamera(fromPose, toPose, e);
+      const wfx = warpIntensity(progress);
+      pose.fov = (fromPose.fov + (toPose.fov - fromPose.fov) * e) + wfx.fovBoost;
+      return pose;
+    }
+    if (segmentPaths) {
+      return sampleSegmentFlight(segmentPaths, progress, fromPose.fov, toPose.fov);
+    }
+    return lerpCamera(fromPose, toPose, progress);
+  }
+
+  function tickChartHostsForFrame(elapsed: number) {
+    if (flying() && departingSlideIndex >= 0) {
+      const dep = departingSlideIndex;
+      const act = slideIndex;
+      if (isChartSlide(deck.slides[dep]!)) {
+        chartHosts[dep]?.tick(elapsed, 1, 1);
+      }
+      if (isChartSlide(deck.slides[act]!)) {
+        chartHosts[act]?.tick(elapsed, 1, flightProgress);
+      }
+      return;
+    }
+    chartHosts[slideIndex]?.tick(
+      testMode ? 1_000_000 : elapsed,
+      1,
+      flightProgress >= 1 ? 1 : flightProgress,
+    );
+  }
+
+  function chartRootScreenVisible(index: number): boolean {
+    const host = chartHosts[index];
+    const root = host?.getRoot();
+    if (!root || !host.isMountShown() || host.getLastFade() < 0.08) return false;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const box = new THREE.Box3();
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const opaque = mats.some((m) => "opacity" in m && m.opacity > 0.06);
+      if (opaque) box.expandByObject(o);
+    });
+    if (box.isEmpty()) return false;
+    const proj = projectBoxBounds(box, camera, { width: vw, height: vh });
+    return (
+      proj.width > 6 &&
+      proj.height > 6 &&
+      proj.right > 0 &&
+      proj.bottom > 0 &&
+      proj.left < vw &&
+      proj.top < vh
+    );
+  }
+
+  function sampleTransitionFrame(): TransitionFrameSample {
+    const layers = chartHudLayers(
+      slideIndex,
+      departingSlideIndex,
+      flying(),
+      flightProgress,
+      deck.slides,
+      testMode,
+    );
+    const depHost =
+      departingSlideIndex >= 0 ? chartHosts[departingSlideIndex] : undefined;
+    const actHost = chartHosts[slideIndex];
+    const outgoingChartVisible =
+      departingSlideIndex >= 0 &&
+      isChartSlide(deck.slides[departingSlideIndex]!) &&
+      (depHost?.getLastFade() ?? 0) > 0.12 &&
+      (depHost?.isMountShown() ?? false);
+    const incomingChartVisible =
+      isChartSlide(deck.slides[slideIndex]!) &&
+      (actHost?.getLastFade() ?? 0) > 0.05 &&
+      (actHost?.isMountShown() ?? false);
+    const anyChartOnScreen =
+      (departingSlideIndex >= 0 && chartRootScreenVisible(departingSlideIndex)) ||
+      chartRootScreenVisible(slideIndex) ||
+      (outgoingChartVisible && (depHost?.getLastFade() ?? 0) > 0.18) ||
+      (incomingChartVisible &&
+        ((actHost?.getLastGrow() ?? 0) > 0.02 || (actHost?.getLastFade() ?? 0) > 0.32));
+    return {
+      flightProgress,
+      flying: flying(),
+      departingIndex: departingSlideIndex,
+      activeIndex: slideIndex,
+      departingFade: depHost?.getLastFade() ?? 0,
+      departingGrow: depHost?.getLastGrow() ?? 0,
+      incomingFade: actHost?.getLastFade() ?? 0,
+      incomingGrow: actHost?.getLastGrow() ?? 0,
+      outgoingChartVisible,
+      incomingChartVisible,
+      anyChartOnScreen,
+      hudLayersAbove30: layers.filter((l) => l.alpha > 0.3).length,
+    };
+  }
+
+  function scrubFlight(progress: number) {
+    if (!fromPose || !toPose) return;
+    const prev = flightProgress;
+    flightProgress = Math.max(0, Math.min(1, progress));
+    if (prev < 1 && flightProgress >= 1) {
+      finishFlightLanding();
+      const pose = poses[slideIndex] ?? currentPose;
+      applyCameraPose(camera, pose);
+      currentPose = clonePose(pose);
+      tickChartHostsForFrame(1_000_000);
+      composer.render();
+      cssRenderer.render(cssScene, camera);
+      labelRenderer.render(scene, camera);
+      return;
+    }
+    const pose = cameraPoseAtFlightProgress(flightProgress);
+    applyCameraPose(camera, pose);
+    currentPose = pose;
+    syncChartsForSlide();
+    syncChartHudDom();
+    tickChartHostsForFrame(1_000_000);
+    scene.updateMatrixWorld(true);
+    composer.render();
+    cssRenderer.render(cssScene, camera);
+    labelRenderer.render(scene, camera);
   }
 
   function syncChartsForSlide() {
@@ -1300,6 +1448,11 @@ function boot() {
     next,
     prev,
     measureSlide: measureDom,
+    setFlightScrubPaused(paused: boolean) {
+      flightScrubPaused = paused;
+    },
+    scrubFlight,
+    sampleTransitionFrame,
   };
 
   window.addEventListener("keydown", (e) => {
@@ -1354,23 +1507,19 @@ function boot() {
   if (flightProgress < 1 && fromPose && toPose) {
       const duration = flightMode === "warp" ? WARP_DURATION_MS : FLY_DURATION_MS;
       const prevProgress = flightProgress;
-      flightProgress = Math.min(1, flightProgress + deltaMs / duration);
+      if (!flightScrubPaused) {
+        flightProgress = Math.min(1, flightProgress + deltaMs / duration);
+      }
       if (prevProgress < 1 && flightProgress >= 1) finishFlightLanding();
 
-      let pose: CameraPose;
+      const pose = cameraPoseAtFlightProgress(flightProgress);
       if (flightMode === "warp") {
-        const e = easeInOutCubic(flightProgress);
-        pose = lerpCamera(fromPose, toPose, e);
         const wfx = warpIntensity(flightProgress);
-        pose.fov = (fromPose.fov + (toPose.fov - fromPose.fov) * e) + wfx.fovBoost;
         bloom.strength = bloomBase.strength + wfx.bloomFlash * 0.95;
         renderer.toneMappingExposure = bloomBase.exposure + wfx.bloomFlash * 0.45;
-      } else if (segmentPaths) {
-        pose = sampleSegmentFlight(segmentPaths, flightProgress, fromPose.fov, toPose.fov);
+      } else {
         bloom.strength = bloomBase.strength;
         renderer.toneMappingExposure = bloomBase.exposure;
-      } else {
-        pose = lerpCamera(fromPose, toPose, flightProgress);
       }
       applyCameraPose(camera, pose);
       currentPose = pose;
@@ -1409,16 +1558,7 @@ function boot() {
       holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
     }
 
-    const chartHost =
-      departingSlideIndex >= 0 && flying()
-        ? chartHosts[departingSlideIndex]
-        : chartHosts[slideIndex];
-    const hostProgress =
-      departingSlideIndex >= 0 && flying() ? flightProgress : testMode ? 1 : flightProgress;
-    chartHost?.tick(testMode ? 1_000_000 : elapsed, 1, hostProgress);
-    if (flightProgress >= 1) {
-      chartHosts[slideIndex]?.tick(testMode ? 1_000_000 : elapsed, 1, 1);
-    }
+    tickChartHostsForFrame(testMode ? 1_000_000 : elapsed);
     const activeSlide = deck.slides[slideIndex]!;
     if (
       !testMode &&

@@ -4,9 +4,9 @@ import type { ChartHost } from "./chart-host.js";
 
 /** Outgoing chart HUD + mesh: full until mid-flight, then fade out. */
 export function departingChartAlpha(flightProgress: number): number {
-  if (flightProgress >= 0.42) return 0;
+  if (flightProgress >= 0.58) return 0;
   if (flightProgress <= 0.08) return 1;
-  return 1 - (flightProgress - 0.08) / 0.34;
+  return 1 - (flightProgress - 0.08) / 0.5;
 }
 
 /** Incoming chart: mount appears early, opacity ramps before landing (no pop-in). */
@@ -16,13 +16,26 @@ export function incomingChartAlpha(flightProgress: number): number {
   return (flightProgress - 0.12) / 0.66;
 }
 
+/** HUD only: outgoing copy gone by 40% so titles never stack. */
+export function departingHudAlpha(flightProgress: number): number {
+  if (flightProgress >= 0.4) return 0;
+  if (flightProgress <= 0.08) return 1;
+  return 1 - (flightProgress - 0.08) / 0.32;
+}
+
+export function incomingHudAlpha(flightProgress: number): number {
+  if (flightProgress <= 0.4) return 0;
+  if (flightProgress >= 0.78) return 1;
+  return (flightProgress - 0.4) / 0.38;
+}
+
 export function chartHudAlpha(
   flightProgress: number,
   role: "departing" | "incoming",
 ): number {
   return role === "departing"
-    ? departingChartAlpha(flightProgress)
-    : incomingChartAlpha(flightProgress);
+    ? departingHudAlpha(flightProgress)
+    : incomingHudAlpha(flightProgress);
 }
 
 export interface ChartStopRef {
@@ -107,16 +120,16 @@ export function chartHudLayers(
     departingIndex >= 0 && slideUsesChartHud(departingIndex, slides);
   if (activeChart && depChart) {
     const layers: ChartHudLayer[] = [
-      { index: departingIndex, alpha: departingChartAlpha(flightProgress) },
-      { index: activeIndex, alpha: incomingChartAlpha(flightProgress) },
+      { index: departingIndex, alpha: departingHudAlpha(flightProgress) },
+      { index: activeIndex, alpha: incomingHudAlpha(flightProgress) },
     ];
     return layers.filter((l) => l.alpha > 0.02);
   }
   if (activeChart) {
-    return [{ index: activeIndex, alpha: incomingChartAlpha(flightProgress) }];
+    return [{ index: activeIndex, alpha: incomingHudAlpha(flightProgress) }];
   }
   if (depChart) {
-    return [{ index: departingIndex, alpha: departingChartAlpha(flightProgress) }];
+    return [{ index: departingIndex, alpha: departingHudAlpha(flightProgress) }];
   }
   return [];
 }
