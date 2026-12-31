@@ -30,7 +30,8 @@ import {
 } from "../engine/viewport.js";
 import { ChartHost } from "../engine/charts/chart-host.js";
 import {
-  chartHudSourceIndex,
+  chartHudLayers,
+  chartHudVisible,
   syncChartHostsForFlight,
 } from "../engine/charts/chart-flight.js";
 import {
@@ -40,7 +41,7 @@ import {
   projectionFitBox,
 } from "../engine/charts/chart-camera.js";
 import { chartHudLayoutFor, chartHudMargins } from "../engine/charts/chart-hud-layout.js";
-import { renderChartHud } from "../engine/charts/chart-hud.js";
+import { renderChartHudLayers } from "../engine/charts/chart-hud.js";
 import {
   projectedCoverage,
   projectBoxBounds,
@@ -491,33 +492,8 @@ function boot() {
     }
   }
 
-  function renderSlideContent() {
-    const slide = deck.slides[slideIndex]!;
-    const maxFrag = maxFragmentSteps(slide);
-    const step = Math.min(fragmentStep, maxFrag);
-    syncChartsForSlide();
-    syncPanelBackdrop();
-    const onChart = isChartSlide(slide);
-    const chartHudVisible = Boolean(
-      chartHudSourceIndex(
-        slideIndex,
-        departingSlideIndex,
-        flying(),
-        flightProgress,
-        deck.slides,
-        testMode,
-      ),
-    );
-    holo.object.visible = !onChart && !chartHudVisible;
-    if (onChart || chartHudVisible) {
-      holo.element.style.display = "none";
-      holo.element.style.opacity = "0";
-      holo.element.style.pointerEvents = "none";
-    } else {
-      holo.element.style.display = "";
-      holo.element.style.pointerEvents = "";
-    }
-    const hudSource = chartHudSourceIndex(
+  function syncChartHudDom() {
+    const layers = chartHudLayers(
       slideIndex,
       departingSlideIndex,
       flying(),
@@ -525,19 +501,37 @@ function boot() {
       deck.slides,
       testMode,
     );
-  const showChartHud = Boolean(hudSource);
-    chartHudEl.classList.toggle("visible", showChartHud);
-    if (showChartHud && hudSource) {
-      const hudSlide = deck.slides[hudSource.index]!;
-      const race = chartHosts[hudSource.index]?.getRaceState();
-      if (isChartSlide(hudSlide)) {
-        chartHudEl.innerHTML = renderChartHud(hudSlide, race);
-      }
-      chartHudEl.style.opacity = String(hudSource.alpha);
+    const showHud = chartHudVisible(layers);
+    chartHudEl.classList.toggle("visible", showHud);
+    chartHudEl.style.opacity = "1";
+    if (showHud) {
+      chartHudEl.innerHTML = renderChartHudLayers(layers, deck.slides, (i) =>
+        chartHosts[i]?.getRaceState(),
+      );
+    } else {
+      chartHudEl.innerHTML = "";
+    }
+    return showHud;
+  }
+
+  function renderSlideContent() {
+    const slide = deck.slides[slideIndex]!;
+    const maxFrag = maxFragmentSteps(slide);
+    const step = Math.min(fragmentStep, maxFrag);
+    syncChartsForSlide();
+    syncPanelBackdrop();
+    const onChart = isChartSlide(slide);
+    const showChartHud = syncChartHudDom();
+    holo.object.visible = !onChart && !showChartHud;
+    if (onChart || showChartHud) {
+      holo.element.style.display = "none";
+      holo.element.style.opacity = "0";
+      holo.element.style.pointerEvents = "none";
       holo.setHtml("");
       cssRenderer.render(cssScene, camera);
     } else {
-      chartHudEl.style.opacity = "1";
+      holo.element.style.display = "";
+      holo.element.style.pointerEvents = "";
       chartHudEl.innerHTML = "";
       holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
     }
@@ -1376,17 +1370,7 @@ function boot() {
       applyCameraPose(camera, pose);
       currentPose = pose;
       syncChartsForSlide();
-      if (departingSlideIndex >= 0) {
-        const hud = chartHudSourceIndex(
-          slideIndex,
-          departingSlideIndex,
-          true,
-          flightProgress,
-          deck.slides,
-          testMode,
-        );
-        if (hud) chartHudEl.style.opacity = String(hud.alpha);
-      }
+      syncChartHudDom();
     } else {
       bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
       renderer.toneMappingExposure += (bloomBase.exposure - renderer.toneMappingExposure) * 0.12;
@@ -1438,7 +1422,7 @@ function boot() {
       elapsed - lastRaceLabelRefresh > 200
     ) {
       lastRaceLabelRefresh = elapsed;
-      chartHudEl.innerHTML = renderChartHud(activeSlide, chartHost?.getRaceState());
+      syncChartHudDom();
     }
 
     composer.render();

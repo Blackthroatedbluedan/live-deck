@@ -119,3 +119,23 @@ export function renderChartHud(
   parts.push("</div>");
   return parts.join("");
 }
+
+export function renderChartHudLayers(
+  layers: { index: number; alpha: number }[],
+  slides: Slide[],
+  raceForIndex: (index: number) => BarRaceHudState | undefined,
+): string {
+  if (!layers.length) return "";
+  const parts: string[] = ['<div class="chart-hud-stack">'];
+  for (const layer of layers) {
+    const slide = slides[layer.index];
+    if (!slide || !isChartSlide(slide)) continue;
+    parts.push(
+      `<div class="chart-hud-layer" style="opacity:${layer.alpha.toFixed(3)}">`,
+    );
+    parts.push(renderChartHud(slide, raceForIndex(layer.index)));
+    parts.push("</div>");
+  }
+  parts.push("</div>");
+  return parts.join("");
+}

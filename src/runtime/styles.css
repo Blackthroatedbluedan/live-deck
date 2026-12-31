@@ -245,6 +245,18 @@ body {
   display: block;
 }
 
+.chart-hud-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-hud-layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.05s linear;
+}
+
 .chart-hud-inner {
   position: relative;
   width: 100%;

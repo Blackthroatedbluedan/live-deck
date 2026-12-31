@@ -83,36 +83,44 @@ export function slideUsesChartHud(index: number, slides: Slide[]): boolean {
   return Boolean(slide && isChartSlide(slide));
 }
 
-/** Which slide's chart HUD title block to paint during a chart↔chart flight. */
-export function chartHudSourceIndex(
+export interface ChartHudLayer {
+  index: number;
+  alpha: number;
+}
+
+/** HUD layers for crossfade (outgoing + incoming) during chart flights. */
+export function chartHudLayers(
   activeIndex: number,
   departingIndex: number,
   flying: boolean,
   flightProgress: number,
   slides: Slide[],
   testMode: boolean,
-): { index: number; alpha: number } | null {
+): ChartHudLayer[] {
   if (!flying || testMode) {
     return slideUsesChartHud(activeIndex, slides)
-      ? { index: activeIndex, alpha: 1 }
-      : null;
+      ? [{ index: activeIndex, alpha: 1 }]
+      : [];
   }
   const activeChart = slideUsesChartHud(activeIndex, slides);
   const depChart =
     departingIndex >= 0 && slideUsesChartHud(departingIndex, slides);
   if (activeChart && depChart) {
-    const inA = incomingChartAlpha(flightProgress);
-    const outA = departingChartAlpha(flightProgress);
-    if (outA >= inA && outA > 0.04) {
-      return { index: departingIndex, alpha: outA };
-    }
-    return { index: activeIndex, alpha: Math.max(inA, 0.04) };
+    const layers: ChartHudLayer[] = [
+      { index: departingIndex, alpha: departingChartAlpha(flightProgress) },
+      { index: activeIndex, alpha: incomingChartAlpha(flightProgress) },
+    ];
+    return layers.filter((l) => l.alpha > 0.02);
   }
   if (activeChart) {
-    return { index: activeIndex, alpha: incomingChartAlpha(flightProgress) };
+    return [{ index: activeIndex, alpha: incomingChartAlpha(flightProgress) }];
   }
   if (depChart) {
-    return { index: departingIndex, alpha: departingChartAlpha(flightProgress) };
+    return [{ index: departingIndex, alpha: departingChartAlpha(flightProgress) }];
   }
-  return null;
+  return [];
+}
+
+export function chartHudVisible(layers: ChartHudLayer[]): boolean {
+  return layers.some((l) => l.alpha > 0.02);
 }
