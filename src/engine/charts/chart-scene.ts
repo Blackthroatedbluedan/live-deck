@@ -186,6 +186,14 @@ export function attachCategoryLabel(mesh: THREE.Mesh, text: string, d: number) {
   mesh.add(lb);
 }
 
+export function attachCategoryLabelWrap(mesh: THREE.Mesh, text: string, d: number) {
+  const lb = make3dLabel(text, "category", 8);
+  lb.element.classList.add("chart-3d-label-wrap");
+  lb.center.set(0.5, 1);
+  lb.position.set(0, -barHalfHeight(mesh) - 0.06, d / 2 + 0.12);
+  mesh.add(lb);
+}
+
 export function tagCategoryIndex(obj: THREE.Object3D, index: number) {
   obj.userData.chartCategoryIndex = index;
 }

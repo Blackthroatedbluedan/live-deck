@@ -431,6 +431,13 @@ body {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-overflow: clip;
+}
+
+@media (min-width: 900px) {
+  .chart-timeline-event {
+    max-width: 13.5rem;
+  }
 }
 
 @media (max-width: 480px) {

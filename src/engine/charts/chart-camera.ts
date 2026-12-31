@@ -166,6 +166,10 @@ function fitCameraDistance(
     dist *= viewport.height < 460 ? 1.48 : 1.18;
   }
 
+  if (layout.pieChart) {
+    dist *= viewport.height < 520 ? 0.68 : 0.58;
+  }
+
   return dist;
 }
 
@@ -223,7 +227,12 @@ export function computeChartCameraForContent(
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
 ): PanelCameraResult {
-  const worldBox = chartContentWorldBox(chartRoot);
+  let boundsRoot: THREE.Object3D = chartRoot;
+  if (layout.pieChart) {
+    const pieOnly = chartRoot.getObjectByName("pie-geometry");
+    if (pieOnly) boundsRoot = pieOnly;
+  }
+  const worldBox = chartContentWorldBox(boundsRoot);
   if (worldBox.isEmpty()) {
     return computeChartCamera(chartMount, viewport, layout);
   }

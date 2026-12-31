@@ -5,6 +5,7 @@ export interface ChartHudLayoutOptions {
   hasSidePanel: boolean;
   barRace: boolean;
   elevationDeg?: number;
+  pieChart?: boolean;
 }
 
 export function chartHudLayoutFor(slide: ChartSlide): ChartHudLayoutOptions {
@@ -12,6 +13,7 @@ export function chartHudLayoutFor(slide: ChartSlide): ChartHudLayoutOptions {
     hasSidePanel: slide.type === "bar" || slide.type === "table" || slide.type === "bar-race",
     barRace: slide.type === "bar-race",
     elevationDeg: slide.type === "pie" ? 28 : undefined,
+    pieChart: slide.type === "pie",
   };
 }
 
