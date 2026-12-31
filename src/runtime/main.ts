@@ -87,6 +87,7 @@ export interface LiveDeckApi {
   setFlightScrubPaused: (paused: boolean) => void;
   scrubFlight: (progress: number) => void;
   sampleTransitionFrame: () => TransitionFrameSample;
+  chartCategoryScreenXs: () => number[];
 }
 
 export interface MeasureReport {
@@ -517,6 +518,29 @@ function boot() {
       proj.left < vw &&
       proj.top < vh
     );
+  }
+
+  function chartCategoryScreenXs(): number[] {
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!root) return [];
+    const vw = window.innerWidth;
+    const pairs: { i: number; x: number }[] = [];
+    root.traverse((o) => {
+      const idx = o.userData.chartCategoryIndex;
+      if (typeof idx !== "number") return;
+      const v = new THREE.Vector3();
+      o.getWorldPosition(v);
+      v.project(camera);
+      pairs.push({ i: idx, x: (v.x * 0.5 + 0.5) * vw });
+    });
+    const byIndex = new Map<number, number>();
+    for (const p of pairs) {
+      const prev = byIndex.get(p.i);
+      if (prev === undefined || p.x < prev) byIndex.set(p.i, p.x);
+    }
+    return [...byIndex.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map((e) => e[1]);
   }
 
   function sampleTransitionFrame(): TransitionFrameSample {
@@ -1456,6 +1480,7 @@ function boot() {
     },
     scrubFlight,
     sampleTransitionFrame,
+    chartCategoryScreenXs,
   };
 
   window.addEventListener("keydown", (e) => {

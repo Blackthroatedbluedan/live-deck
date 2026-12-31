@@ -10,14 +10,42 @@ import {
   CHART_W,
   attachCategoryLabel,
   attachValueLabel,
+  chartSlotX,
+  chartXSpan01,
   createChartStage,
   make3dLabel,
   makeBarMesh,
   makeSolidMesh,
+  tagCategoryIndex,
 } from "./chart-scene.js";
 
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
+
+function makeFunnelSlab(
+  topW: number,
+  botW: number,
+  h: number,
+  depth: number,
+  color: number,
+): THREE.Mesh {
+  const hh = h / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-topW / 2, hh);
+  shape.lineTo(topW / 2, hh);
+  shape.lineTo(botW / 2, -hh);
+  shape.lineTo(-botW / 2, -hh);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.045,
+    bevelSize: 0.035,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -depth / 2);
+  return makeSolidMesh(geo, color, { chartBar: true });
+}
 
 function disposeGroup(g: THREE.Group) {
   g.traverse((o) => {
@@ -76,8 +104,9 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         const avg = col.nums.reduce((a, b) => a + b, 0) / col.nums.length;
         const barH = 0.45 + Math.min(PLOT * 0.72, (Math.abs(avg) / 40) * (PLOT * 0.55));
         const mesh = makeBarMesh(cw * 0.72, barH, CHART_D, colorAt(i, undefined, accent));
-        mesh.position.x = -usedW / 2 + cw * (i + 0.5);
+        mesh.position.x = chartSlotX(i, n);
         root.add(mesh);
+        tagCategoryIndex(mesh, i);
         growBar(mesh);
         attachValueLabel(mesh, avg.toFixed(1));
         attachCategoryLabel(mesh, col.h, CHART_D);
@@ -87,13 +116,13 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
 
     case "timeline": {
       const n = slide.events.length;
-      const span = CHART_W * 0.82;
       slide.events.forEach((ev, i) => {
-        const x = -span / 2 + (i / Math.max(n - 1, 1)) * span;
+        const x = chartXSpan01(i / Math.max(n - 1, 1)) * 0.91;
         const h = Math.min(PLOT * (0.18 + (i % 3) * 0.04), PLOT * 0.24);
         const mesh = makeBarMesh(0.22, h, 0.22, colorAt(i, undefined, accent));
         mesh.position.x = x;
         root.add(mesh);
+        tagCategoryIndex(mesh, i);
         growBar(mesh);
         const orb = makeSolidMesh(
           new THREE.SphereGeometry(0.11, 14, 14),
@@ -122,12 +151,13 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
     case "process": {
       const n = slide.steps.length;
       slide.steps.forEach((st, i) => {
-        const x = -CHART_W / 2 + (i / Math.max(n - 1, 1)) * CHART_W;
+        const x = chartXSpan01(i / Math.max(n - 1, 1));
         const h = PLOT * (0.5 + (i % 2) * 0.12);
         const mesh = makeBarMesh(0.65, h, CHART_D, colorAt(i, undefined, accent));
         mesh.position.x = x;
         mesh.position.z = 0;
         root.add(mesh);
+        tagCategoryIndex(mesh, i);
         growBar(mesh);
         attachValueLabel(mesh, String(i + 1), 0.12);
         attachCategoryLabel(mesh, st.title.slice(0, 10), 0.38);
@@ -140,10 +170,11 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const n = slide.items.length;
       slide.items.forEach((it, i) => {
         const h = (Math.abs(it.value) / max) * (PLOT * 0.78);
-        const x = -CHART_W / 2 + ((i + 0.5) / n) * CHART_W;
+        const x = chartSlotX(i, n);
         const mesh = makeBarMesh(0.52, h, CHART_D, colorAt(i, undefined, accent));
         mesh.position.x = x;
         root.add(mesh);
+        tagCategoryIndex(mesh, i);
         growBar(mesh);
         attachValueLabel(mesh, String(it.value));
         attachCategoryLabel(mesh, it.label, CHART_D);
@@ -164,7 +195,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       if (slide.variant === "stacked") {
         slide.categories.forEach((cat, c) => {
           let stack = 0;
-          const x = -CHART_W / 2 + ((c + 0.5) / cats) * CHART_W;
+          const x = chartSlotX(c, cats);
           series.forEach((s, si) => {
             const v = s.values[c] ?? 0;
             const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
@@ -176,6 +207,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
           });
           const anchor = new THREE.Object3D();
           anchor.position.set(x, CHART_FLOOR_Y, 0);
+          tagCategoryIndex(anchor, c);
           root.add(anchor);
           const catLb = make3dLabel(cat, "category", 8);
           catLb.position.set(0, -0.18, CHART_D / 2 + 0.08);
@@ -192,14 +224,15 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
             const v = s.values[c] ?? 0;
             const h = (v / max) * (PLOT * 0.78);
             const x =
-              -CHART_W / 2 +
-              c * groupW +
+              chartSlotX(c, cats) -
+              groupW / 2 +
               ((si + 0.5) / series.length) * groupW * 0.88;
             const w = (groupW * 0.72) / series.length;
             const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent));
             mesh.position.x = x;
             mesh.position.z = si * 0.06;
             root.add(mesh);
+            if (si === 0) tagCategoryIndex(mesh, c);
             growBar(mesh);
             attachValueLabel(mesh, String(v), 0.1 + si * 0.2);
             if (si === 0) attachCategoryLabel(mesh, cat, CHART_D * 0.9);
@@ -220,7 +253,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       slide.series.forEach((s, si) => {
         const pts: THREE.Vector3[] = [];
         s.values.forEach((v, i) => {
-          const x = -CHART_W / 2 + (i / Math.max(n - 1, 1)) * CHART_W;
+          const x = chartXSpan01(i / Math.max(n - 1, 1));
           const y = CHART_FLOOR_Y + (v / max) * (PLOT * 0.78) + 0.12;
           pts.push(new THREE.Vector3(x, y, si * 0.08));
         });
@@ -247,15 +280,16 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
           root.add(fill);
         }
         const leg = make3dLabel(s.name, "axis", 7);
-        leg.position.set(-CHART_W / 2 + 0.5 + si * 0.9, CHART_FLOOR_Y + PLOT * 0.76, 0);
+        leg.position.set(chartXSpan01(0.06) + si * 0.9, CHART_FLOOR_Y + PLOT * 0.76, 0);
         root.add(leg);
       });
       slide.labels.forEach((lb, i) => {
         if (i % 2 !== 0 && n > 5) return;
-        const x = -CHART_W / 2 + (i / Math.max(n - 1, 1)) * CHART_W;
+        const x = chartXSpan01(i / Math.max(n - 1, 1));
         const cat = make3dLabel(lb, "category", 7);
         cat.position.set(x, CHART_FLOOR_Y - 0.2, 0);
         root.add(cat);
+        tagCategoryIndex(cat, i);
       });
       break;
     }
@@ -332,12 +366,13 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       };
 
       steps.forEach((st, i) => {
-        const x = -CHART_W / 2 + ((n - 1 - i + 0.5) / n) * CHART_W;
+        const x = chartSlotX(i, n);
         if (i === 0 && st.subtotal) {
           const h = (running / scaleMax) * scaleH;
           const mesh = makeBarMesh(barW, h, CHART_D, colorAt(0, undefined, accent));
           mesh.position.x = x;
           root.add(mesh);
+          tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
           attachCategoryLabel(mesh, st.label, CHART_D);
@@ -348,6 +383,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
           const mesh = makeBarMesh(barW, h, CHART_D, 0xffd54a);
           mesh.position.x = x;
           root.add(mesh);
+          tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
           attachCategoryLabel(mesh, st.label, CHART_D);
@@ -364,6 +400,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
           const mesh = makeBarMesh(barW, Math.max(h, 0.14), CHART_D, col);
           mesh.position.set(x, CHART_FLOOR_Y + floorY + Math.max(h, 0.14) / 2, 0);
           root.add(mesh);
+          tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
           attachCategoryLabel(mesh, st.label.slice(0, 10), CHART_D);
@@ -380,8 +417,8 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const maxX = Math.max(...xs);
       const minY = Math.min(...ys);
       const maxY = Math.max(...ys);
-      const plotX0 = -CHART_W / 2 + 0.35;
-      const plotX1 = CHART_W / 2 - 0.35;
+      const plotX0 = chartXSpan01(1) + 0.35;
+      const plotX1 = chartXSpan01(0) - 0.35;
       const tickN = 5;
       for (let t = 0; t <= tickN; t++) {
         const fx = plotX0 + ((plotX1 - plotX0) * t) / tickN;
@@ -434,25 +471,31 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
 
     case "funnel": {
       const max = Math.max(...slide.stages.map((s) => s.value), 1);
-      let yOff = CHART_FLOOR_Y;
+      const n = slide.stages.length;
+      const gap = 0.07;
+      const totalH = PLOT * 0.76;
+      const segH = (totalH - gap * (n - 1)) / n;
+      let yTop = CHART_FLOOR_Y + totalH;
+      const depth = CHART_D * 1.15;
       slide.stages.forEach((st, i) => {
-        const wTop = (st.value / max) * CHART_W * 0.58;
-        const wBot =
-          ((slide.stages[i + 1]?.value ?? st.value * 0.7) / max) * CHART_W * 0.58;
-        const h = (PLOT * 0.72) / slide.stages.length;
-        const geom = new THREE.CylinderGeometry(wTop / 2, wBot / 2, h, 4, 1);
-        const mesh = makeSolidMesh(geom, colorAt(i, st.color, accent), { chartBar: true });
-        mesh.position.set(0, yOff + h / 2, 0);
+        const nextVal = slide.stages[i + 1]?.value ?? st.value * 0.68;
+        const topW = (st.value / max) * CHART_W * 0.64;
+        const botW = (nextVal / max) * CHART_W * 0.64;
+        const centerY = yTop - segH / 2;
+        const mesh = makeFunnelSlab(topW, botW, segH, depth, colorAt(i, st.color, accent));
+        mesh.position.set(0, centerY, 0);
         mesh.scale.y = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "y" });
         root.add(mesh);
-        const lb = make3dLabel(`${st.label}`, "category", 8);
-        lb.position.set(-wTop / 2 + 0.25, yOff + h / 2, 0.35);
-        root.add(lb);
+        const lb = make3dLabel(st.label, "category", 8);
+        lb.center.set(1, 0.5);
+        lb.position.set(-topW / 2 - 0.34, 0, depth / 2 + 0.18);
+        mesh.add(lb);
         const val = make3dLabel(String(st.value), "value", 9);
-        val.position.set(wTop / 2 - 0.35, yOff + h / 2, 0.35);
-        root.add(val);
-        yOff += h * 0.95;
+        val.center.set(0, 0.5);
+        val.position.set(topW / 2 + 0.38, 0, depth / 2 + 0.18);
+        mesh.add(val);
+        yTop -= segH + gap;
       });
       break;
     }

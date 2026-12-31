@@ -153,3 +153,7 @@ export function attachCategoryLabel(mesh: THREE.Mesh, text: string, d: number) {
   lb.position.set(0, -barHalfHeight(mesh) - 0.16, d / 2 + 0.1);
   mesh.add(lb);
 }
+
+export function tagCategoryIndex(obj: THREE.Object3D, index: number) {
+  obj.userData.chartCategoryIndex = index;
+}
