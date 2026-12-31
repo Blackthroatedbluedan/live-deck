@@ -145,12 +145,7 @@ export const darkSpaceWorld: WorldModule = {
       });
     }
 
-    const starDim =
-      ctx.scatterStageActive && ctx.chartStageActive
-        ? 0.08
-        : ctx.chartStageActive
-          ? 0.22
-          : 1;
+    const starDim = ctx.scatterStageActive && ctx.chartStageActive ? 0.42 : 1;
     if (env.farStars?.material instanceof THREE.PointsMaterial) {
       env.farStars.material.opacity = 0.22 * starDim;
     }

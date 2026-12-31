@@ -959,7 +959,7 @@ function boot() {
     const stop = stops[slideIndex];
     if (!pose || !stop?.chartMount) return;
     const shortWide = vh < 460 && vw > vh * 1.05;
-    const pad = vw < 420 ? 8 : shortWide ? 6 : vw < 768 ? 10 : 12;
+    const pad = vw < 420 ? 16 : shortWide ? 6 : vw < 768 ? 10 : 12;
     const topPad = chartFitTopEdgePad(slide, vw, vh);
     const minInsideTarget = shortWide ? 0.9 : vw < 420 || vh < 460 ? 0.94 : 0.97;
 

@@ -34,13 +34,28 @@ const CHART_TYPES = [
 
 const deck = yaml.load(fs.readFileSync(galleryYaml, "utf8"));
 
+const HOLO_CHART_TYPES = CHART_TYPES;
+
 async function waitSettled(page) {
   for (let i = 0; i < 200; i++) {
     const flying = await page.evaluate(() => window.__LIVE_DECK__.flying);
     if (!flying) break;
     await page.waitForTimeout(40);
   }
-  await page.waitForTimeout(500);
+  await page.waitForFunction(
+    ({ chartTypes }) => {
+      if (window.__LIVE_DECK__.flightProgress < 1) return false;
+      const slide = window.__LIVE_DECK_DATA__.slides[window.__LIVE_DECK__.currentIndex];
+      if (!slide || chartTypes.includes(slide.type)) return true;
+      const holo = document.querySelector(".holo-panel-outer");
+      if (!holo || getComputedStyle(holo).display === "none") return false;
+      const op = parseFloat(getComputedStyle(holo).opacity);
+      const text = document.querySelector(".holo-panel-inner")?.textContent?.trim() ?? "";
+      return op > 0.45 && text.length > 2;
+    },
+    { chartTypes: HOLO_CHART_TYPES },
+    { timeout: 4000 },
+  );
 }
 
 async function readHudTitle(page) {
@@ -90,12 +105,7 @@ async function probeSlideContentVisible(page, slideIndex) {
 }
 
 async function assertSlideContentVisible(page, slideIndex) {
-  const deadline = Date.now() + 5000;
-  let v = await probeSlideContentVisible(page, slideIndex);
-  while (!v.ok && Date.now() < deadline) {
-    await page.waitForTimeout(60);
-    v = await probeSlideContentVisible(page, slideIndex);
-  }
+  const v = await probeSlideContentVisible(page, slideIndex);
   if (!v.ok) {
     throw new Error(
       `Slide ${slideIndex + 1}: expected visible ${v.kind} content after settle: ${JSON.stringify(v)}`,

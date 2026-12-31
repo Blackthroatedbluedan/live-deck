@@ -10,14 +10,21 @@ export const CHART_W = 9;
 export const CHART_PLOT_H = 5.05;
 export const CHART_FLOOR_Y = 0.32;
 
+/** Inset from each plot edge (0–1 along span) — keeps phone bars off screen edges. */
+export function chartSideMargin01(viewportWidth = 1440): number {
+  return viewportWidth < 420 ? 0.1 : 0;
+}
+
 /** Screen-left → screen-right in t ∈ [0, 1] (chart mount faces the camera). */
-export function chartXSpan01(t: number): number {
-  return CHART_W / 2 - t * CHART_W;
+export function chartXSpan01(t: number, margin01 = 0): number {
+  const m = Math.max(0, Math.min(0.35, margin01));
+  const u = m + t * (1 - 2 * m);
+  return CHART_W / 2 - u * CHART_W;
 }
 
 /** Evenly spaced slot centers; index 0 is the leftmost column on screen. */
-export function chartSlotX(index: number, count: number): number {
-  return chartXSpan01((index + 0.5) / Math.max(count, 1));
+export function chartSlotX(index: number, count: number, margin01 = 0): number {
+  return chartXSpan01((index + 0.5) / Math.max(count, 1), margin01);
 }
 /** @deprecated use CHART_PLOT_H */
 export const CHART_H = CHART_PLOT_H;

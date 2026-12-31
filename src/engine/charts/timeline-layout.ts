@@ -6,6 +6,7 @@ import type { CardSpec } from "./chart-card-space.js";
 import {
   CHART_FLOOR_Y,
   CHART_PLOT_H,
+  chartSideMargin01,
   chartXSpan01,
   make3dLabel,
   makeBarMesh,
@@ -32,10 +33,11 @@ export function buildTimelineChart(
   growBar: (mesh: THREE.Mesh, axis?: "y" | "z") => void,
   viewportHeight = 900,
 ): void {
+  const xMargin = chartSideMargin01(spec.w);
   if (spec.portrait) {
-    buildTimelinePortrait(root, slide, accent, growBar);
+    buildTimelinePortrait(root, slide, accent, growBar, xMargin);
   } else {
-    buildTimelineLandscape(root, slide, accent, growBar, viewportHeight < 460);
+    buildTimelineLandscape(root, slide, accent, growBar, viewportHeight < 460, xMargin);
   }
 }
 
@@ -45,11 +47,12 @@ function buildTimelineLandscape(
   accent: number,
   growBar: (mesh: THREE.Mesh, axis?: "y" | "z") => void,
   compact = false,
+  xMargin = 0,
 ): void {
   const n = slide.events.length;
   const axisY = CHART_FLOOR_Y + 0.34;
-  const x0 = chartXSpan01(1) * 0.91;
-  const x1 = chartXSpan01(0) * 0.91;
+  const x0 = chartXSpan01(1, xMargin) * 0.91;
+  const x1 = chartXSpan01(0, xMargin) * 0.91;
 
   root.add(
     new THREE.Line(
@@ -62,7 +65,7 @@ function buildTimelineLandscape(
   );
 
   slide.events.forEach((ev, i) => {
-    const x = chartXSpan01(i / Math.max(n - 1, 1)) * 0.91;
+    const x = chartXSpan01(i / Math.max(n - 1, 1), xMargin) * 0.91;
     const col = colorAt(i, undefined, accent);
     const pillarH = compact ? 0.42 : 0.58;
     const pillar = makeBarMesh(0.2, pillarH, 0.24, col);
@@ -80,36 +83,36 @@ function buildTimelineLandscape(
     root.add(orb);
 
     const yearTxt = ev.year ? String(ev.year) : "";
+    const yearY = axisY - (compact ? 0.4 : 0.48);
     if (yearTxt) {
       const yr = make3dLabel(yearTxt, "category", 12);
       yr.element.classList.add("chart-3d-label-lg", "chart-timeline-year");
       yr.center.set(0.5, 1);
-      yr.position.set(x, axisY - 0.24, 0.08);
+      yr.position.set(x, yearY, 0.08);
       tagCategoryIndex(yr, i);
       root.add(yr);
     }
 
     const above = i % 2 === 0;
+    const orbY = axisY + pillarH + 0.1;
     const titleY = above
-      ? axisY + pillarH + (compact ? 0.62 : 0.88)
-      : axisY - (compact ? 0.38 : 0.58);
-    const val = make3dLabel(ev.label, "category", compact ? 10 : 11);
+      ? axisY + pillarH + (compact ? 0.95 : 1.12)
+      : yearY - (compact ? 0.46 : 0.58);
+    const val = make3dLabel(ev.label, "category", 13);
     val.element.classList.add("chart-3d-label-wrap", "chart-timeline-event", "chart-3d-label-lg");
     val.center.set(0.5, above ? 0 : 1);
-    val.position.set(x, titleY, 0.12);
+    val.position.set(x, titleY, 0.14);
     root.add(val);
 
-    if (!compact) {
-      root.add(
-        new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(x, axisY + pillarH + 0.12, 0.06),
-            new THREE.Vector3(x, titleY + (above ? -0.06 : 0.06), 0.1),
-          ]),
-          lineMat(),
-        ),
-      );
-    }
+    root.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x, orbY, 0.08),
+          new THREE.Vector3(x, titleY + (above ? -0.08 : 0.08), 0.12),
+        ]),
+        lineMat(),
+      ),
+    );
   });
 }
 
@@ -118,14 +121,15 @@ function buildTimelinePortrait(
   slide: TimelineSlide,
   accent: number,
   growBar: (mesh: THREE.Mesh, axis?: "y" | "z") => void,
+  xMargin = 0,
 ): void {
   const n = slide.events.length;
   const yTop = CHART_FLOOR_Y + PLOT * 0.96;
   const yBot = CHART_FLOOR_Y + 0.1;
   const rowH = (yTop - yBot) / Math.max(n, 1);
-  const axisX = chartXSpan01(0.12);
-  const yearX = chartXSpan01(0.08);
-  const titleX = chartXSpan01(0.42);
+  const axisX = chartXSpan01(0.72, xMargin);
+  const yearX = chartXSpan01(0.9, xMargin);
+  const titleX = chartXSpan01(0.34, xMargin);
 
   const axisSpine = makeBarMesh(0.05, yTop - yBot, 0.06, 0x475569);
   axisSpine.position.set(axisX, (yTop + yBot) / 2, -0.03);
@@ -166,10 +170,10 @@ function buildTimelinePortrait(
       root.add(yr);
     }
 
-    const val = make3dLabel(ev.label, "category", 11);
+    const val = make3dLabel(ev.label, "category", 13);
     val.element.classList.add("chart-3d-label-wrap", "chart-timeline-event", "chart-3d-label-lg");
     val.center.set(0, 0.5);
-    val.position.set(titleX, y, 0.12);
+    val.position.set(titleX, y, 0.14);
     root.add(val);
 
     root.add(
