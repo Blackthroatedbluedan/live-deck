@@ -30,6 +30,10 @@ import {
 } from "../engine/viewport.js";
 import { ChartHost } from "../engine/charts/chart-host.js";
 import {
+  chartHudSourceIndex,
+  syncChartHostsForFlight,
+} from "../engine/charts/chart-flight.js";
+import {
   chartContentWorldBox,
   computeChartCamera,
   computeChartCameraForContent,
@@ -136,6 +140,11 @@ function boot() {
   let flightProgress = 1;
   let flightFrom = 0;
   let flightTo = 0;
+  let departingSlideIndex = -1;
+  let resizeTween = 1;
+  let resizeFromPose: CameraPose | null = null;
+  let resizeTimer = 0;
+  const RESIZE_TWEEN_MS = 320;
   let segmentPaths: ReturnType<typeof buildSegmentFlight> | null = null;
   let fromPose: CameraPose | null = null;
   let toPose: CameraPose | null = null;
@@ -293,19 +302,87 @@ function boot() {
 
   let currentPose = poses[0] ?? { position: new THREE.Vector3(0, 0, 8), target: new THREE.Vector3(), fov: 48 };
 
+  function clonePose(p: CameraPose): CameraPose {
+    return {
+      position: p.position.clone(),
+      target: p.target.clone(),
+      fov: p.fov,
+      roll: p.roll,
+    };
+  }
+
+  function ensureChartBuilt(index: number) {
+    const slide = deck.slides[index]!;
+    const stop = stops[index];
+    const host = chartHosts[index];
+    if (!host || !stop?.chartMount || !isChartSlide(slide)) return;
+    if (!host.getRoot()) {
+      host.setSlide(slide, stop.accent ?? 0x6ee7ff, testMode || reducedMotion);
+    }
+  }
+
+  /** Build destination chart and bake its camera pose before the camera flight starts. */
+  function bakeChartPoseForStop(index: number) {
+    const slide = deck.slides[index]!;
+    const stop = stops[index];
+    if (!isChartSlide(slide) || !stop?.chartMount) {
+      return;
+    }
+    ensureChartBuilt(index);
+    const host = chartHosts[index]!;
+    host.setMountVisible(false);
+    host.setFade(0);
+    settleChartForLayout(index);
+
+    const cameraBefore = clonePose(currentPose);
+    resetChartPoseFromLayout(index);
+    scene.updateMatrixWorld(true);
+    labelRenderer.render(scene, camera);
+    applyCameraPose(camera, cameraBefore);
+    currentPose = cameraBefore;
+    host.setMountVisible(false);
+  }
+
   function startFlight(from: number, to: number) {
     flightFrom = from;
     flightTo = to;
     flightMode = resolveTransition(deck, from, to);
     if (reducedMotion) flightMode = "fly";
+    recomputePoses();
+    fromPose = clonePose(currentPose);
+    bakeChartPoseForStop(to);
+    toPose = clonePose(poses[to] ?? currentPose);
     flightProgress = testMode || reducedMotion ? 1 : 0;
-    fromPose = poses[flightFrom] ?? currentPose;
-    toPose = poses[flightTo] ?? currentPose;
     const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
     segmentPaths = buildSegmentFlight(fromPose, toPose, { arcScale: arc });
+    if (flightProgress >= 1) {
+      applyCameraPose(camera, toPose);
+      currentPose = clonePose(toPose);
+      if (from !== to && departingSlideIndex >= 0) {
+        finishFlightLanding();
+      } else {
+        chartHosts[to]?.setMountVisible(true);
+        chartHosts[to]?.setFade(1);
+      }
+    }
   }
 
-  function resize() {
+  function finishFlightLanding() {
+    if (departingSlideIndex < 0) return;
+    const dep = departingSlideIndex;
+    departingSlideIndex = -1;
+    chartHosts[slideIndex]?.setMountVisible(true);
+    chartHosts[slideIndex]?.setFade(1);
+    chartHosts[dep]?.release();
+    const slide = deck.slides[slideIndex]!;
+    if (isChartSlide(slide)) {
+      settleChartForLayout(slideIndex);
+      scene.updateMatrixWorld(true);
+      labelRenderer.render(scene, camera);
+    }
+  }
+
+  function applyRendererResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const dpr = adaptivePixelRatio(w, window.devicePixelRatio);
@@ -321,23 +398,53 @@ function boot() {
     bloom.setSize(w * dpr, h * dpr);
     composer.setSize(w, h);
 
-    recomputePoses();
-    if (flightProgress >= 1) {
-      applyCameraPose(camera, poses[slideIndex] ?? currentPose);
+  }
+
+  function applyResizeLayout() {
+    const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+    applyChartMountScale(vp);
+    const slide = deck.slides[slideIndex]!;
+    if (isChartSlide(slide)) {
+      bakeChartPoseForStop(slideIndex);
+      if (!flying()) {
+        applyCameraPose(camera, poses[slideIndex]!);
+        currentPose = clonePose(poses[slideIndex]!);
+        resizeFromPose = clonePose(currentPose);
+        resizeTween = 0;
+      }
+    } else {
+      recomputePoses();
+      if (flightProgress >= 1) {
+        applyCameraPose(camera, poses[slideIndex] ?? currentPose);
+        currentPose = clonePose(poses[slideIndex] ?? currentPose);
+      }
     }
     syncPanelBackdrop();
     updateSlideDom();
   }
 
+  function resize() {
+    applyRendererResize();
+    if (testMode) {
+      applyResizeLayout();
+      return;
+    }
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(applyResizeLayout, 220);
+  }
+
   function syncChartsForSlide() {
-    chartHosts.forEach((host, i) => {
-      if (i === slideIndex) {
-        host.show();
-        const stop = stops[i]!;
-        host.setSlide(deck.slides[i]!, stop.accent ?? 0x6ee7ff, testMode || reducedMotion);
-      } else {
-        host.hide();
-      }
+    syncChartHostsForFlight({
+      slides: deck.slides,
+      stops,
+      hosts: chartHosts,
+      activeIndex: slideIndex,
+      departingIndex: departingSlideIndex,
+      flying: flying(),
+      flightProgress,
+      testMode,
+      reducedMotion: reducedMotion || testMode,
+      ensureChartBuilt,
     });
   }
 
@@ -389,8 +496,18 @@ function boot() {
     syncChartsForSlide();
     syncPanelBackdrop();
     const onChart = isChartSlide(slide);
-    holo.object.visible = !onChart;
-    if (onChart) {
+    const chartHudVisible = Boolean(
+      chartHudSourceIndex(
+        slideIndex,
+        departingSlideIndex,
+        flying(),
+        flightProgress,
+        deck.slides,
+        testMode,
+      ),
+    );
+    holo.object.visible = !onChart && !chartHudVisible;
+    if (onChart || chartHudVisible) {
       holo.element.style.display = "none";
       holo.element.style.opacity = "0";
       holo.element.style.pointerEvents = "none";
@@ -398,13 +515,25 @@ function boot() {
       holo.element.style.display = "";
       holo.element.style.pointerEvents = "";
     }
-    chartHudEl.classList.toggle("visible", onChart);
-    if (onChart) {
-      const race = chartHosts[slideIndex]?.getRaceState();
-      chartHudEl.innerHTML = renderChartHud(slide, race);
+    const hudSource = chartHudSourceIndex(
+      slideIndex,
+      departingSlideIndex,
+      flying(),
+      flightProgress,
+      deck.slides,
+      testMode,
+    );
+  const showChartHud = Boolean(hudSource);
+    chartHudEl.classList.toggle("visible", showChartHud);
+    if (showChartHud && hudSource) {
+      const hudSlide = deck.slides[hudSource.index]!;
+      const race = chartHosts[hudSource.index]?.getRaceState();
+      chartHudEl.innerHTML = renderChartHud(hudSlide, race);
+      chartHudEl.style.opacity = String(hudSource.alpha);
       holo.setHtml("");
       cssRenderer.render(cssScene, camera);
     } else {
+      chartHudEl.style.opacity = "1";
       chartHudEl.innerHTML = "";
       holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
     }
@@ -693,11 +822,11 @@ function boot() {
     }
   }
 
-  function resetChartPoseFromLayout() {
+  function resetChartPoseFromLayout(index = slideIndex) {
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
     applyChartMountScale(vp);
-    const slide = deck.slides[slideIndex]!;
-    const stop = stops[slideIndex];
+    const slide = deck.slides[index]!;
+    const stop = stops[index];
     if (
       stop?.chartMount &&
       isChartSlide(slide) &&
@@ -707,8 +836,8 @@ function boot() {
     ) {
       stop.chartMount.scale.setScalar(0.48 * 0.9);
     }
-    const chartRoot = chartHosts[slideIndex]?.getRoot();
-    let result = cameraForStop(slideIndex);
+    const chartRoot = chartHosts[index]?.getRoot();
+    let result = cameraForStop(index);
     if (stop?.chartMount && chartRoot && isChartSlide(slide)) {
       result = computeChartCameraForContent(
         stop.chartMount,
@@ -717,14 +846,16 @@ function boot() {
         chartHudLayoutFor(slide),
       );
     }
-    poses[slideIndex] = {
+    poses[index] = {
       position: result.pose.position.clone(),
       target: result.pose.target.clone(),
       fov: result.pose.fov,
       roll: result.pose.roll,
     };
-    worldScales[slideIndex] = result.worldScale;
-    applyCameraPose(camera, poses[slideIndex]!);
+    worldScales[index] = result.worldScale;
+    if (index === slideIndex) {
+      applyCameraPose(camera, poses[index]!);
+    }
   }
 
   function fitChartValueLabelsInFrame() {
@@ -1081,41 +1212,44 @@ function boot() {
     const clamped = Math.max(0, Math.min(deck.slides.length - 1, index));
     if (clamped !== slideIndex) {
       const fromIdx = slideIndex;
-      slideIndex = clamped;
-      fragmentStep = Math.min(frag, maxFragmentSteps(deck.slides[slideIndex]!));
-      startFlight(fromIdx, clamped);
-      if (testMode) {
-        flightProgress = 1;
+      departingSlideIndex = testMode ? -1 : fromIdx;
+      if (testMode && fromIdx !== clamped) {
+        chartHosts[fromIdx]?.release();
       }
+      fragmentStep = Math.min(frag, maxFragmentSteps(deck.slides[clamped]!));
+      startFlight(fromIdx, clamped);
+      slideIndex = clamped;
       updateSlideDom();
-      const landedChart = isChartSlide(deck.slides[slideIndex]!);
-      if (landedChart) {
-        settleChartForLayout(slideIndex);
-        scene.updateMatrixWorld(true);
-        let settled = false;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          resetChartPoseFromLayout();
+      if (testMode) {
+        const landedChart = isChartSlide(deck.slides[slideIndex]!);
+        if (landedChart) {
           settleChartForLayout(slideIndex);
           scene.updateMatrixWorld(true);
-          fitChartValueLabelsInFrame();
-          fitChartContentInFrame();
-          labelRenderer.render(scene, camera);
-          const cq = measureChartQuality();
-          if (cq.chartOk && cq.labelsOk) {
-            settled = true;
-            break;
+          let settled = false;
+          for (let attempt = 0; attempt < 4; attempt++) {
+            resetChartPoseFromLayout(slideIndex);
+            settleChartForLayout(slideIndex);
+            scene.updateMatrixWorld(true);
+            fitChartValueLabelsInFrame();
+            fitChartContentInFrame();
+            labelRenderer.render(scene, camera);
+            const cq = measureChartQuality();
+            if (cq.chartOk && cq.labelsOk) {
+              settled = true;
+              break;
+            }
           }
+          if (!settled) {
+            resetChartPoseFromLayout(slideIndex);
+            labelRenderer.render(scene, camera);
+            if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
+          }
+        } else {
+          applyStopCamera(slideIndex);
+          const mount = stops[slideIndex]?.panelMount;
+          if (mount) holo.updateOrientation(camera, mount, 1, false);
+          cssRenderer.render(cssScene, camera);
         }
-        if (!settled) {
-          resetChartPoseFromLayout();
-          labelRenderer.render(scene, camera);
-          if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
-        }
-      } else if (testMode) {
-        applyStopCamera(slideIndex);
-        const mount = stops[slideIndex]?.panelMount;
-        if (mount) holo.updateOrientation(camera, mount, 1, false);
-        cssRenderer.render(cssScene, camera);
       }
     } else {
       fragmentStep = Math.min(frag, maxFragmentSteps(deck.slides[slideIndex]!));
@@ -1152,6 +1286,12 @@ function boot() {
     },
     get currentIndex() {
       return slideIndex;
+    },
+    get flightProgress() {
+      return flightProgress;
+    },
+    get flying() {
+      return flying();
     },
     goTo,
     next,
@@ -1210,7 +1350,9 @@ function boot() {
 
   if (flightProgress < 1 && fromPose && toPose) {
       const duration = flightMode === "warp" ? WARP_DURATION_MS : FLY_DURATION_MS;
+      const prevProgress = flightProgress;
       flightProgress = Math.min(1, flightProgress + deltaMs / duration);
+      if (prevProgress < 1 && flightProgress >= 1) finishFlightLanding();
 
       let pose: CameraPose;
       if (flightMode === "warp") {
@@ -1229,10 +1371,31 @@ function boot() {
       }
       applyCameraPose(camera, pose);
       currentPose = pose;
+      syncChartsForSlide();
+      if (departingSlideIndex >= 0) {
+        const hud = chartHudSourceIndex(
+          slideIndex,
+          departingSlideIndex,
+          true,
+          flightProgress,
+          deck.slides,
+          testMode,
+        );
+        if (hud) chartHudEl.style.opacity = String(hud.alpha);
+      }
     } else {
       bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
       renderer.toneMappingExposure += (bloomBase.exposure - renderer.toneMappingExposure) * 0.12;
-      applyStopCamera(slideIndex, elapsed);
+      if (resizeTween < 1 && resizeFromPose && poses[slideIndex]) {
+        resizeTween = Math.min(1, resizeTween + deltaMs / RESIZE_TWEEN_MS);
+        const e = easeInOutCubic(resizeTween);
+        const tweened = lerpCamera(resizeFromPose, poses[slideIndex]!, e);
+        applyCameraPose(camera, tweened);
+        currentPose = tweened;
+      } else {
+        resizeTween = 1;
+        applyStopCamera(slideIndex, elapsed);
+      }
     }
 
     const wfx = flightMode === "warp" && flying() ? warpIntensity(flightProgress) : null;
@@ -1253,8 +1416,16 @@ function boot() {
       holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
     }
 
-    const chartHost = chartHosts[slideIndex];
-    chartHost?.tick(testMode ? 1_000_000 : elapsed, 1, testMode ? 1 : flightProgress);
+    const chartHost =
+      departingSlideIndex >= 0 && flying()
+        ? chartHosts[departingSlideIndex]
+        : chartHosts[slideIndex];
+    const hostProgress =
+      departingSlideIndex >= 0 && flying() ? flightProgress : testMode ? 1 : flightProgress;
+    chartHost?.tick(testMode ? 1_000_000 : elapsed, 1, hostProgress);
+    if (flightProgress >= 1) {
+      chartHosts[slideIndex]?.tick(testMode ? 1_000_000 : elapsed, 1, 1);
+    }
     const activeSlide = deck.slides[slideIndex]!;
     if (
       !testMode &&
@@ -1276,7 +1447,14 @@ function boot() {
   window.addEventListener("resize", resize);
   resize();
   flightProgress = 1;
+  if (isChartSlide(deck.slides[0]!)) {
+    bakeChartPoseForStop(0);
+  }
   applyCameraPose(camera, poses[0]!);
+  currentPose = clonePose(poses[0]!);
+  ensureChartBuilt(0);
+  chartHosts[0]?.setMountVisible(true);
+  chartHosts[0]?.setFade(1);
   holo.setReveal(1, false, reducedMotion || testMode);
   animate();
 }
