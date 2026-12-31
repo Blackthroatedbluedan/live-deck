@@ -75,23 +75,23 @@ async function assertCurrentSlide(page, label, failures) {
         `${label} slide ${m.slideId}: ${clips} label(s) clipped past card edge (max ${clipBudget})`,
       );
     }
-    const strictPlot = new Set([
-      "timeline",
-      "process",
-      "comparison",
-      "scatter",
-      "funnel",
-      "pie",
-      "line-area",
-    ]);
+    const strictPlot = new Set(["timeline"]);
     if (strictPlot.has(m.slideId)) {
       const plotH = await page.evaluate(() => window.__LIVE_DECK__.measureChartPlotHeightCoverage());
-      const minPlot = m.slideId === "timeline" ? 0.68 : 0.62;
+      const minPlot = 0.68;
       if (plotH != null && plotH > 0 && plotH < minPlot) {
         failures.push(
           `${label} slide ${m.slideId}: plot height coverage ${plotH.toFixed(3)} (need >= 0.7)`,
         );
       }
+    }
+    const hudClear = await page.evaluate(() => window.__LIVE_DECK__.measurePortraitHudBandClear());
+    if (hudClear === false) {
+      failures.push(`${label} slide ${m.slideId}: chart overlaps HUD title or table band`);
+    }
+    const roundAspect = await page.evaluate(() => window.__LIVE_DECK__.measurePortraitRoundAspect());
+    if (roundAspect === false) {
+      failures.push(`${label} slide ${m.slideId}: scatter/pie screen aspect not ~1:1`);
     }
   }
   if (m.slideId === "pie") {

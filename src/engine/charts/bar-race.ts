@@ -19,6 +19,7 @@ import {
   countCardDataLabels,
   createChartCardRoot,
   centerPlotContentVertically,
+  clampLegacyPlotToPlotBand,
   fitLegacyPlotIntoCard,
   stampCardLabelFonts,
 } from "./chart-card-shell.js";
@@ -203,8 +204,12 @@ export function buildBarRace(
     }
   };
 
-  fitLegacyPlotIntoCard(content, root, spec);
-  centerPlotContentVertically(content, spec);
+  fitLegacyPlotIntoCard(content, root, spec, "bar-race");
+  if (spec.portrait) {
+    clampLegacyPlotToPlotBand(content, root, spec);
+  } else {
+    centerPlotContentVertically(content, spec);
+  }
   stampCardLabelFonts(cardRoot, spec, viewport);
 
   return {

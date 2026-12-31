@@ -63,6 +63,74 @@ function chartBarBoxInCardLocal(cardRoot: THREE.Object3D): THREE.Box3 {
   return geom;
 }
 
+/** Projected screen rect of the card plot area (content design units). */
+export function plotAreaScreenBounds(
+  cardRoot: THREE.Object3D,
+  camera: THREE.PerspectiveCamera,
+  viewport: { width: number; height: number },
+  spec: CardSpec,
+): ReturnType<typeof projectBoxBounds> | null {
+  const content = cardRoot.getObjectByName("chart-card-content");
+  if (!content) return null;
+  const plot = cardPlotRect(spec);
+  const plotW = plot.right - plot.left;
+  const plotH = plot.bottom - plot.top;
+  content.updateWorldMatrix(true, true);
+  const plotBox = new THREE.Box3();
+  for (const p of [
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, plotH, 0),
+    new THREE.Vector3(plotW, plotH, 0),
+    new THREE.Vector3(plotW, 0, 0),
+  ]) {
+    p.applyMatrix4(content.matrixWorld);
+    plotBox.expandByPoint(p);
+  }
+  return projectBoxBounds(plotBox, camera, viewport);
+}
+
+function aspectOk(bounds: { width: number; height: number }): boolean {
+  if (bounds.width < 4 || bounds.height < 4) return false;
+  const u = Math.min(bounds.width, bounds.height) / Math.max(bounds.width, bounds.height);
+  return u >= 0.9;
+}
+
+/** Scatter spheres / pie slices should not look squashed on portrait (screen aspect ~1). */
+export function portraitRoundAspectOk(
+  cardRoot: THREE.Object3D,
+  camera: THREE.PerspectiveCamera,
+  viewport: { width: number; height: number },
+  slideType: string,
+): boolean | null {
+  if (slideType !== "scatter" && slideType !== "pie") return null;
+  const root = cardRoot.getObjectByName("chart-card-content") ?? cardRoot;
+  const box = new THREE.Box3();
+  const flattenZ = (b: THREE.Box3) => {
+    const cz = (b.min.z + b.max.z) / 2;
+    b.min.z = cz;
+    b.max.z = cz;
+  };
+
+  if (slideType === "scatter") {
+    let bestR = 0;
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar) return;
+      if (!(o.geometry instanceof THREE.SphereGeometry)) return;
+      const r = o.geometry.parameters.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
+      if (r > bestR) {
+        bestR = r;
+        box.setFromObject(o);
+        flattenZ(box);
+      }
+    });
+  } else if (slideType === "pie") {
+    box.copy(chartPlotGeometryWorldBox(cardRoot));
+    flattenZ(box);
+  }
+  if (box.isEmpty()) return false;
+  return aspectOk(projectBoxBounds(box, camera, viewport));
+}
+
 /** Screen-space vertical fill of chart geometry inside the projected plot band. */
 export function geometryPlotHeightCoverageScreen(
   cardRoot: THREE.Object3D,

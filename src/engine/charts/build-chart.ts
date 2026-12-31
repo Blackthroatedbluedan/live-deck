@@ -12,6 +12,7 @@ import {
   countCardDataLabels,
   createChartCardRoot,
   fitLegacyPlotIntoCard,
+  clampLegacyPlotToPlotBand,
   centerPlotContentVertically,
   stampCardLabelFonts,
 } from "./chart-card-shell.js";
@@ -112,22 +113,29 @@ export function buildChart3D(
     case "process": {
       const n = slide.steps.length;
       if (spec.portrait) {
-        const trackW = CHART_W * 0.52;
-        const x0 = -CHART_W / 2 + 0.95;
-        const rowH = (PLOT * 0.82) / Math.max(n, 1);
+        const trackW = CHART_W * 0.48;
+        const x0 = -CHART_W / 2 + 1.05;
+        const rowH = (PLOT * 0.78) / Math.max(n, 1);
         slide.steps.forEach((st, i) => {
           const barLen = trackW * (0.42 + (i / Math.max(n - 1, 1)) * 0.58);
-          const y = CHART_FLOOR_Y + (n - 1 - i) * rowH + rowH * 0.5;
-          const mesh = makeBarMesh(barLen, rowH * 0.28, CHART_D, colorAt(i, undefined, accent));
-          mesh.position.set(x0 + barLen / 2, y, 0);
+          const rowBase = CHART_FLOOR_Y + (n - 1 - i) * rowH + rowH * 0.42;
+          const barH = rowH * 0.26;
+          const mesh = makeBarMesh(barLen, barH, CHART_D, colorAt(i, undefined, accent));
+          mesh.position.set(x0 + barLen / 2, rowBase, 0);
           root.add(mesh);
           growBar(mesh);
-          attachValueLabel(mesh, String(i + 1), 0.1);
+
           const cat = make3dLabel(st.title, "category", 8);
-          cat.element.classList.add("chart-portrait-category");
-          cat.center.set(1, 0.5);
-          cat.position.set(-0.2, 0, CHART_D / 2 + 0.12);
-          mesh.add(cat);
+          cat.element.classList.add("chart-portrait-category", "chart-3d-label-wrap");
+          cat.center.set(0, 0);
+          const barTopY = rowBase + barH * 0.5;
+          cat.position.set(x0 + barLen / 2, barTopY + rowH * 0.28, 0.12);
+          root.add(cat);
+
+          const val = make3dLabel(String(i + 1), "value", 9);
+          val.center.set(0, 0.5);
+          val.position.set(barLen / 2 + 0.14, 0, CHART_D / 2 + 0.1);
+          mesh.add(val);
         });
       } else {
         slide.steps.forEach((st, i) => {
@@ -216,10 +224,10 @@ export function buildChart3D(
     case "pie": {
       const total = slide.slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       let ang = 0;
-      const outerR = spec.portrait ? 2.75 : 3.05;
+      const outerR = spec.portrait ? 2.62 : PLOT * 0.325;
       const innerR = slide.donut ? outerR * 0.55 : 0;
       const depth = 0.4;
-      const pieCy = CHART_FLOOR_Y + PLOT * 0.52;
+      const pieCy = CHART_FLOOR_Y + PLOT * (spec.portrait ? 0.52 : 0.5);
       const pieZ = 0.06;
       const lineMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.9 });
       const pieCallouts = !spec.portrait;
@@ -237,7 +245,10 @@ export function buildChart3D(
         const mid = ang + sweep / 2;
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
         const midR = innerR + (outerR - innerR) * 0.92;
-        const labelR = outerR + 0.55 + (sweep < 0.55 ? 0.35 : 0.15);
+        const labelR =
+          outerR +
+          (spec.portrait ? 0.55 : 0.38) +
+          (sweep < 0.55 ? (spec.portrait ? 0.35 : 0.2) : 0.1);
         const sx = Math.cos(mid) * midR;
         const sy = Math.sin(mid) * midR;
         const ox = Math.cos(mid) * labelR;
@@ -503,10 +514,14 @@ export function buildChart3D(
   };
 
   if (!barBuiltOnCard) {
-    fitLegacyPlotIntoCard(content, legacyPlot, spec);
-    if (slide.type !== "timeline") {
+    fitLegacyPlotIntoCard(content, legacyPlot, spec, slide.type);
+    if (spec.portrait && slide.type !== "timeline") {
+      clampLegacyPlotToPlotBand(content, legacyPlot, spec);
+    } else if (slide.type !== "timeline") {
       centerPlotContentVertically(content, spec);
     }
+  } else if (spec.portrait) {
+    clampLegacyPlotToPlotBand(content, content, spec);
   }
 
   stampCardLabelFonts(cardRoot, spec, viewport);

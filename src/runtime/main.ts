@@ -44,6 +44,8 @@ import { cardSpecForViewport } from "../engine/charts/chart-card-space.js";
 import {
   chartPlotGeometryWorldBox,
   geometryPlotHeightCoverageScreen,
+  plotAreaScreenBounds,
+  portraitRoundAspectOk,
   projectedGeometryInsideCardFrac,
   timelineMarkerScreenBounds,
 } from "../engine/charts/chart-card-geometry.js";
@@ -112,6 +114,8 @@ export interface LiveDeckApi {
   measureChartLabelEdgeClips: () => number;
   measureChartPlotHeightCoverage: () => number | null;
   measurePieRingClosure: () => { ok: boolean; misses: number };
+  measurePortraitHudBandClear: () => boolean | null;
+  measurePortraitRoundAspect: () => boolean | null;
 }
 
 export interface MeasureReport {
@@ -853,6 +857,59 @@ function boot() {
     return screen;
   }
 
+  function measurePortraitHudBandClear(): boolean | null {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (vw >= 480) return null;
+    const slide = deck.slides[slideIndex]!;
+    if (!isChartSlide(slide)) return null;
+    const chartRoot = chartHosts[slideIndex]?.getRoot();
+    const spec = chartHosts[slideIndex]?.getCardSpec();
+    if (!chartRoot || !spec?.portrait) return null;
+    const composite = chartCompositeScreenBounds();
+    const plot = plotAreaScreenBounds(chartRoot, camera, { width: vw, height: vh }, spec);
+    if (!composite?.onScreen || !plot) return false;
+    const margin = 5;
+    if (composite.top < plot.top + margin || composite.bottom > plot.bottom - margin) {
+      return false;
+    }
+    const hudSelectors =
+      ".chart-hero-title, .chart-hero-value, .chart-hero-subtitle, .chart-race-period, .chart-race-ui, .chart-pie-legend, .chart-side-panel";
+    for (const el of document.querySelectorAll<HTMLElement>(hudSelectors)) {
+      if (getComputedStyle(el).visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (
+        composite.left < r.right - 2 &&
+        composite.right > r.left + 2 &&
+        composite.top < r.bottom - 2 &&
+        composite.bottom > r.top + 2
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function measurePortraitRoundAspect(): boolean | null {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (vw >= 480) return null;
+    const slide = deck.slides[slideIndex]!;
+    if (slide.type !== "scatter" && slide.type !== "pie") return null;
+    if (!isChartSlide(slide)) return null;
+    labelRenderer.render(scene, camera);
+    const mesh =
+      slide.type === "scatter" ? chartCompositeScreenBounds() : chartMeshScreenBounds();
+    if (mesh && mesh.width > 8 && mesh.height > 8) {
+      const u = Math.min(mesh.width, mesh.height) / Math.max(mesh.width, mesh.height);
+      return u >= 0.9;
+    }
+    const chartRoot = chartHosts[slideIndex]?.getRoot();
+    if (!chartRoot) return false;
+    return portraitRoundAspectOk(chartRoot, camera, { width: vw, height: vh }, slide.type);
+  }
+
   function resetChartPoseFromLayout(layoutIndex = slideIndex) {
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
     applyChartMountScale(vp);
@@ -1104,21 +1161,8 @@ function boot() {
     }
     const minGeomInCard =
       slideType === "pie" ? (vw < 480 ? 0.5 : 0.72) : vw < 480 ? 0.58 : 0.84;
-    const portraitPlotStrict = new Set([
-      "timeline",
-      "process",
-      "comparison",
-      "scatter",
-      "funnel",
-      "pie",
-      "line-area",
-    ]);
-    const minPortraitPlotH =
-      slideType === "timeline"
-        ? 0.68
-        : portraitPlotStrict.has(slideType)
-          ? 0.62
-          : 0.2;
+    const portraitPlotStrict = new Set(["timeline"]);
+    const minPortraitPlotH = slideType === "timeline" ? 0.68 : 0.2;
     const portraitPlotOk =
       !cardLayout || vw >= 480 || chartPlotHeightFrac >= minPortraitPlotH;
     const chartOk = cardLayout
@@ -1193,7 +1237,8 @@ function boot() {
     const overlapCount = chartLabelOverlapCount(markerRects);
     const overlapOk =
       overlapCount === 0 ||
-      (slideType === "timeline" && vh < 460 && overlapCount <= 2);
+      (slideType === "timeline" && vh < 460 && overlapCount <= 2) ||
+      (slideType === "scatter" && vw < 480 && overlapCount <= 1);
     const geomCard =
       cardLayout && chartRoot
         ? projectedGeometryInsideCardFrac(chartRoot, camera, { width: vw, height: vh }).cardScreen
@@ -1239,6 +1284,11 @@ function boot() {
         const budget = vw < 480 ? 10 : 2;
         return ring.misses <= budget;
       })();
+    const portraitHudBandOk = measurePortraitHudBandClear() !== false;
+    const portraitRoundOk = (() => {
+      const aspect = measurePortraitRoundAspect();
+      return aspect === null || aspect;
+    })();
     const labelsOk =
       overlapOk &&
       edgeClipOk &&
@@ -1248,7 +1298,9 @@ function boot() {
       fontOk &&
       midWordOk &&
       waterfallOk &&
-      pieRingOk;
+      pieRingOk &&
+      portraitHudBandOk &&
+      portraitRoundOk;
 
     const hudRoot = chartHudEl.querySelector(".chart-hud-inner");
     const overflowOk = hudRoot
@@ -1568,6 +1620,8 @@ function boot() {
       }, spec);
     },
     measurePieRingClosure: () => measurePieMidRingClosure(),
+    measurePortraitHudBandClear,
+    measurePortraitRoundAspect,
   };
 
   window.addEventListener("keydown", (e) => {

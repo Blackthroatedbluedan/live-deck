@@ -7,6 +7,7 @@ import {
   cardWorldSize,
   FONT_U,
   labelFontPx,
+  plotSizeU,
   type CardSpec,
 } from "./chart-card-space.js";
 import {
@@ -72,6 +73,67 @@ export function addCardLights(cardRoot: THREE.Group): void {
 /** Mount legacy (CHART_W) geometry into the card plot (design units, +y = up). */
 const _localBox = new THREE.Box3();
 
+const _clampM = new THREE.Matrix4();
+const _clampBox = new THREE.Box3();
+
+/** Portrait: keep legacy plot geometry + 3D labels inside the card plot band (design units in content). */
+export function clampLegacyPlotToPlotBand(
+  content: THREE.Group,
+  legacyPlot: THREE.Group,
+  spec: CardSpec,
+): void {
+  if (!spec.portrait) return;
+  const plotH = plotSizeU(spec).h;
+  const padTop = plotH * 0.14;
+  const padBot = plotH * 0.07;
+
+  const measure = (): THREE.Box3 => {
+    const box = new THREE.Box3();
+    content.updateWorldMatrix(true, true);
+    legacyPlot.updateWorldMatrix(true, true);
+    _clampM.copy(content.matrixWorld).invert();
+    legacyPlot.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.chartBar) {
+        _clampBox.setFromObject(o);
+        _clampBox.applyMatrix4(_clampM);
+        box.union(_clampBox);
+      }
+      if (o instanceof CSS2DObject) {
+        const p = o.getWorldPosition(new THREE.Vector3()).applyMatrix4(_clampM);
+        box.expandByPoint(p);
+        box.expandByPoint(p.clone().add(new THREE.Vector3(0, 0.85, 0)));
+        box.expandByPoint(p.clone().add(new THREE.Vector3(1.6, 0, 0)));
+      }
+    });
+    return box;
+  };
+
+  let localBox = measure();
+  if (localBox.isEmpty()) return;
+
+  const shiftY = (dy: number) => {
+    if (dy === 0) return;
+    if (legacyPlot === content) {
+      for (const ch of legacyPlot.children) ch.position.y += dy;
+    } else {
+      legacyPlot.position.y += dy;
+    }
+  };
+
+  const targetMid = plotH * 0.5;
+  const mid = (localBox.min.y + localBox.max.y) / 2;
+  shiftY(targetMid - mid);
+  localBox = measure();
+
+  if (localBox.max.y > plotH - padTop) {
+    shiftY(-(localBox.max.y - (plotH - padTop)));
+  }
+  localBox = measure();
+  if (localBox.min.y < padBot) {
+    shiftY(padBot - localBox.min.y);
+  }
+}
+
 /** Portrait-only: lift plot content slightly within the plot band (keeps geometry inside card tests). */
 export function centerPlotContentVertically(content: THREE.Group, spec: CardSpec): void {
   if (!spec.portrait) return;
@@ -96,15 +158,27 @@ export function centerPlotContentVertically(content: THREE.Group, spec: CardSpec
   }
 }
 
-export function fitLegacyPlotIntoCard(content: THREE.Group, legacyPlot: THREE.Group, spec: CardSpec): void {
+export function fitLegacyPlotIntoCard(
+  content: THREE.Group,
+  legacyPlot: THREE.Group,
+  spec: CardSpec,
+  slideType?: string,
+): void {
   const plot = cardPlotRect(spec);
   const plotW = plot.right - plot.left;
   const plotH = plot.bottom - plot.top;
   if (spec.portrait) {
-    const sX = (plotW / CHART_W) * 0.9;
-    const sY = (plotH / CHART_PLOT_H) * 0.94;
-    legacyPlot.scale.set(sX, sY, (sX + sY) / 2);
-    legacyPlot.position.set(plotW / 2, -CHART_FLOOR_Y * sY, 0);
+    if (slideType === "timeline") {
+      const sX = (plotW / CHART_W) * 0.9;
+      const sY = (plotH / CHART_PLOT_H) * 0.94;
+      legacyPlot.scale.set(sX, sY, (sX + sY) / 2);
+      legacyPlot.position.set(plotW / 2, -CHART_FLOOR_Y * sY, 0);
+    } else {
+      const s = Math.min((plotW / CHART_W) * 0.88, (plotH / CHART_PLOT_H) * 0.88);
+      legacyPlot.scale.setScalar(s);
+      const floorY = plotH * 0.04;
+      legacyPlot.position.set(plotW / 2, floorY - CHART_FLOOR_Y * s, 0);
+    }
   } else {
     const scaleX = plotW / CHART_W;
     const scaleY = (plotH * 0.96) / CHART_PLOT_H;
