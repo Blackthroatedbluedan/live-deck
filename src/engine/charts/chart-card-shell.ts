@@ -13,7 +13,7 @@ import {
   MIN_CHART_LABEL_PX_LAPTOP,
   MIN_CHART_LABEL_PX_PHONE,
 } from "./chart-3d-label-layout.js";
-import { CHART_PLOT_H, CHART_W } from "./chart-scene.js";
+import { CHART_FLOOR_Y, CHART_PLOT_H, CHART_W } from "./chart-scene.js";
 
 export function createChartCardRoot(spec: CardSpec, accent: number): THREE.Group {
   const root = new THREE.Group();
@@ -25,9 +25,9 @@ export function createChartCardRoot(spec: CardSpec, accent: number): THREE.Group
   const backdrop = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
     new THREE.MeshBasicMaterial({
-      color: 0x050a14,
+      color: 0x0a1424,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.22,
       side: THREE.DoubleSide,
     }),
   );
@@ -35,13 +35,7 @@ export function createChartCardRoot(spec: CardSpec, accent: number): THREE.Group
   backdrop.userData.excludeBounds = true;
   root.add(backdrop);
 
-  const rim = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.PlaneGeometry(w * 0.998, h * 0.998)),
-    new THREE.LineBasicMaterial({ color: accent, transparent: true, opacity: 0.35 }),
-  );
-  rim.position.set(0, h / 2, -0.07);
-  rim.userData.excludeBounds = true;
-  root.add(rim);
+  void accent;
 
   root.add(createCardBoundsMesh(spec));
 
@@ -50,7 +44,7 @@ export function createChartCardRoot(spec: CardSpec, accent: number): THREE.Group
   const plot = cardPlotRect(spec);
   const u2w = w / spec.w;
   content.scale.setScalar(u2w);
-  content.position.set((plot.left - spec.w / 2) * u2w, plot.top * u2w, 0);
+  content.position.set((plot.left - spec.w / 2) * u2w, (spec.h - plot.bottom) * u2w, 0);
   root.add(content);
 
   return root;
@@ -82,13 +76,9 @@ export function fitLegacyPlotIntoCard(content: THREE.Group, legacyPlot: THREE.Gr
   const plotH = plot.bottom - plot.top;
   const s = Math.min(plotW / CHART_W, (plotH * 0.88) / CHART_PLOT_H);
   legacyPlot.scale.setScalar(s);
-  legacyPlot.position.set(plotW / 2, -plotH, 0);
+  const floorY = plotH * 0.04;
+  legacyPlot.position.set(plotW / 2, floorY - CHART_FLOOR_Y * s, 0);
   content.add(legacyPlot);
-  legacyPlot.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(legacyPlot);
-  const c = box.getCenter(new THREE.Vector3());
-  legacyPlot.position.x += plotW / 2 - c.x;
-  legacyPlot.position.y += -plotH / 2 - c.y;
 }
 
 export function cardBoundsBox(cardRoot: THREE.Object3D): THREE.Box3 {

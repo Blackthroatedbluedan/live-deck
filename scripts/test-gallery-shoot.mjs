@@ -1,0 +1,127 @@
+/**
+ * Production-style gallery walk (no ?test=1): phone + laptop navigation like shoot7.py,
+ * with geometry-inside-card assertions on every chart slide.
+ */
+import { chromium } from "playwright";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const gallery = path.join(root, "examples", "dist", "lumen-chart-gallery.html");
+const outDir = process.env.GALLERY_SHOOT_DIR ?? path.join(root, "artifacts", "gallery-shoot");
+fs.mkdirSync(outDir, { recursive: true });
+
+if (!fs.existsSync(gallery)) {
+  console.error("Missing built gallery — run npm run build:examples");
+  process.exit(1);
+}
+
+const fileUrl = "file://" + gallery;
+const MIN_GEOM_IN_CARD = 0.85;
+
+const browser = await chromium.launch({
+  headless: true,
+  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"],
+});
+
+async function settleChart(page) {
+  for (let i = 0; i < 160; i++) {
+    const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
+    if (m.chartOk !== false && m.labelsOk && m.visibilityOk) return m;
+    await page.waitForTimeout(50);
+  }
+  return page.evaluate(() => window.__LIVE_DECK__.measureSlide());
+}
+
+async function assertCurrentSlide(page, label, failures) {
+  const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
+  const geom = await page.evaluate(() => window.__LIVE_DECK__.measureChartGeometryInCard());
+  if (m.chartOk === true && geom && geom.insideFrac < MIN_GEOM_IN_CARD) {
+    failures.push(
+      `${label} slide ${(await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) + 1} (${m.slideId}): geometry in card ${geom.insideFrac.toFixed(3)}`,
+    );
+  }
+  if (m.chartOk === false && geom && geom.insideFrac > 0 && geom.insideFrac < MIN_GEOM_IN_CARD) {
+    failures.push(
+      `${label} slide ${(await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) + 1} (${m.slideId}): chart failed and geometry in card ${geom.insideFrac.toFixed(3)}`,
+    );
+  }
+  const idx = await page.evaluate(() => window.__LIVE_DECK__.currentIndex);
+  if (idx === 0) {
+    const titleOk = await page.evaluate(() => {
+      const h1 = document.querySelector(".slide-title h1");
+      if (!h1) return false;
+      const r = h1.getBoundingClientRect();
+      return (h1.textContent ?? "").trim().length > 2 && r.width > 8 && r.height > 8;
+    });
+    if (!titleOk) failures.push(`${label} title slide: missing visible title text`);
+  }
+}
+
+async function walkPhone(failures) {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await ctx.newPage();
+  await page.goto(fileUrl, { waitUntil: "load", timeout: 120000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForTimeout(3000);
+
+  const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
+
+  for (let i = 0; i < total; i++) {
+    await page.screenshot({ path: path.join(outDir, `ph-${String(i).padStart(2, "0")}-final.png`) });
+    await assertCurrentSlide(page, "phone", failures);
+
+    if (i < total - 1) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(outDir, `ph-${String(i).padStart(2, "0")}-leave.png`) });
+      await page.waitForTimeout(2100);
+      await page.screenshot({ path: path.join(outDir, `ph-${String(i + 1).padStart(2, "0")}-arrive.png`) });
+      await page.waitForTimeout(1500);
+      await settleChart(page);
+    }
+  }
+
+  await ctx.close();
+}
+
+async function walkLaptop(failures) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(fileUrl, { waitUntil: "load", timeout: 120000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForTimeout(3000);
+
+  const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
+
+  for (let i = 0; i < total; i++) {
+    await settleChart(page);
+    await page.screenshot({ path: path.join(outDir, `lap-${String(i).padStart(2, "0")}.png`) });
+    await assertCurrentSlide(page, "laptop", failures);
+
+    if (i < total - 1) {
+      await page.keyboard.press("ArrowRight");
+      await page.waitForTimeout(4000);
+    }
+  }
+
+  await page.close();
+}
+
+const failures = [];
+await walkPhone(failures);
+await walkLaptop(failures);
+await browser.close();
+
+if (failures.length) {
+  console.error("Gallery shoot verification failed:\n" + failures.join("\n"));
+  console.error(`Screenshots: ${outDir}`);
+  process.exit(1);
+}
+
+console.log(`Gallery shoot OK — ${outDir}`);

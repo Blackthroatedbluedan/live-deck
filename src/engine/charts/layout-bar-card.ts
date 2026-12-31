@@ -19,7 +19,7 @@ export function buildBarOnCard(
   const plot = cardPlotRect(spec);
   const plotW = plot.right - plot.left;
   const plotH = plot.bottom - plot.top;
-  const floorY = -plotH * 0.96;
+  const floorY = plotH * 0.04;
   const maxH = plotH * 0.72;
 
   if (spec.portrait && slide.variant !== "stacked") {
@@ -45,13 +45,13 @@ export function buildBarOnCard(
         const v = s.values[c] ?? 0;
         const h = (Math.abs(v) / maxStackTotal) * maxH;
         const mesh = makeBarMesh(0.58 * (plotW / CHART_LEGACY_W), h, DEPTH, colorAt(si, s.color, accent));
-        mesh.position.set(x - plotW / 2, floorY + stack + h / 2, 0);
+        mesh.position.set(x, floorY + stack + h / 2, 0);
         stack += h;
         content.add(mesh);
         growBar(mesh);
       });
       const anchor = new THREE.Object3D();
-      anchor.position.set(x - plotW / 2, floorY, 0);
+      anchor.position.set(x, floorY, 0);
       content.add(anchor);
       const catLb = make3dLabel(cat, "category", 8);
       catLb.position.set(0, -0.22, DEPTH / 2 + 0.1);
@@ -67,8 +67,7 @@ export function buildBarOnCard(
       slide.categories.forEach((cat, c) => {
         const v = s.values[c] ?? 0;
         const h = (v / max) * maxH;
-        const x =
-          -plotW / 2 + c * groupW + ((si + 0.5) / series.length) * groupW * 0.88;
+        const x = c * groupW + ((si + 0.5) / series.length) * groupW * 0.88;
         const w = (groupW * 0.72) / series.length;
         const mesh = makeBarMesh(w, h, DEPTH * 0.9, colorAt(si, s.color, accent));
         mesh.position.set(x, floorY + h / 2, si * 0.06);
@@ -88,7 +87,7 @@ export function buildBarOnCard(
 
   if (slide.xLabel) {
     const ax = make3dLabel(slide.xLabel, "axis", 9);
-    ax.position.set(0, floorY - maxH * 0.12, 0);
+    ax.position.set(plotW * 0.5, floorY - maxH * 0.12, 0);
     content.add(ax);
   }
 }
@@ -110,7 +109,7 @@ function buildHorizontalGrouped(
   const max = Math.max(...series.flatMap((s) => s.values.map(Math.abs)), 1);
   const rowH = (plotH * 0.78) / Math.max(cats, 1);
   const trackW = plotW * 0.62;
-  const x0 = -trackW / 2;
+  const x0 = plotW * 0.14;
 
   series.forEach((s, si) => {
     slide.categories.forEach((cat, c) => {

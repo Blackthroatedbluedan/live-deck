@@ -23,16 +23,14 @@ const FOV_DEG = 40;
 const FIT_CAMERA = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.05, 280);
 
 export function chartContentWorldBox(chartRoot: THREE.Object3D): THREE.Box3 {
-  const cardBounds = chartRoot.getObjectByName("chart-card-bounds");
-  if (cardBounds) {
-    const box = new THREE.Box3().setFromObject(cardBounds);
-    if (!box.isEmpty()) return box;
-  }
+  const content = chartRoot.getObjectByName("chart-card-content");
   const box = new THREE.Box3();
-  chartRoot.updateWorldMatrix(true, true);
-  chartRoot.traverse((o) => {
+  const root = content ?? chartRoot;
+  root.updateWorldMatrix(true, true);
+  root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     if (o.userData.excludeBounds) return;
+    if (o.userData.chartCardBounds) return;
     box.expandByObject(o);
   });
   if (!box.isEmpty()) {

@@ -41,6 +41,7 @@ import {
   refineCardFillPose,
 } from "../engine/charts/chart-card-camera.js";
 import { cardSpecForViewport } from "../engine/charts/chart-card-space.js";
+import { projectedGeometryInsideCardFrac } from "../engine/charts/chart-card-geometry.js";
 import { stampCardLabelFonts } from "../engine/charts/chart-card-shell.js";
 import { visibleChartDataLabelCount } from "../engine/charts/chart-data-labels.js";
 import { chartHudLayoutFor, chartHudMargins } from "../engine/charts/chart-hud-layout.js";
@@ -93,6 +94,11 @@ export interface LiveDeckApi {
     centerX: number;
     centerY: number;
   } | null;
+  measureChartGeometryInCard: () => {
+    insideFrac: number;
+    geometryScreen: { left: number; top: number; right: number; bottom: number } | null;
+    cardScreen: { left: number; top: number; right: number; bottom: number } | null;
+  } | null;
 }
 
 export interface MeasureReport {
@@ -106,6 +112,7 @@ export interface MeasureReport {
   panelAreaFrac: number;
   chartAreaFrac: number;
   chartInsideFrac?: number;
+  chartGeometryInCardFrac?: number;
   chartAvailableAreaFrac?: number;
   chartContrastOk?: boolean;
   minFontPx: number;
@@ -836,6 +843,7 @@ function boot() {
     worldVisibleOk: boolean;
     chartAreaFrac: number;
     chartInsideFrac: number;
+    chartGeometryInCardFrac: number;
     chartAvailableAreaFrac: number;
     chartContrastOk: boolean;
     minFontPx: number;
@@ -853,6 +861,7 @@ function boot() {
         worldVisibleOk: false,
         chartAreaFrac: 0,
         chartInsideFrac: 0,
+        chartGeometryInCardFrac: 0,
         chartAvailableAreaFrac: 0,
         chartContrastOk: false,
         minFontPx: 0,
@@ -869,6 +878,7 @@ function boot() {
         worldVisibleOk: false,
         chartAreaFrac: 0,
         chartInsideFrac: 0,
+        chartGeometryInCardFrac: 0,
         chartAvailableAreaFrac: 0,
         chartContrastOk: false,
         minFontPx: 0,
@@ -887,6 +897,7 @@ function boot() {
         worldVisibleOk: false,
         chartAreaFrac: 0,
         chartInsideFrac: 0,
+        chartGeometryInCardFrac: 0,
         chartAvailableAreaFrac: 0,
         chartContrastOk: false,
         minFontPx: 0,
@@ -968,8 +979,19 @@ function boot() {
       const fill = projectedCardFillFraction(chartMount, hostSpec, camera, { width: vw, height: vh });
       cardFillOk = hostSpec.portrait ? fill.widthFrac >= 0.85 : fill.heightFrac >= 0.85;
     }
+    let chartGeometryInCardFrac = 1;
+    if (cardLayout && chartRoot) {
+      chartGeometryInCardFrac = projectedGeometryInsideCardFrac(chartRoot, camera, {
+        width: vw,
+        height: vh,
+      }).insideFrac;
+    }
     const chartOk = cardLayout
-      ? vis.onScreen && chartContrastOk && cardFillOk && chartAreaFrac >= 0.06
+      ? vis.onScreen &&
+        chartContrastOk &&
+        cardFillOk &&
+        chartAreaFrac >= 0.06 &&
+        chartGeometryInCardFrac >= 0.85
       : vis.onScreen &&
         chartContrastOk &&
         cardFillOk &&
@@ -1056,6 +1078,7 @@ function boot() {
       worldVisibleOk: chartOk,
       chartAreaFrac,
       chartInsideFrac,
+      chartGeometryInCardFrac,
       chartAvailableAreaFrac,
       chartContrastOk,
       minFontPx,
@@ -1126,6 +1149,7 @@ function boot() {
         panelAreaFrac: cq.chartAreaFrac,
         chartAreaFrac: cq.chartAreaFrac,
         chartInsideFrac: cq.chartInsideFrac,
+        chartGeometryInCardFrac: cq.chartGeometryInCardFrac,
         chartAvailableAreaFrac: cq.chartAvailableAreaFrac,
         chartContrastOk: cq.chartContrastOk,
         minFontPx: cq.minFontPx,
@@ -1294,6 +1318,26 @@ function boot() {
         centerY: b.centerY,
       };
     },
+    measureChartGeometryInCard: () => {
+      const chartRoot = chartHosts[slideIndex]?.getRoot();
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      if (!chartRoot || !spec) return null;
+      labelRenderer.render(scene, camera);
+      const { insideFrac, geometryScreen, cardScreen } = projectedGeometryInsideCardFrac(
+        chartRoot,
+        camera,
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      const pick = (s: typeof geometryScreen) =>
+        s
+          ? { left: s.left, top: s.top, right: s.right, bottom: s.bottom }
+          : null;
+      return {
+        insideFrac,
+        geometryScreen: pick(geometryScreen),
+        cardScreen: pick(cardScreen),
+      };
+    },
   };
 
   window.addEventListener("keydown", (e) => {
@@ -1442,6 +1486,8 @@ function boot() {
     labelRenderer.render(scene, camera);
   }
 
+  renderSlideContent();
+  fitHoloPanel();
   recomputePoses();
   window.addEventListener("resize", resize);
   applyRendererResize();
