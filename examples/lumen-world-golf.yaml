@@ -23,7 +23,7 @@ slides:
     title: Week pace
     value: "4:12"
     unit: min
-    delta: "-6% vs prior week (fictional)"
+    delta: "-6% vs prior week"
     footnote: Average foursome round time.
 
   - type: bar

@@ -29,6 +29,52 @@ const networkUrls = [];
 const consoleErrors = [];
 const results = [];
 
+/** Run a few rAF ticks so holo/chart layout matches what users see after navigation. */
+async function pumpLayout(page, frames = 5) {
+  await page.evaluate(async (n) => {
+    for (let i = 0; i < n; i++) {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      window.__LIVE_DECK__.measureSlide();
+    }
+  }, frames);
+}
+
+async function waitForSlideSettle(page, vp, slideIndex) {
+  const portrait = vp.name === "mobile-portrait";
+  for (let round = 0; round < 2; round++) {
+    await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), slideIndex);
+    await page.waitForTimeout(portrait ? 900 : 400);
+    await pumpLayout(page);
+    let stableOk = 0;
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const flying = await page.evaluate(() => window.__LIVE_DECK__.flying);
+      if (flying) {
+        await page.waitForTimeout(50);
+        stableOk = 0;
+        continue;
+      }
+      const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
+      const ok =
+        m.overflowOk &&
+        m.labelsOk &&
+        m.visibilityOk &&
+        m.worldVisibleOk &&
+        m.chartOk !== false;
+      if (ok) {
+        stableOk++;
+        if (stableOk >= 2) return m;
+      } else {
+        stableOk = 0;
+      }
+      await page.waitForTimeout(50);
+    }
+    if (round === 0) await page.waitForTimeout(portrait ? 400 : 200);
+  }
+  return page.evaluate(() => window.__LIVE_DECK__.measureSlide());
+}
+
 for (const deckFile of decks) {
   const indexUrl = "file://" + path.join(examplesDir, deckFile) + "?test=1";
 
@@ -54,35 +100,18 @@ for (const deckFile of decks) {
     const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
 
     for (let i = 0; i < total; i++) {
-      await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), i);
-      await page.waitForTimeout(vp.name === "mobile-portrait" ? 900 : 400);
-      let settled = false;
-      for (let attempt = 0; attempt < 320; attempt++) {
-        const flying = await page.evaluate(() => window.__LIVE_DECK__.flying);
-        if (flying) {
-          await page.waitForTimeout(50);
-          continue;
-        }
-        const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
-        if (
-          m.overflowOk &&
-          m.labelsOk &&
-          m.visibilityOk &&
-          m.worldVisibleOk &&
-          m.chartOk !== false
-        ) {
-          settled = true;
-          break;
-        }
-        await page.waitForTimeout(50);
-      }
-      if (!settled) {
-        const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
+      const measure = await waitForSlideSettle(page, vp, i);
+      if (
+        !measure.overflowOk ||
+        !measure.labelsOk ||
+        !measure.visibilityOk ||
+        !measure.worldVisibleOk ||
+        measure.chartOk === false
+      ) {
         throw new Error(
-          `Slide ${i + 1} (${m.slideId}) did not settle: labels=${m.labelsOk} vis=${m.visibilityOk} chart=${m.chartOk}`,
+          `Slide ${i + 1} (${measure.slideId}) in ${deckFile} [${vp.name}] did not settle: labels=${measure.labelsOk} vis=${measure.visibilityOk} world=${measure.worldVisibleOk} overflow=${measure.overflowOk} chart=${measure.chartOk}`,
         );
       }
-      const measure = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
 
       const row = {
         deck: deckFile,
