@@ -23,6 +23,11 @@ const FOV_DEG = 40;
 const FIT_CAMERA = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.05, 280);
 
 export function chartContentWorldBox(chartRoot: THREE.Object3D): THREE.Box3 {
+  const cardBounds = chartRoot.getObjectByName("chart-card-bounds");
+  if (cardBounds) {
+    const box = new THREE.Box3().setFromObject(cardBounds);
+    if (!box.isEmpty()) return box;
+  }
   const box = new THREE.Box3();
   chartRoot.updateWorldMatrix(true, true);
   chartRoot.traverse((o) => {

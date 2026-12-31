@@ -22,7 +22,8 @@ export class ChartHost {
       this.visible = false;
       return;
     }
-    this.built = buildChart3D(slide, accent, testMode);
+    const vp = { width: window.innerWidth, height: window.innerHeight };
+    this.built = buildChart3D(slide, accent, testMode, vp);
     if (this.built) {
       this.mount.add(this.built.root);
       this.visible = true;
@@ -41,6 +42,14 @@ export class ChartHost {
 
   getRaceState(): { period: string; progress: number } | undefined {
     return this.built?.getRaceState?.();
+  }
+
+  getCardSpec() {
+    return this.built?.cardSpec;
+  }
+
+  expectedDataLabelCount(): number {
+    return this.built?.expectedDataLabelCount ?? 0;
   }
 
   isChartVisible(): boolean {

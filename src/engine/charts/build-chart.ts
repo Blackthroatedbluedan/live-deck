@@ -2,8 +2,19 @@ import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { ChartSlide } from "../../schema/chart-slides.js";
 import { colorAt, easeOut } from "./theme.js";
-import type { ChartBuildResult } from "./types.js";
+import type { ChartBuildOptions, ChartBuildResult } from "./types.js";
 import { buildBarRace } from "./bar-race.js";
+import { cardSpecForViewport } from "./chart-card-space.js";
+import {
+  addCardLights,
+  cardBoundsBox,
+  chartCardContentRoot,
+  countCardDataLabels,
+  createChartCardRoot,
+  fitLegacyPlotIntoCard,
+  stampCardLabelFonts,
+} from "./chart-card-shell.js";
+import { buildBarOnCard } from "./layout-bar-card.js";
 import {
   CHART_FLOOR_Y,
   CHART_PLOT_H,
@@ -38,14 +49,24 @@ function boundsOf(root: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(root);
 }
 
-export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolean): ChartBuildResult {
+export function buildChart3D(
+  slide: ChartSlide,
+  accent: number,
+  testMode: boolean,
+  viewport: ChartBuildOptions = { width: 1600, height: 900 },
+): ChartBuildResult {
+  const spec = cardSpecForViewport(viewport.width, viewport.height);
   if (slide.type === "bar-race") {
-    return buildBarRace(slide, accent, testMode);
+    return buildBarRace(slide, accent, testMode, spec, viewport);
   }
 
-  const root = new THREE.Group();
-  root.name = "chart-root";
-  root.add(createChartStage(accent));
+  const cardRoot = createChartCardRoot(spec, accent);
+  addCardLights(cardRoot);
+  const content = chartCardContentRoot(cardRoot);
+  const legacyPlot = new THREE.Group();
+  legacyPlot.name = "chart-legacy-plot";
+  const root = legacyPlot;
+  let barBuiltOnCard = false;
 
   const animMeshes: { mesh: THREE.Mesh; target: number; axis: "y" | "z" | "s" }[] = [];
 
@@ -153,65 +174,8 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
     }
 
     case "bar": {
-      const cats = slide.categories.length;
-      const series = slide.series;
-      const max = Math.max(...series.flatMap((s) => s.values.map(Math.abs)), 1);
-      const maxStackTotal = Math.max(
-        ...slide.categories.map((_cat, c) =>
-          series.reduce((a, s) => a + Math.abs(s.values[c] ?? 0), 0),
-        ),
-        1,
-      );
-      if (slide.variant === "stacked") {
-        slide.categories.forEach((cat, c) => {
-          let stack = 0;
-          const x = -CHART_W / 2 + ((c + 0.5) / cats) * CHART_W;
-          series.forEach((s, si) => {
-            const v = s.values[c] ?? 0;
-            const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
-            const mesh = makeBarMesh(0.58, h, CHART_D, colorAt(si, s.color, accent));
-            mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2, 0);
-            stack += h;
-            root.add(mesh);
-            growBar(mesh);
-          });
-          const anchor = new THREE.Object3D();
-          anchor.position.set(x, CHART_FLOOR_Y, 0);
-          root.add(anchor);
-          const catLb = make3dLabel(cat, "category", 8);
-          catLb.position.set(0, -0.18, CHART_D / 2 + 0.08);
-          anchor.add(catLb);
-          const total = series.reduce((a, s) => a + (s.values[c] ?? 0), 0);
-          const top = make3dLabel(String(total), "value", 9);
-          top.position.set(0, stack + 0.14, 0);
-          anchor.add(top);
-        });
-      } else {
-        const groupW = CHART_W / cats;
-        series.forEach((s, si) => {
-          slide.categories.forEach((cat, c) => {
-            const v = s.values[c] ?? 0;
-            const h = (v / max) * (PLOT * 0.78);
-            const x =
-              -CHART_W / 2 +
-              c * groupW +
-              ((si + 0.5) / series.length) * groupW * 0.88;
-            const w = (groupW * 0.72) / series.length;
-            const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent));
-            mesh.position.x = x;
-            mesh.position.z = si * 0.06;
-            root.add(mesh);
-            growBar(mesh);
-            attachValueLabel(mesh, String(v), 0.1 + si * 0.2);
-            if (si === 0) attachCategoryLabel(mesh, cat, CHART_D * 0.9);
-          });
-        });
-      }
-      if (slide.xLabel) {
-        const ax = make3dLabel(slide.xLabel, "axis", 9);
-        ax.position.set(0, CHART_FLOOR_Y - 0.42, 0);
-        root.add(ax);
-      }
+      buildBarOnCard(content, slide, accent, spec, growBar);
+      barBuiltOnCard = true;
       break;
     }
 
@@ -265,9 +229,10 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const total = slide.slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       let ang = 0;
       const inner = slide.donut ? 2.2 : 0;
-      const R = 4.85;
+      const R = spec.portrait ? 3.6 : 4.85;
       const pieY = CHART_FLOOR_Y + PLOT * 0.44;
       const lineMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.9 });
+      const pieCallouts = !spec.portrait;
       slide.slices.forEach((sl, i) => {
         const sweep = (Math.abs(sl.value) / total) * Math.PI * 2;
         const shape = new THREE.Shape();
@@ -307,12 +272,16 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
           ]),
           lineMat,
         );
-        root.add(leader);
-        const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 11);
-        lb.element.classList.add("chart-3d-label-lg", "chart-pie-callout");
-        lb.center.set(0.5, 0.5);
-        lb.position.set(ox, pieY + 0.38, oz);
-        root.add(lb);
+        if (pieCallouts) {
+          root.add(leader);
+          const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 11);
+          lb.element.classList.add("chart-3d-label-lg", "chart-pie-callout");
+          lb.center.set(0.5, 0.5);
+          lb.position.set(ox, pieY + 0.38, oz);
+          root.add(lb);
+        } else {
+          leader.geometry.dispose();
+        }
         ang += sweep;
       });
       break;
@@ -549,11 +518,20 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
     void elapsedMs;
   };
 
+  if (!barBuiltOnCard) {
+    fitLegacyPlotIntoCard(content, legacyPlot, spec);
+  }
+
+  stampCardLabelFonts(cardRoot, spec, viewport);
+  let expectedLabels = countCardDataLabels(cardRoot);
+
   return {
-    root,
+    root: cardRoot,
+    cardSpec: spec,
+    expectedDataLabelCount: expectedLabels,
     labels: [],
     tick: tickFn,
-    getBounds: () => boundsOf(root),
-    dispose: () => disposeGroup(root),
+    getBounds: () => cardBoundsBox(cardRoot),
+    dispose: () => disposeGroup(cardRoot),
   };
 }

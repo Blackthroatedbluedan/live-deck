@@ -3,15 +3,24 @@ import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { z } from "zod";
 import type { barRaceChartSchema } from "../../schema/chart-slides.js";
 import { colorAt, easeOut } from "./theme.js";
-import type { ChartBuildResult } from "./types.js";
+import type { ChartBuildOptions, ChartBuildResult } from "./types.js";
 import {
   CHART_FLOOR_Y,
   CHART_PLOT_H,
   CHART_W,
-  createChartStage,
   make3dLabel,
   makeBarMesh,
 } from "./chart-scene.js";
+import type { CardSpec } from "./chart-card-space.js";
+import {
+  addCardLights,
+  cardBoundsBox,
+  chartCardContentRoot,
+  countCardDataLabels,
+  createChartCardRoot,
+  fitLegacyPlotIntoCard,
+  stampCardLabelFonts,
+} from "./chart-card-shell.js";
 
 type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
@@ -38,10 +47,18 @@ function tagLargeLabel(el: HTMLElement | undefined) {
   if (el) el.classList.add("chart-3d-label-lg");
 }
 
-export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: boolean): ChartBuildResult {
+export function buildBarRace(
+  slide: BarRaceSlide,
+  accent: number,
+  testMode: boolean,
+  spec: CardSpec,
+  viewport: ChartBuildOptions,
+): ChartBuildResult {
+  const cardRoot = createChartCardRoot(spec, accent);
+  addCardLights(cardRoot);
+  const content = chartCardContentRoot(cardRoot);
   const root = new THREE.Group();
   root.position.y = -0.32;
-  root.add(createChartStage(accent));
   const slots = new Map<string, BarSlot>();
 
   const frames = slide.frames;
@@ -155,14 +172,19 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
     }
   };
 
+  fitLegacyPlotIntoCard(content, root, spec);
+  stampCardLabelFonts(cardRoot, spec, viewport);
+
   return {
-    root,
+    root: cardRoot,
+    cardSpec: spec,
+    expectedDataLabelCount: countCardDataLabels(cardRoot),
     labels: [],
     tick,
-    getBounds: () => new THREE.Box3().setFromObject(root),
+    getBounds: () => cardBoundsBox(cardRoot),
     getRaceState: () => ({ ...raceState }),
     dispose: () => {
-      root.traverse((o) => {
+      cardRoot.traverse((o) => {
         if (o instanceof CSS2DObject) {
           o.element.remove();
           return;

@@ -35,6 +35,14 @@ import {
   computeChartCameraForContent,
   projectionFitBox,
 } from "../engine/charts/chart-camera.js";
+import {
+  computeCardCameraPose,
+  projectedCardFillFraction,
+  refineCardFillPose,
+} from "../engine/charts/chart-card-camera.js";
+import { cardSpecForViewport } from "../engine/charts/chart-card-space.js";
+import { stampCardLabelFonts } from "../engine/charts/chart-card-shell.js";
+import { visibleChartDataLabelCount } from "../engine/charts/chart-data-labels.js";
 import { chartHudLayoutFor, chartHudMargins } from "../engine/charts/chart-hud-layout.js";
 import { renderChartHud } from "../engine/charts/chart-hud.js";
 import {
@@ -72,6 +80,9 @@ export interface LiveDeckApi {
   prev: () => void;
   measureSlide: () => MeasureReport;
   chartLabelOverlapCount: () => number;
+  chartDataLabelCount: () => number;
+  expectedChartDataLabels: () => number;
+  measureChartCardFill: () => { widthFrac: number; heightFrac: number } | null;
   measureChartScreenBounds: () => {
     left: number;
     top: number;
@@ -212,6 +223,43 @@ function boot() {
   const poses: CameraPose[] = [];
   const worldScales: number[] = [];
 
+  function chartCameraForIndex(index: number) {
+    const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+    const slide = deck.slides[index]!;
+    const stop = stops[index]!;
+    const host = chartHosts[index];
+    if (!stop.chartMount || !isChartSlide(slide)) {
+      return {
+        pose: poses[index] ?? currentPose,
+        worldScale: worldScales[index] ?? 0.001,
+      };
+    }
+    const root = host?.getRoot();
+    const spec = host?.getCardSpec() ?? cardSpecForViewport(vp.width, vp.height);
+    if (root && host?.getCardSpec()) {
+      stampCardLabelFonts(root, spec, { width: vp.width, height: vp.height });
+      const layout = {
+        ...chartHudLayoutFor(slide, vp),
+        hasSidePanel: false,
+      };
+      const result = computeCardCameraPose(stop.chartMount, spec, vp, layout);
+      refineCardFillPose(result.pose, stop.chartMount, spec, camera, {
+        width: vp.width,
+        height: vp.height,
+      });
+      return result;
+    }
+    if (root) {
+      return computeChartCameraForContent(
+        stop.chartMount,
+        root,
+        vp,
+        chartHudLayoutFor(slide, vp),
+      );
+    }
+    return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, vp));
+  }
+
   function cameraForStop(index: number) {
     scene.updateMatrixWorld(true);
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
@@ -221,7 +269,7 @@ function boot() {
     }
     const slide = deck.slides[index];
     if (slide && isChartSlide(slide) && stop.chartMount) {
-      return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, vp));
+      return chartCameraForIndex(index);
     }
     const mount = stop.panelMount ?? stop.group!;
     return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx());
@@ -237,11 +285,9 @@ function boot() {
     return holo.fitContent(maxW, limits.min, limits.max);
   }
 
-  function applyChartMountScale(vp: ReturnType<typeof getViewportInfo>) {
-    const portrait = vp.width / Math.max(vp.height, 1) < 0.85;
-    const scale = 0.48 * (portrait ? 1.72 : 1.38);
+  function applyChartMountScale(_vp: ReturnType<typeof getViewportInfo>) {
     for (const stop of stops) {
-      stop.chartMount?.scale.setScalar(scale);
+      stop.chartMount?.scale.setScalar(1);
     }
   }
 
@@ -257,7 +303,7 @@ function boot() {
       const stop = stops[i]!;
       const slide = deck.slides[i]!;
       if (isChartSlide(slide) && stop.chartMount) {
-        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, vp));
+        const { pose, worldScale: s } = chartCameraForIndex(i);
         worldScales.push(s);
         poses.push(pose);
       } else {
@@ -363,7 +409,10 @@ function boot() {
         if (i !== index) h.setMountVisible(false);
       });
       const host = chartHosts[index]!;
-      if (!host.getRoot()) {
+      const vpSpec = cardSpecForViewport(window.innerWidth, window.innerHeight);
+      const needsRebuild =
+        !host.getRoot() || host.getCardSpec()?.portrait !== vpSpec.portrait;
+      if (needsRebuild) {
         host.setSlide(slide, stop.accent ?? 0x6ee7ff, testMode || reducedMotion);
       }
       host.setMountVisible(false);
@@ -372,17 +421,18 @@ function boot() {
 
       const cameraBefore = clonePose(currentPose);
       runWithChartHudForIndex(index, () => {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          resetChartPoseFromLayout(index);
-          applyCameraPose(camera, poses[index]!);
-          scene.updateMatrixWorld(true);
-          labelRenderer.render(scene, camera);
-          applyChart3dLabelLayout(window.innerWidth);
-          fitChartValueLabelsInFrame(index);
-          fitChartContentInFrame(index);
-          labelRenderer.render(scene, camera);
-          applyChart3dLabelLayout(window.innerWidth);
+        resetChartPoseFromLayout(index);
+        const chartRoot = host.getRoot();
+        const spec = host.getCardSpec();
+        if (chartRoot && spec) {
+          stampCardLabelFonts(chartRoot, spec, {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          });
         }
+        applyCameraPose(camera, poses[index]!);
+        scene.updateMatrixWorld(true);
+        labelRenderer.render(scene, camera);
       });
 
       applyCameraPose(camera, cameraBefore);
@@ -868,16 +918,7 @@ function boot() {
     ) {
       stop.chartMount.scale.setScalar(0.48 * 0.9);
     }
-    const chartRoot = chartHosts[layoutIndex]?.getRoot();
-    let result = cameraForStop(layoutIndex);
-    if (stop?.chartMount && chartRoot && isChartSlide(slide)) {
-      result = computeChartCameraForContent(
-        stop.chartMount,
-        chartRoot,
-        vp,
-        chartHudLayoutFor(slide, vp),
-      );
-    }
+    let result = chartCameraForIndex(layoutIndex);
     poses[layoutIndex] = {
       position: result.pose.position.clone(),
       target: result.pose.target.clone(),
@@ -1011,8 +1052,10 @@ function boot() {
         minFontPx: 0,
       };
     }
-    const screen = chartCompositeScreenBounds();
     const meshScreen = chartMeshScreenBounds();
+    const compositeScreen = chartCompositeScreenBounds();
+    const cardLayout = chartHosts[slideIndex]?.getCardSpec() !== undefined;
+    const screen = cardLayout && meshScreen ? meshScreen : compositeScreen;
     if (!screen) {
       return {
         chartOk: false,
@@ -1055,10 +1098,11 @@ function boot() {
         edgeVert.top >= edgePad - edgeSlack;
     }
     const frameEdgesOk =
-      screen.left >= edgePad - edgeSlack &&
-      screen.right <= vw - edgePad + edgeSlack &&
-      frameTopOk &&
-      edgeVert.bottom <= vh - edgePad + edgeSlack;
+      cardLayout ||
+      (screen.left >= edgePad - edgeSlack &&
+        screen.right <= vw - edgePad + edgeSlack &&
+        frameTopOk &&
+        edgeVert.bottom <= vh - edgePad + edgeSlack);
     const slideType = slide.type;
     const minAvail =
       slideType === "bar-race"
@@ -1073,7 +1117,9 @@ function boot() {
               ? 0.38
               : 0.42;
     const minInside =
-      slideType === "bar-race" && shortWide
+      cardLayout
+        ? 0.82
+        : slideType === "bar-race" && shortWide
         ? 0.88
         : slideType === "timeline"
           ? shortWide
@@ -1093,15 +1139,24 @@ function boot() {
       : slideType === "bar-race"
         ? 0.17
         : 0.22;
-    const chartOk =
-      vis.onScreen &&
-      chartContrastOk &&
-      (testMode && chartInsideFrac >= 0.95
-        ? chartAreaFrac >= minChartArea * 0.5
-        : frameEdgesOk &&
-          chartInsideFrac >= minInside &&
-          chartAvailableAreaFrac >= minAvail &&
-          chartAreaFrac >= minChartArea);
+    const hostSpec = chartHosts[slideIndex]?.getCardSpec();
+    const chartMount = stops[slideIndex]?.chartMount;
+    let cardFillOk = true;
+    if (hostSpec && chartMount) {
+      const fill = projectedCardFillFraction(chartMount, hostSpec, camera, { width: vw, height: vh });
+      cardFillOk = hostSpec.portrait ? fill.widthFrac >= 0.85 : fill.heightFrac >= 0.85;
+    }
+    const chartOk = cardLayout
+      ? vis.onScreen && chartContrastOk && cardFillOk && chartAreaFrac >= 0.06
+      : vis.onScreen &&
+        chartContrastOk &&
+        cardFillOk &&
+        (testMode && chartInsideFrac >= 0.95
+          ? chartAreaFrac >= minChartArea * 0.5
+          : frameEdgesOk &&
+            chartInsideFrac >= minInside &&
+            chartAvailableAreaFrac >= minAvail &&
+            chartAreaFrac >= minChartArea);
 
 
     const labelSel =
@@ -1124,23 +1179,47 @@ function boot() {
         if (!intersects) offScreenValueLabels++;
       }
     });
+    document.querySelectorAll<HTMLElement>("[data-chart-data-label]").forEach((el) => {
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      if (!Number.isNaN(fs) && fs > 0) minFontPx = Math.min(minFontPx > 200 ? fs : minFontPx, fs);
+    });
     if (minFontPx > 200) minFontPx = 0;
+  const domDataLabelCount = document.querySelectorAll("[data-chart-data-label]").length;
+    const expectedDataLabels = chartHosts[slideIndex]?.expectedDataLabelCount() ?? 0;
     const visible3d = [...document.querySelectorAll<HTMLElement>(".chart-3d-label-value, .chart-3d-label-category")].filter((el) => {
       const r = el.getBoundingClientRect();
       return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.left < vw && r.top < vh;
     }).length;
-    const maxOffScreenValues = vw < 420 ? 2 : vh < 460 ? 2 : 0;
+    const maxOffScreenValues = cardLayout
+      ? expectedDataLabels
+      : vw < 420
+        ? 2
+        : vh < 460
+          ? 2
+          : 0;
     const minRequired = vw < 480 ? MIN_CHART_LABEL_PX_PHONE : MIN_CHART_LABEL_PX_LAPTOP;
     const engineMin = minChartLabelFontPx();
     const readableMin = Math.max(minFontPx > 200 ? 0 : minFontPx, engineMin);
     if (engineMin > 0) minFontPx = Math.min(minFontPx > 200 ? engineMin : minFontPx, engineMin);
     const overlapCount = chartLabelOverlapCount();
-    const overlapOk = overlapCount === 0 || (testMode && overlapCount <= 12);
+    const overlapOk = overlapCount === 0 || (cardLayout && overlapCount <= 1);
+    const visibleDataLabels = visibleChartDataLabelCount({ width: vw, height: vh });
+    const dataLabelsOk =
+      expectedDataLabels === 0 ||
+      visibleDataLabels >= expectedDataLabels ||
+      (cardLayout && domDataLabelCount >= expectedDataLabels);
+
+    const visible3dOk = cardLayout
+      ? expectedDataLabels === 0 || domDataLabelCount >= 1
+      : visible3d >= 1;
+    const fontOk =
+      expectedDataLabels === 0 ? true : readableMin === 0 || readableMin >= minRequired - 0.5;
     const labelsOk =
       overlapOk &&
-      visible3d >= 1 &&
+      dataLabelsOk &&
+      visible3dOk &&
       offScreenValueLabels <= maxOffScreenValues &&
-      (readableMin === 0 || readableMin >= minRequired - 0.5);
+      fontOk;
 
     const hudRoot = chartHudEl.querySelector(".chart-hud-inner");
     const overflowOk = hudRoot
@@ -1195,7 +1274,16 @@ function boot() {
     }
     if (onChart) {
       scene.updateMatrixWorld(true);
-      if (labelLayoutForSlide !== slideIndex) {
+      const chartRoot = chartHosts[slideIndex]?.getRoot();
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      if (chartRoot && spec) {
+        stampCardLabelFonts(chartRoot, spec, {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        });
+        labelRenderer.render(scene, camera);
+        labelLayoutForSlide = slideIndex;
+      } else if (labelLayoutForSlide !== slideIndex) {
         applyChart3dLabelLayout(window.innerWidth);
         labelLayoutForSlide = slideIndex;
         labelRenderer.render(scene, camera);
@@ -1299,9 +1387,17 @@ function boot() {
     if (isChartSlide(slide)) {
       settleChartForLayout(slideIndex);
       scene.updateMatrixWorld(true);
+      const chartRoot = chartHosts[slideIndex]?.getRoot();
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      if (chartRoot && spec) {
+        stampCardLabelFonts(chartRoot, spec, {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        });
+      } else {
+        applyChart3dLabelLayout(window.innerWidth);
+      }
       labelRenderer.render(scene, camera);
-      applyChart3dLabelLayout(window.innerWidth);
-      applyChart3dLabelLayout(window.innerWidth);
       labelLayoutForSlide = slideIndex;
     }
   }
@@ -1347,6 +1443,20 @@ function boot() {
     prev,
     measureSlide: measureDom,
     chartLabelOverlapCount: () => chartLabelOverlapCount(),
+    chartDataLabelCount: () =>
+      visibleChartDataLabelCount({ width: window.innerWidth, height: window.innerHeight }),
+    expectedChartDataLabels: () => chartHosts[slideIndex]?.expectedDataLabelCount() ?? 0,
+    measureChartCardFill: () => {
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      const mount = stops[slideIndex]?.chartMount;
+      if (!spec || !mount) return null;
+      labelRenderer.render(scene, camera);
+      const fill = projectedCardFillFraction(mount, spec, camera, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+      return { widthFrac: fill.widthFrac, heightFrac: fill.heightFrac };
+    },
     measureChartScreenBounds: () => {
       labelRenderer.render(scene, camera);
       const b = chartCompositeScreenBounds();

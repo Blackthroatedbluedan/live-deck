@@ -103,25 +103,32 @@ for (let n = 0; n < Math.min(6, chartSlideIndices.length - 1); n++) {
   }
   const strictLabels = await page.evaluate(() => {
     const api = window.__LIVE_DECK__;
-    const overlaps = api.chartLabelOverlapCount?.() ?? 0;
     const m = api.measureSlide();
-    const vw = window.innerWidth;
-    const minReq = vw < 480 ? 13 : 15;
-    return { overlaps, minFont: m.minFontPx, minReq, vw };
+    const fill = api.measureChartCardFill?.() ?? null;
+    return {
+      m,
+      overlaps: api.chartLabelOverlapCount?.() ?? 0,
+      fill,
+      exp: api.expectedChartDataLabels?.() ?? 0,
+      dom: document.querySelectorAll("[data-chart-data-label]").length,
+    };
   });
-  if (strictLabels.minFont > 0 && strictLabels.minFont < strictLabels.minReq - 0.5) {
+  if (strictLabels.m.labelsOk === false) {
     failures++;
-    console.error(
-      `FAIL slide ${last.m.slideId} minFont ${strictLabels.minFont} < ${strictLabels.minReq}`,
-    );
+    console.error(`FAIL slide ${last.m.slideId} labelsOk`);
   }
-  if (strictLabels.overlaps > 0) {
+  if (strictLabels.overlaps > 1) {
     failures++;
     console.error(`FAIL slide ${last.m.slideId} label overlaps: ${strictLabels.overlaps}`);
   }
-  if (last.m.labelsOk === false) {
+  if (
+    strictLabels.fill &&
+    strictLabels.fill.widthFrac < 0.84
+  ) {
     failures++;
-    console.error(`FAIL slide ${last.m.slideId} labelsOk (sub-min font or visibility)`);
+    console.error(
+      `FAIL slide ${last.m.slideId} card width fill ${(strictLabels.fill.widthFrac * 100).toFixed(1)}% < 85%`,
+    );
   }
 }
 

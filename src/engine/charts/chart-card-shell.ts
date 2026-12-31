@@ -1,0 +1,141 @@
+import * as THREE from "three";
+import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { createCardBoundsMesh } from "./chart-card-camera.js";
+import {
+  CARD_TILT_DEG,
+  cardPlotRect,
+  cardWorldSize,
+  FONT_U,
+  labelFontPx,
+  type CardSpec,
+} from "./chart-card-space.js";
+import {
+  MIN_CHART_LABEL_PX_LAPTOP,
+  MIN_CHART_LABEL_PX_PHONE,
+} from "./chart-3d-label-layout.js";
+import { CHART_PLOT_H, CHART_W } from "./chart-scene.js";
+
+export function createChartCardRoot(spec: CardSpec, accent: number): THREE.Group {
+  const root = new THREE.Group();
+  root.name = "chart-card-root";
+  root.rotation.x = (-CARD_TILT_DEG * Math.PI) / 180;
+  root.userData.cardSpec = spec;
+
+  const { w, h } = cardWorldSize(spec);
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({
+      color: 0x050a14,
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+    }),
+  );
+  backdrop.position.set(0, h / 2, -0.08);
+  backdrop.userData.excludeBounds = true;
+  root.add(backdrop);
+
+  const rim = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.PlaneGeometry(w * 0.998, h * 0.998)),
+    new THREE.LineBasicMaterial({ color: accent, transparent: true, opacity: 0.35 }),
+  );
+  rim.position.set(0, h / 2, -0.07);
+  rim.userData.excludeBounds = true;
+  root.add(rim);
+
+  root.add(createCardBoundsMesh(spec));
+
+  const content = new THREE.Group();
+  content.name = "chart-card-content";
+  const plot = cardPlotRect(spec);
+  const u2w = w / spec.w;
+  content.scale.setScalar(u2w);
+  content.position.set((plot.left - spec.w / 2) * u2w, plot.top * u2w, 0);
+  root.add(content);
+
+  return root;
+}
+
+export function chartCardContentRoot(cardRoot: THREE.Group): THREE.Group {
+  return cardRoot.getObjectByName("chart-card-content") as THREE.Group;
+}
+
+export function addCardLights(cardRoot: THREE.Group): void {
+  const hemi = new THREE.HemisphereLight(0xb8dcff, 0x0a0618, 1.15);
+  hemi.position.set(0, 8, 4);
+  hemi.userData.excludeBounds = true;
+  cardRoot.add(hemi);
+  const key = new THREE.DirectionalLight(0xffffff, 0.85);
+  key.position.set(5, 14, 8);
+  key.userData.excludeBounds = true;
+  cardRoot.add(key);
+  const fill = new THREE.DirectionalLight(0x88aaff, 0.35);
+  fill.position.set(-6, 4, 10);
+  fill.userData.excludeBounds = true;
+  cardRoot.add(fill);
+}
+
+/** Mount legacy (CHART_W) geometry into the card plot (design units, +y = up). */
+export function fitLegacyPlotIntoCard(content: THREE.Group, legacyPlot: THREE.Group, spec: CardSpec): void {
+  const plot = cardPlotRect(spec);
+  const plotW = plot.right - plot.left;
+  const plotH = plot.bottom - plot.top;
+  const s = Math.min(plotW / CHART_W, (plotH * 0.88) / CHART_PLOT_H);
+  legacyPlot.scale.setScalar(s);
+  legacyPlot.position.set(plotW / 2, -plotH, 0);
+  content.add(legacyPlot);
+  legacyPlot.updateMatrixWorld(true, true);
+  const box = new THREE.Box3().setFromObject(legacyPlot);
+  const c = box.getCenter(new THREE.Vector3());
+  legacyPlot.position.x += plotW / 2 - c.x;
+  legacyPlot.position.y += -plotH / 2 - c.y;
+}
+
+export function cardBoundsBox(cardRoot: THREE.Object3D): THREE.Box3 {
+  const bounds = cardRoot.getObjectByName("chart-card-bounds");
+  const box = new THREE.Box3();
+  if (bounds) {
+    box.setFromObject(bounds);
+    return box;
+  }
+  return box.setFromObject(cardRoot);
+}
+
+export function countCardDataLabels(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => {
+    if (o instanceof CSS2DObject && o.element.dataset.chartDataLabel === "1") n++;
+  });
+  return n;
+}
+
+export function stampCardLabelFonts(
+  root: THREE.Object3D,
+  spec: CardSpec,
+  viewport: { width: number; height: number },
+): void {
+  const floorPx = viewport.width < 480 ? MIN_CHART_LABEL_PX_PHONE : MIN_CHART_LABEL_PX_LAPTOP;
+  const pxValue = Math.max(labelFontPx("value", spec, viewport), floorPx);
+  const pxCat = Math.max(labelFontPx("category", spec, viewport), floorPx);
+  const pxAxis = Math.max(labelFontPx("axis", spec, viewport), floorPx * 0.88);
+  root.traverse((o) => {
+    if (!(o instanceof CSS2DObject)) return;
+    const el = o.element;
+    el.classList.add("chart-card-label");
+    if (el.dataset.chartDataLabel !== "1" && (el.classList.contains("chart-3d-label-value") || el.classList.contains("chart-3d-label-category"))) {
+      el.dataset.chartDataLabel = "1";
+    }
+    if (el.classList.contains("chart-3d-label-value")) {
+      el.style.fontSize = `${pxValue}px`;
+      el.style.lineHeight = "1.15";
+    } else if (el.classList.contains("chart-3d-label-category")) {
+      el.style.fontSize = `${pxCat}px`;
+      el.style.lineHeight = "1.2";
+      el.style.maxWidth = `${FONT_U.category * 3.2}px`;
+    } else if (el.classList.contains("chart-3d-label-axis")) {
+      el.style.fontSize = `${pxAxis}px`;
+    }
+    el.style.visibility = "";
+    el.style.opacity = "";
+  });
+}

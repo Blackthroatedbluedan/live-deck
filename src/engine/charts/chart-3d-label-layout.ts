@@ -25,6 +25,10 @@ function rectsOverlap(a: DOMRect, b: DOMRect, gap = 3): boolean {
   );
 }
 
+function usesChartCardLabels(): boolean {
+  return document.querySelector(".chart-card-label") !== null;
+}
+
 /** Raise sub-min fonts and resolve label collisions (wrap / abbreviate / rotate / drop). */
 export function applyChart3dLabelLayout(viewportWidth: number): void {
   const minPx = minLabelPx(viewportWidth);
@@ -34,11 +38,15 @@ export function applyChart3dLabelLayout(viewportWidth: number): void {
     ),
   ];
 
+  const cardMode = usesChartCardLabels();
+
   for (const el of nodes) {
-    el.style.visibility = "";
-    el.style.maxWidth = "";
-    el.style.whiteSpace = "";
-    el.style.transform = "";
+    if (!cardMode) {
+      el.style.visibility = "";
+      el.style.maxWidth = "";
+      el.style.whiteSpace = "";
+      el.style.transform = "";
+    }
   }
 
   for (const el of nodes) {
@@ -46,11 +54,13 @@ export function applyChart3dLabelLayout(viewportWidth: number): void {
     if (!Number.isNaN(fs) && fs > 0 && fs < minPx) {
       el.style.fontSize = `${minPx}px`;
     }
-    if (el.classList.contains("chart-3d-label-category")) {
+    if (!cardMode && el.classList.contains("chart-3d-label-category")) {
       el.style.maxWidth = viewportWidth < 480 ? "6.5rem" : "8.5rem";
       el.style.whiteSpace = "normal";
     }
   }
+
+  if (cardMode) return;
 
   const sorted = [...nodes].sort(
     (a, b) => Number(b.dataset.layoutPriority ?? "0") - Number(a.dataset.layoutPriority ?? "0"),
