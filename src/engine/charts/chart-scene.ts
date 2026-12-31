@@ -157,3 +157,7 @@ export function attachCategoryLabel(mesh: THREE.Mesh, text: string, d: number) {
 export function tagCategoryIndex(obj: THREE.Object3D, index: number) {
   obj.userData.chartCategoryIndex = index;
 }
+
+export function tagNumericAxisIndex(obj: THREE.Object3D, index: number) {
+  obj.userData.chartNumericAxisIndex = index;
+}

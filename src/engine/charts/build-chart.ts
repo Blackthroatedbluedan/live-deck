@@ -4,6 +4,7 @@ import type { ChartSlide } from "../../schema/chart-slides.js";
 import { colorAt, easeOut } from "./theme.js";
 import type { ChartBuildResult } from "./types.js";
 import { buildBarRace } from "./bar-race.js";
+import { buildTimelineChart } from "./timeline-layout.js";
 import {
   CHART_FLOOR_Y,
   CHART_PLOT_H,
@@ -17,6 +18,7 @@ import {
   makeBarMesh,
   makeSolidMesh,
   tagCategoryIndex,
+  tagNumericAxisIndex,
 } from "./chart-scene.js";
 
 const CHART_D = 0.48;
@@ -66,7 +68,12 @@ function boundsOf(root: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(root);
 }
 
-export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolean): ChartBuildResult {
+export function buildChart3D(
+  slide: ChartSlide,
+  accent: number,
+  testMode: boolean,
+  viewport?: { width: number; height: number },
+): ChartBuildResult {
   if (slide.type === "bar-race") {
     return buildBarRace(slide, accent, testMode);
   }
@@ -115,36 +122,16 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
     }
 
     case "timeline": {
-      const n = slide.events.length;
-      slide.events.forEach((ev, i) => {
-        const x = chartXSpan01(i / Math.max(n - 1, 1)) * 0.91;
-        const h = Math.min(PLOT * (0.18 + (i % 3) * 0.04), PLOT * 0.24);
-        const mesh = makeBarMesh(0.22, h, 0.22, colorAt(i, undefined, accent));
-        mesh.position.x = x;
-        root.add(mesh);
-        tagCategoryIndex(mesh, i);
-        growBar(mesh);
-        const orb = makeSolidMesh(
-          new THREE.SphereGeometry(0.11, 14, 14),
-          colorAt(i, undefined, accent),
-          { chartBar: true },
-        );
-        orb.position.set(x, CHART_FLOOR_Y + h + 0.08, 0.1);
-        root.add(orb);
-        const lb = make3dLabel(ev.year ? `${ev.year}` : ev.label.slice(0, 8), "category", 7);
-        lb.position.set(x, CHART_FLOOR_Y - 0.18, 0);
-        root.add(lb);
-        const val = make3dLabel(ev.label, "category", 8);
-        val.element.classList.add("chart-3d-label-wrap", "chart-timeline-event");
-        const lane = i % 2;
-        const row = Math.floor(i / 2);
-        val.position.set(
-          x + (lane === 0 ? -0.52 : 0.52),
-          CHART_FLOOR_Y + PLOT * 0.22 + row * 0.34,
-          0.08,
-        );
-        root.add(val);
-      });
+      const vw = viewport?.width ?? 1440;
+      const vh = viewport?.height ?? 900;
+      buildTimelineChart(
+        root,
+        slide,
+        accent,
+        { portrait: vw < 420 },
+        growBar,
+        vh,
+      );
       break;
     }
 
@@ -295,50 +282,85 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
     }
 
     case "pie": {
-      const total = slide.slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
+      const slices = slide.slices;
+      const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
+      const R = PLOT * 0.34;
+      const inner = slide.donut ? R * 0.46 : 0;
+      const depth = 1.05;
+      let maxIdx = 0;
+      let maxVal = 0;
+      slices.forEach((sl, i) => {
+        if (sl.value > maxVal) {
+          maxVal = sl.value;
+          maxIdx = i;
+        }
+      });
+      const pieGroup = new THREE.Group();
+      pieGroup.rotation.x = -Math.PI / 2 + THREE.MathUtils.degToRad(30);
+      pieGroup.position.set(0, CHART_FLOOR_Y + PLOT * 0.44, 0);
+      root.add(pieGroup);
+
+      const sweeps = slices.map((sl) => (Math.abs(sl.value) / total) * Math.PI * 2);
+      const sweepSum = sweeps.reduce((a, b) => a + b, 0);
+      sweeps[sweeps.length - 1]! += Math.PI * 2 - sweepSum;
+
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0xe2e8f0,
+        transparent: true,
+        opacity: 0.9,
+      });
       let ang = 0;
-      const inner = slide.donut ? 1.55 : 0;
-      const R = 3.35;
-      const pieY = CHART_FLOOR_Y + PLOT * 0.46;
-      const lineMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85 });
-      slide.slices.forEach((sl, i) => {
-        const sweep = (Math.abs(sl.value) / total) * Math.PI * 2;
+      slices.forEach((sl, i) => {
+        const sweep = sweeps[i]!;
         const shape = new THREE.Shape();
         shape.absarc(0, 0, R, ang, ang + sweep, false);
         if (inner > 0) {
           const hole = new THREE.Path();
           hole.absarc(0, 0, inner, ang + sweep, ang, true);
           shape.holes.push(hole);
+        } else {
+          shape.lineTo(0, 0);
         }
         const ext = new THREE.ExtrudeGeometry(shape, {
-          depth: 0.42,
-          bevelEnabled: false,
+          depth,
+          bevelEnabled: true,
+          bevelThickness: 0.1,
+          bevelSize: 0.07,
+          bevelSegments: 3,
         });
+        const sliceGroup = new THREE.Group();
         const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent), { chartBar: true });
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(0, pieY, 0);
+        mesh.position.set(0, 0, -depth / 2);
         mesh.scale.z = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "z" });
-        root.add(mesh);
+        sliceGroup.add(mesh);
+
         const mid = ang + sweep / 2;
+        const explode = i === maxIdx ? 0.28 : 0;
+        sliceGroup.position.set(Math.cos(mid) * explode, Math.sin(mid) * explode, 0);
+
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
-        const innerR = R * 0.92;
-        const outerR = R + 1.35;
-        const sx = Math.cos(mid) * innerR;
-        const sz = Math.sin(mid) * innerR;
-        const ox = Math.cos(mid) * outerR;
-        const oz = Math.sin(mid) * outerR;
-        const leader = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(sx, pieY + 0.08, sz),
-            new THREE.Vector3(ox, pieY + 0.12, oz),
-          ]),
-          lineMat,
+        const leaderR0 = R * 1.02;
+        const leaderR1 = R + 1.55 + (i % 2) * 0.18;
+        const lx0 = Math.cos(mid) * leaderR0;
+        const ly0 = Math.sin(mid) * leaderR0;
+        const lx1 = Math.cos(mid) * leaderR1;
+        const ly1 = Math.sin(mid) * leaderR1;
+        sliceGroup.add(
+          new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(lx0, ly0, depth * 0.55),
+              new THREE.Vector3(lx1, ly1, depth * 0.62),
+            ]),
+            lineMat,
+          ),
         );
-        root.add(leader);
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 8);
-        lb.position.set(ox, pieY + 0.26, oz);
-        root.add(lb);
+        lb.element.classList.add("chart-pie-label");
+        lb.position.set(lx1 + Math.cos(mid) * 0.2, ly1 + Math.sin(mid) * 0.2, depth * 0.65);
+        sliceGroup.add(lb);
+
+        pieGroup.add(sliceGroup);
         ang += sweep;
       });
       break;
@@ -417,8 +439,8 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const maxX = Math.max(...xs);
       const minY = Math.min(...ys);
       const maxY = Math.max(...ys);
-      const plotX0 = chartXSpan01(1) + 0.35;
-      const plotX1 = chartXSpan01(0) - 0.35;
+      const plotX0 = chartXSpan01(0) - 0.35;
+      const plotX1 = chartXSpan01(1) + 0.35;
       const tickN = 5;
       for (let t = 0; t <= tickN; t++) {
         const fx = plotX0 + ((plotX1 - plotX0) * t) / tickN;
@@ -428,6 +450,7 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         root.add(tick);
         const lb = make3dLabel(tx.toFixed(0), "axis", 6);
         lb.position.set(fx, CHART_FLOOR_Y - 0.14, 0);
+        tagNumericAxisIndex(lb, t);
         root.add(lb);
         const fy = CHART_FLOOR_Y + 0.12 + (PLOT * 0.76 * t) / tickN;
         const ty = minY + ((maxY - minY) * t) / tickN;
@@ -477,6 +500,8 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
       const segH = (totalH - gap * (n - 1)) / n;
       let yTop = CHART_FLOOR_Y + totalH;
       const depth = CHART_D * 1.15;
+      const maxTopW = (max / max) * CHART_W * 0.64;
+      const gutterX = maxTopW / 2 + 0.72;
       slide.stages.forEach((st, i) => {
         const nextVal = slide.stages[i + 1]?.value ?? st.value * 0.68;
         const topW = (st.value / max) * CHART_W * 0.64;
@@ -487,14 +512,16 @@ export function buildChart3D(slide: ChartSlide, accent: number, testMode: boolea
         mesh.scale.y = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "y" });
         root.add(mesh);
-        const lb = make3dLabel(st.label, "category", 8);
-        lb.center.set(1, 0.5);
-        lb.position.set(-topW / 2 - 0.34, 0, depth / 2 + 0.18);
-        mesh.add(lb);
         const val = make3dLabel(String(st.value), "value", 9);
-        val.center.set(0, 0.5);
-        val.position.set(topW / 2 + 0.38, 0, depth / 2 + 0.18);
+        val.element.classList.add("chart-funnel-label");
+        val.center.set(1, 0.5);
+        val.position.set(-gutterX, 0, depth / 2 + 0.18);
         mesh.add(val);
+        const lb = make3dLabel(st.label, "category", 8);
+        lb.element.classList.add("chart-funnel-label");
+        lb.center.set(0, 0.5);
+        lb.position.set(gutterX, 0, depth / 2 + 0.18);
+        mesh.add(lb);
         yTop -= segH + gap;
       });
       break;

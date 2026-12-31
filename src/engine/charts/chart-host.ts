@@ -17,14 +17,19 @@ export class ChartHost {
     this.mount = mount;
   }
 
-  setSlide(slide: Slide, accent: number, testMode: boolean) {
+  setSlide(
+    slide: Slide,
+    accent: number,
+    testMode: boolean,
+    viewport?: { width: number; height: number },
+  ) {
     this.clear();
     if (!this.mount) return;
     if (!isChartSlide(slide)) {
       this.visible = false;
       return;
     }
-    this.built = buildChart3D(slide, accent, testMode);
+    this.built = buildChart3D(slide, accent, testMode, viewport);
     if (this.built) {
       this.mount.add(this.built.root);
       this.visible = true;

@@ -88,6 +88,8 @@ export interface LiveDeckApi {
   scrubFlight: (progress: number) => void;
   sampleTransitionFrame: () => TransitionFrameSample;
   chartCategoryScreenXs: () => number[];
+  chartNumericAxisScreenXs: () => number[];
+  chartCategoryScreenYs: () => number[];
 }
 
 export interface MeasureReport {
@@ -198,7 +200,11 @@ function boot() {
   const scene = new THREE.Scene();
   const cssScene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
-  const stops = worldMod.build(scene, deck.slides.length, { seed: hashSeed(deck.meta.title) });
+  const chartStopMask = deck.slides.map((s) => isChartSlide(s));
+  const stops = worldMod.build(scene, deck.slides.length, {
+    seed: hashSeed(deck.meta.title),
+    chartStopMask,
+  });
   const chartHosts = stops.map((stop) => {
     const host = new ChartHost();
     if (stop.chartMount) host.attach(stop.chartMount);
@@ -340,7 +346,10 @@ function boot() {
     const host = chartHosts[index];
     if (!host || !stop?.chartMount || !isChartSlide(slide)) return;
     if (!host.getRoot()) {
-      host.setSlide(slide, stop.accent ?? 0x6ee7ff, testMode || reducedMotion);
+      host.setSlide(slide, stop.accent ?? 0x6ee7ff, testMode || reducedMotion, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
     }
   }
 
@@ -520,27 +529,58 @@ function boot() {
     );
   }
 
-  function chartCategoryScreenXs(): number[] {
+  function chartNumericAxisScreenXs(): number[] {
     const root = chartHosts[slideIndex]?.getRoot();
     if (!root) return [];
     const vw = window.innerWidth;
     const pairs: { i: number; x: number }[] = [];
     root.traverse((o) => {
-      const idx = o.userData.chartCategoryIndex;
+      const idx = o.userData.chartNumericAxisIndex;
       if (typeof idx !== "number") return;
       const v = new THREE.Vector3();
       o.getWorldPosition(v);
       v.project(camera);
       pairs.push({ i: idx, x: (v.x * 0.5 + 0.5) * vw });
     });
-    const byIndex = new Map<number, number>();
+    return [...pairs]
+      .sort((a, b) => a.i - b.i)
+      .map((e) => e.x);
+  }
+
+  function categoryScreenPairs(): { i: number; x: number; y: number }[] {
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!root) return [];
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pairs: { i: number; x: number; y: number }[] = [];
+    root.traverse((o) => {
+      const idx = o.userData.chartCategoryIndex;
+      if (typeof idx !== "number") return;
+      const v = new THREE.Vector3();
+      o.getWorldPosition(v);
+      v.project(camera);
+      pairs.push({
+        i: idx,
+        x: (v.x * 0.5 + 0.5) * vw,
+        y: (-v.y * 0.5 + 0.5) * vh,
+      });
+    });
+    const byIndex = new Map<number, { x: number; y: number }>();
     for (const p of pairs) {
       const prev = byIndex.get(p.i);
-      if (prev === undefined || p.x < prev) byIndex.set(p.i, p.x);
+      if (!prev || p.x < prev.x) byIndex.set(p.i, { x: p.x, y: p.y });
     }
     return [...byIndex.entries()]
       .sort((a, b) => a[0] - b[0])
-      .map((e) => e[1]);
+      .map((e) => ({ i: e[0], x: e[1].x, y: e[1].y }));
+  }
+
+  function chartCategoryScreenXs(): number[] {
+    return categoryScreenPairs().map((p) => p.x);
+  }
+
+  function chartCategoryScreenYs(): number[] {
+    return categoryScreenPairs().map((p) => p.y);
   }
 
   function sampleTransitionFrame(): TransitionFrameSample {
@@ -1481,6 +1521,8 @@ function boot() {
     scrubFlight,
     sampleTransitionFrame,
     chartCategoryScreenXs,
+    chartNumericAxisScreenXs,
+    chartCategoryScreenYs,
   };
 
   window.addEventListener("keydown", (e) => {

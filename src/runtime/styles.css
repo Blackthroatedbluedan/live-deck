@@ -398,6 +398,19 @@ body {
   max-width: 6.5rem;
 }
 
+.chart-funnel-label {
+  white-space: nowrap;
+  max-width: none;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.chart-pie-label {
+  white-space: nowrap;
+  max-width: 9rem;
+  font-size: clamp(13px, 3.2vw, 17px);
+}
+
 .chart-3d-label-wrap,
 .chart-timeline-event {
   max-width: 5.25rem;

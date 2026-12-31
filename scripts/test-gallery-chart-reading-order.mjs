@@ -70,10 +70,40 @@ for (const vp of [
   for (let i = 0; i < deck.slides.length; i++) {
     const slide = deck.slides[i];
     if (!CHART_TYPES.has(slide?.type)) continue;
-    const n = categoryCount(slide);
-    if (n < 2) continue;
     await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx), i);
     await page.waitForTimeout(120);
+
+    if (slide?.type === "scatter") {
+      const xs = await page.evaluate(() => window.__LIVE_DECK__.chartNumericAxisScreenXs());
+      if (xs.length < 2) {
+        throw new Error(`${vp.name} scatter: expected numeric axis ticks`);
+      }
+      for (let k = 0; k < xs.length - 1; k++) {
+        if (!(xs[k] < xs[k + 1] - 0.5)) {
+          throw new Error(
+            `${vp.name} scatter: tick ${k} x ${xs[k]} >= tick ${k + 1} x ${xs[k + 1]}`,
+          );
+        }
+      }
+      continue;
+    }
+
+    const n = categoryCount(slide);
+    if (n < 2) continue;
+
+    if (slide?.type === "timeline" && vp.width < 420) {
+      const ys = await page.evaluate(() => window.__LIVE_DECK__.chartCategoryScreenYs());
+      if (ys.length < 2) continue;
+      for (let k = 0; k < ys.length - 1; k++) {
+        if (!(ys[k] < ys[k + 1] - 1)) {
+          throw new Error(
+            `${vp.name} timeline slide ${i + 1}: event ${k} y ${ys[k]} >= ${ys[k + 1]} (${k + 1})`,
+          );
+        }
+      }
+      continue;
+    }
+
     const xs = await page.evaluate(() => window.__LIVE_DECK__.chartCategoryScreenXs());
     if (xs.length < 2) continue;
     for (let k = 0; k < xs.length - 1; k++) {

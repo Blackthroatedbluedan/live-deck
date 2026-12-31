@@ -3,7 +3,16 @@ import type { z } from "zod";
 import type { timelineChartSchema } from "../../schema/chart-slides.js";
 import { colorAt } from "./theme.js";
 import type { CardSpec } from "./chart-card-space.js";
-import { CHART_FLOOR_Y, CHART_PLOT_H, CHART_W, make3dLabel, makeBarMesh, makeSolidMesh } from "./chart-scene.js";
+import {
+  CHART_FLOOR_Y,
+  CHART_PLOT_H,
+  CHART_W,
+  chartXSpan01,
+  make3dLabel,
+  makeBarMesh,
+  makeSolidMesh,
+  tagCategoryIndex,
+} from "./chart-scene.js";
 
 type TimelineSlide = z.infer<typeof timelineChartSchema>;
 
@@ -39,10 +48,9 @@ function buildTimelineLandscape(
   compact = false,
 ): void {
   const n = slide.events.length;
-  const span = CHART_W * 0.82;
-  const axisY = CHART_FLOOR_Y + 0.32;
-  const x0 = -span / 2;
-  const x1 = span / 2;
+  const axisY = CHART_FLOOR_Y + 0.34;
+  const x0 = chartXSpan01(1) * 0.91;
+  const x1 = chartXSpan01(0) * 0.91;
 
   root.add(
     new THREE.Line(
@@ -55,16 +63,20 @@ function buildTimelineLandscape(
   );
 
   slide.events.forEach((ev, i) => {
-    const x = x0 + (i / Math.max(n - 1, 1)) * span;
+    const x = chartXSpan01(i / Math.max(n - 1, 1)) * 0.91;
     const col = colorAt(i, undefined, accent);
-    const tick = makeBarMesh(0.08, 0.26, 0.18, col);
-    tick.position.set(x, axisY + 0.13, 0);
-    tagMarker(tick);
-    root.add(tick);
-    growBar(tick);
+    const pillarH = compact ? 0.42 : 0.58;
+    const pillar = makeBarMesh(0.2, pillarH, 0.24, col);
+    pillar.position.set(x, axisY + pillarH / 2, 0);
+    tagMarker(pillar);
+    tagCategoryIndex(pillar, i);
+    root.add(pillar);
+    growBar(pillar);
 
-    const orb = makeSolidMesh(new THREE.SphereGeometry(0.09, 14, 14), col, { chartBar: true });
-    orb.position.set(x, axisY + 0.3, 0.06);
+    const orb = makeSolidMesh(new THREE.SphereGeometry(compact ? 0.12 : 0.15, 18, 18), col, {
+      chartBar: true,
+    });
+    orb.position.set(x, axisY + pillarH + 0.1, 0.08);
     tagMarker(orb);
     root.add(orb);
 
@@ -72,15 +84,16 @@ function buildTimelineLandscape(
     if (yearTxt) {
       const yr = make3dLabel(yearTxt, "category", 12);
       yr.element.classList.add("chart-3d-label-lg", "chart-timeline-year");
-      yr.center.set(0.5, 0);
-      yr.position.set(x, axisY - 0.22, 0.06);
+      yr.center.set(0.5, 1);
+      yr.position.set(x, axisY - 0.24, 0.08);
+      tagCategoryIndex(yr, i);
       root.add(yr);
     }
 
-    const above = compact ? true : i % 2 === 0;
+    const above = i % 2 === 0;
     const titleY = above
-      ? axisY + (compact ? 0.48 : 0.78)
-      : axisY - (compact ? 0.52 : 0.78);
+      ? axisY + pillarH + (compact ? 0.62 : 0.88)
+      : axisY - (compact ? 0.38 : 0.58);
     const val = make3dLabel(ev.label, "category", compact ? 10 : 11);
     val.element.classList.add("chart-3d-label-wrap", "chart-timeline-event", "chart-3d-label-lg");
     val.center.set(0.5, above ? 0 : 1);
@@ -88,13 +101,11 @@ function buildTimelineLandscape(
     root.add(val);
 
     if (!compact) {
-      const anchorY = above ? axisY + 0.38 : axisY - 0.05;
       root.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(x, axisY + (above ? 0.36 : -0.02), 0.05),
-            new THREE.Vector3(x, anchorY, 0.08),
-            new THREE.Vector3(x, titleY + (above ? -0.08 : 0.08), 0.1),
+            new THREE.Vector3(x, axisY + pillarH + 0.12, 0.06),
+            new THREE.Vector3(x, titleY + (above ? -0.06 : 0.06), 0.1),
           ]),
           lineMat(),
         ),
@@ -113,9 +124,9 @@ function buildTimelinePortrait(
   const yTop = CHART_FLOOR_Y + PLOT * 0.96;
   const yBot = CHART_FLOOR_Y + 0.1;
   const rowH = (yTop - yBot) / Math.max(n, 1);
-  const axisX = -CHART_W * 0.12;
-  const yearX = -CHART_W / 2 + 0.55;
-  const titleX = axisX + 0.65;
+  const axisX = chartXSpan01(0.12);
+  const yearX = chartXSpan01(0.08);
+  const titleX = chartXSpan01(0.42);
 
   const axisSpine = makeBarMesh(0.05, yTop - yBot, 0.06, 0x475569);
   axisSpine.position.set(axisX, (yTop + yBot) / 2, -0.03);
@@ -136,8 +147,9 @@ function buildTimelinePortrait(
     const y = yTop - (i + 0.5) * rowH;
     const col = colorAt(i, undefined, accent);
     const pillar = makeBarMesh(0.14, rowH * 0.92, 0.18, col);
-    pillar.position.set(axisX + 0.12, y, 0);
+    pillar.position.set(axisX + 0.14, y, 0);
     tagMarker(pillar);
+    tagCategoryIndex(pillar, i);
     root.add(pillar);
     growBar(pillar);
 

@@ -54,7 +54,7 @@ export interface WorldModule {
   build(
     scene: THREE.Scene,
     stopCount: number,
-    options?: { seed?: number },
+    options?: { seed?: number; chartStopMask?: boolean[] },
   ): WorldStop[];
 
   tick?(elapsed: number, stops: WorldStop[], ctx: WorldTickContext): void;

@@ -21,6 +21,8 @@ export const darkSpaceWorld: WorldModule = {
 
   build(scene, stopCount, options = {}) {
     const seed = options.seed ?? 42;
+    const chartStopMask = options.chartStopMask ?? [];
+    const CHART_STAGE_CLEAR_R = 5.4;
     const rng = mulberry32(seed);
     env = {};
 
@@ -76,6 +78,15 @@ export const darkSpaceWorld: WorldModule = {
       decor.name = "stop-decor";
       decor.position.set(2.6, -0.25, -0.85);
       decor.scale.setScalar(0.92);
+      if (chartStopMask[i]) {
+        const planar = Math.hypot(decor.position.x, decor.position.z);
+        if (planar < CHART_STAGE_CLEAR_R) {
+          const push = CHART_STAGE_CLEAR_R / Math.max(planar, 0.15);
+          decor.position.x *= push;
+          decor.position.z *= push;
+        }
+        decor.position.y = Math.min(decor.position.y, -0.85);
+      }
       group.add(decor);
       buildStopStructure(decor, kind, color, scale, rng);
 
