@@ -629,6 +629,18 @@ export function buildChart3D(
         }
       };
 
+      const opaqueGaugeCharge = (mesh: THREE.Mesh) => {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m instanceof THREE.MeshStandardMaterial) {
+            m.opacity = 1;
+            m.transparent = false;
+            m.depthWrite = true;
+            m.depthTest = true;
+          }
+        }
+      };
+
       const track = makeSolidMesh(
         new THREE.TorusGeometry(R, 0.09, 20, 96, sweep),
         0x3d4f66,
@@ -644,6 +656,7 @@ export function buildChart3D(
         colorAt(0, undefined, accent),
         { chartBar: true },
       );
+      opaqueGaugeCharge(valueArc);
       tuneGaugeMat(valueArc, -4, -4);
       valueArc.rotation.z = startAng + (sweep * t) / 2;
       valueArc.position.set(cx, cy, 0.12);
