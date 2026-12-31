@@ -132,9 +132,6 @@ export function make3dLabel(
   el.textContent = text;
   el.dataset.layoutId = `3d-${kind}-${text.slice(0, 12)}`;
   el.dataset.layoutPriority = String(priority);
-  if (kind === "value" || kind === "category") {
-    el.dataset.chartDataLabel = "1";
-  }
   const obj = new CSS2DObject(el);
   obj.center.set(0.5, kind === "value" ? 1 : 0);
   return obj;

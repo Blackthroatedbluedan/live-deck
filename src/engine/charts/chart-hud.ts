@@ -1,6 +1,5 @@
 import type { ChartSlide } from "../../schema/chart-slides.js";
 import { isChartSlide } from "../../schema/chart-slides.js";
-import { colorAt, colorToCssHex } from "./theme.js";
 
 function esc(s: string): string {
   return s
@@ -82,15 +81,9 @@ export interface BarRaceHudState {
   progress: number;
 }
 
-export interface ChartHudOptions {
-  piePortraitLegend?: boolean;
-  accent?: number;
-}
-
 export function renderChartHud(
   slide: ChartSlide,
   race?: BarRaceHudState,
-  options?: ChartHudOptions,
 ): string {
   if (!isChartSlide(slide)) return "";
   const hero = chartHeroValue(slide);
@@ -123,21 +116,6 @@ export function renderChartHud(
   if (side) {
     parts.push(`<aside class="chart-side-panel" ${attr("chart-side-panel", 8)}>${side}</aside>`);
   }
-
-  if (options?.piePortraitLegend && slide.type === "pie") {
-    const accent = options.accent ?? 0x6ee7ff;
-    const total = slide.slices.reduce((a, s) => a + s.value, 0);
-    const rows = slide.slices
-      .map((s, i) => {
-        const hex = colorToCssHex(colorAt(i, s.color, accent));
-        return `<li><span class="chart-pie-legend-swatch" style="background:${esc(hex)}"></span><span>${esc(s.label)}</span><strong>${esc(((s.value / total) * 100).toFixed(0))}%</strong></li>`;
-      })
-      .join("");
-    parts.push(
-      `<ul class="chart-pie-legend" ${attr("chart-pie-legend", 9)}>${rows}</ul>`,
-    );
-  }
-
   parts.push("</div>");
   return parts.join("");
 }

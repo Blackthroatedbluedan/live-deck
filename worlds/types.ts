@@ -40,8 +40,6 @@ export interface WorldTickContext {
   flying: boolean;
   flightProgress: number;
   transition: "warp" | "fly";
-  /** Active slide is a data chart (freeze panel mount bob). */
-  chartSlide?: boolean;
   warp?: { progress: number; streak: number };
 }
 

@@ -23,14 +23,11 @@ const FOV_DEG = 40;
 const FIT_CAMERA = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.05, 280);
 
 export function chartContentWorldBox(chartRoot: THREE.Object3D): THREE.Box3 {
-  const content = chartRoot.getObjectByName("chart-card-content");
   const box = new THREE.Box3();
-  const root = content ?? chartRoot;
-  root.updateWorldMatrix(true, true);
-  root.traverse((o) => {
+  chartRoot.updateWorldMatrix(true, true);
+  chartRoot.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     if (o.userData.excludeBounds) return;
-    if (o.userData.chartCardBounds) return;
     box.expandByObject(o);
   });
   if (!box.isEmpty()) {
@@ -147,7 +144,7 @@ function fitCameraDistance(
   const fovRad = (FOV_DEG * Math.PI) / 180;
   const availW = 1 - margins.left - margins.right;
   const availH = 1 - margins.top - margins.bottom;
-  const fill = Math.min(availW, availH) * (layout.cameraFill ?? 0.55);
+  const fill = Math.min(availW, availH) * 0.55;
   let dist = radius / (Math.tan(fovRad / 2) * Math.max(fill, 0.28));
   dist *= 0.92;
 
@@ -166,10 +163,7 @@ function fitCameraDistance(
   }
 
   if (layout.barRace) {
-    dist *= viewport.height < 460 ? 1.38 : 1.08;
-  }
-  if (layout.pie) {
-    dist *= 0.88;
+    dist *= viewport.height < 460 ? 1.48 : 1.18;
   }
 
   return dist;
