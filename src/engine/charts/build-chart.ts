@@ -293,9 +293,9 @@ export function buildChart3D(
     case "pie": {
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
-      const R = PLOT * 0.58;
-      const inner = slide.donut ? R * 0.46 : 0;
-      const pieY = CHART_FLOOR_Y + PLOT * 0.48;
+      const R = PLOT * 0.62;
+      const inner = slide.donut ? R * 0.44 : 0;
+      const pieY = CHART_FLOOR_Y + PLOT * 0.52;
       const lineMat = new THREE.LineBasicMaterial({
         color: 0xe2e8f0,
         transparent: true,
@@ -354,8 +354,8 @@ export function buildChart3D(
         pieMount.add(mesh);
 
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
-        const innerR = R * 0.94;
-        const outerR = R + 1.42 + (i % 2) * 0.14;
+        const innerR = R * 0.96;
+        const outerR = R + 1.75 + (i % 2) * 0.16;
         const sx = ox + Math.cos(mid) * innerR;
         const sz = oz + Math.sin(mid) * innerR;
         const lx = ox + Math.cos(mid) * outerR;
@@ -371,7 +371,7 @@ export function buildChart3D(
         );
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
-        lb.position.set(lx + Math.cos(mid) * 0.22, 0.2, lz + Math.sin(mid) * 0.22);
+        lb.position.set(lx + Math.cos(mid) * 0.34, 0.22, lz + Math.sin(mid) * 0.34);
         pieMount.add(lb);
 
         ang += sweep;
