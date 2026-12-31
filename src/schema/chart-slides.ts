@@ -1,0 +1,201 @@
+import { z } from "zod";
+
+const chartBase = {
+  id: z.string().optional(),
+  notes: z.string().optional(),
+  fragment: z.boolean().optional(),
+  transition: z.enum(["warp", "fly"]).optional(),
+  title: z.string().optional(),
+  subtitle: z.string().optional(),
+};
+
+const seriesPointSchema = z.object({
+  label: z.string(),
+  value: z.number(),
+  color: z.string().optional(),
+});
+
+export const tableChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("table"),
+  headers: z.array(z.string()).min(1),
+  rows: z.array(z.array(z.union([z.string(), z.number()]))).min(1),
+});
+
+export const timelineChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("timeline"),
+  events: z
+    .array(
+      z.object({
+        label: z.string(),
+        detail: z.string().optional(),
+        year: z.union([z.string(), z.number()]).optional(),
+      }),
+    )
+    .min(2),
+});
+
+export const processChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("process"),
+  steps: z
+    .array(
+      z.object({
+        title: z.string(),
+        detail: z.string().optional(),
+      }),
+    )
+    .min(2),
+});
+
+export const comparisonChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("comparison"),
+  items: z
+    .array(
+      z.object({
+        label: z.string(),
+        value: z.number(),
+        note: z.string().optional(),
+      }),
+    )
+    .min(2),
+});
+
+export const barChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("bar"),
+  variant: z.enum(["grouped", "stacked"]).default("grouped"),
+  categories: z.array(z.string()).min(1),
+  series: z
+    .array(
+      z.object({
+        name: z.string(),
+        values: z.array(z.number()),
+        color: z.string().optional(),
+      }),
+    )
+    .min(1),
+  yLabel: z.string().optional(),
+  xLabel: z.string().optional(),
+});
+
+export const lineAreaChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("line-area"),
+  labels: z.array(z.string()).min(2),
+  series: z
+    .array(
+      z.object({
+        name: z.string(),
+        values: z.array(z.number()),
+        color: z.string().optional(),
+      }),
+    )
+    .min(1),
+  fill: z.boolean().default(true),
+});
+
+export const pieChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("pie"),
+  donut: z.boolean().default(false),
+  slices: z.array(seriesPointSchema).min(2),
+});
+
+export const waterfallChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("waterfall"),
+  steps: z
+    .array(
+      z.object({
+        label: z.string(),
+        value: z.number(),
+        subtotal: z.boolean().optional(),
+      }),
+    )
+    .min(2),
+});
+
+export const scatterChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("scatter"),
+  points: z
+    .array(
+      z.object({
+        x: z.number(),
+        y: z.number(),
+        z: z.number().optional(),
+        label: z.string().optional(),
+      }),
+    )
+    .min(3),
+  xLabel: z.string().optional(),
+  yLabel: z.string().optional(),
+});
+
+export const funnelChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("funnel"),
+  stages: z.array(seriesPointSchema).min(2),
+});
+
+export const gaugeChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("gauge"),
+  value: z.number(),
+  min: z.number().default(0),
+  max: z.number().default(100),
+  unit: z.string().optional(),
+  label: z.string().optional(),
+});
+
+const raceFrameSchema = z.object({
+  time: z.string(),
+  entries: z.array(seriesPointSchema).min(2),
+});
+
+export const barRaceChartSchema = z.object({
+  ...chartBase,
+  type: z.literal("bar-race"),
+  frames: z.array(raceFrameSchema).min(2),
+  /** Playback duration for full race when not in test mode. */
+  durationMs: z.number().min(2000).default(14000),
+  /** Test / reduced-motion: freeze on last frame. */
+  autoplay: z.boolean().default(true),
+});
+
+export const chartSlideSchemas = [
+  tableChartSchema,
+  timelineChartSchema,
+  processChartSchema,
+  comparisonChartSchema,
+  barChartSchema,
+  lineAreaChartSchema,
+  pieChartSchema,
+  waterfallChartSchema,
+  scatterChartSchema,
+  funnelChartSchema,
+  gaugeChartSchema,
+  barRaceChartSchema,
+] as const;
+
+export type ChartSlide = z.infer<(typeof chartSlideSchemas)[number]>;
+
+export function isChartSlide(slide: { type: string }): slide is ChartSlide {
+  return [
+    "table",
+    "timeline",
+    "process",
+    "comparison",
+    "bar",
+    "line-area",
+    "pie",
+    "waterfall",
+    "scatter",
+    "funnel",
+    "gauge",
+    "bar-race",
+  ].includes(slide.type);
+}

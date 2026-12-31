@@ -18,6 +18,8 @@ export interface WorldStop {
   group?: THREE.Group;
   /** Parent for the slide holo-panel in world space. */
   panelMount?: THREE.Group;
+  /** WebGL chart geometry for data slides. */
+  chartMount?: THREE.Group;
   /** Accent color for this stop. */
   accent?: number;
 }
@@ -38,6 +40,8 @@ export interface WorldTickContext {
   flying: boolean;
   flightProgress: number;
   transition: "warp" | "fly";
+  /** Active slide is a data chart (freeze panel mount bob). */
+  chartSlide?: boolean;
   warp?: { progress: number; streak: number };
 }
 

@@ -1,4 +1,5 @@
 import type { Deck, Slide } from "../schema/deck.js";
+import { isChartSlide } from "../schema/chart-slides.js";
 import { renderRichText } from "./rich-text.js";
 
 export interface SlideRenderState {
@@ -11,6 +12,7 @@ function attr(id: string, priority: number): string {
 }
 
 export function renderSlideHtml(slide: Slide, state: SlideRenderState): string {
+  if (isChartSlide(slide)) return "";
   const parts: string[] = [];
   const frag = state.fragmentStep;
 

@@ -50,6 +50,27 @@ body {
   pointer-events: none;
 }
 
+@media (max-width: 480px) {
+  .holo-panel-outer {
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+    backdrop-filter: none;
+  }
+
+  .holo-panel-inner {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  .slide-title .holo-panel-inner {
+    background: linear-gradient(165deg, rgba(8, 10, 22, 0.96), rgba(5, 6, 14, 0.94));
+  }
+
+  .slide-title h1 {
+    -webkit-text-fill-color: var(--text);
+    color: var(--text);
+    background: none;
+  }
+}
+
 .holo-panel-outer {
   pointer-events: auto;
   border-radius: 14px;
@@ -88,10 +109,19 @@ body {
 
 .slide-title h1 {
   font-size: clamp(1.45rem, 5.5vw, 2.35rem);
+  color: var(--text);
   background: linear-gradient(120deg, var(--text), var(--accent));
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .slide-title h1 {
+    -webkit-text-fill-color: unset;
+    color: var(--text);
+    background: none;
+  }
 }
 
 .badge {
@@ -214,6 +244,265 @@ body {
 .footnote {
   color: var(--muted);
   font-size: clamp(14px, 2vw, 0.9rem);
+}
+
+.chart-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  display: none;
+  padding: clamp(12px, 3vw, 28px);
+  box-sizing: border-box;
+}
+
+.chart-hud.visible {
+  display: block;
+}
+
+.chart-hud-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-hero {
+  position: absolute;
+  top: clamp(8px, 2vh, 20px);
+  left: clamp(8px, 2vw, 20px);
+  max-width: min(52%, 22rem);
+  z-index: 2;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85);
+}
+
+.chart-hero-value {
+  font-size: clamp(2.2rem, 8vw, 3.6rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #f8fafc;
+  letter-spacing: -0.03em;
+}
+
+.chart-hero-title {
+  margin: 0.2em 0 0.08em;
+  font-size: clamp(1.05rem, 3.2vw, 1.45rem);
+  font-weight: 650;
+  color: #e8edf7;
+}
+
+.chart-hero-sub {
+  margin: 0;
+  font-size: clamp(13px, 2.4vw, 0.95rem);
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.chart-side-panel {
+  position: absolute;
+  top: clamp(48px, 12vh, 100px);
+  right: clamp(8px, 2vw, 20px);
+  width: min(26%, 14rem);
+  max-height: 55%;
+  overflow: auto;
+  background: rgba(4, 8, 18, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 0.45rem 0.55rem;
+  backdrop-filter: blur(6px);
+  font-size: clamp(12px, 2vw, 13px);
+}
+
+.chart-side-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.chart-side-table th,
+.chart-side-table td {
+  text-align: left;
+  padding: 0.25em 0.35em;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.chart-race-ui {
+  position: absolute;
+  top: clamp(8px, 2vh, 18px);
+  right: clamp(8px, 2vw, 20px);
+  width: min(36%, 16rem);
+  text-align: right;
+  z-index: 2;
+}
+
+.chart-race-period {
+  font-size: clamp(1.35rem, 4.5vw, 2rem);
+  font-weight: 750;
+  color: #f8fafc;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
+}
+
+.chart-race-progress {
+  height: 4px;
+  margin-top: 0.45rem;
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.chart-race-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+}
+
+.chart-race-replay {
+  pointer-events: auto;
+  margin-top: 0.35rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(8, 12, 24, 0.65);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.15em 0.5em;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.chart-2d-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.chart-3d-label {
+  font-family: var(--font);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+  max-width: 7.5rem;
+}
+
+.chart-3d-label-value {
+  color: #ffffff;
+  font-size: clamp(15px, 4.1vw, 21px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chart-3d-label-category {
+  color: #f8fafc;
+  font-size: clamp(14px, 3.6vw, 18px);
+  font-weight: 700;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  max-width: 12rem;
+}
+
+.chart-3d-label-wrap,
+.chart-timeline-event {
+  max-width: 9rem;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  line-height: 1.2;
+  font-size: clamp(14px, 3.6vw, 16px);
+  font-weight: 700;
+}
+
+.chart-timeline-event.chart-3d-label-lg {
+  max-width: 7.5rem;
+  font-size: clamp(15px, 3.8vw, 19px);
+}
+
+.chart-3d-label-axis {
+  color: #94a3b8;
+  font-size: clamp(12px, 1.9vw, 14px);
+  font-weight: 600;
+}
+
+.chart-3d-label-lg.chart-3d-label-category,
+.chart-pie-callout {
+  font-size: clamp(16px, 4.2vw, 22px);
+  max-width: 9.5rem;
+}
+
+.chart-pie-legend-mode .chart-pie-callout {
+  visibility: hidden !important;
+  pointer-events: none;
+}
+
+.chart-pie-legend {
+  list-style: none;
+  margin: 0.65rem 0 0;
+  padding: 0 0.5rem 0.5rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: clamp(13px, 3.4vw, 16px);
+}
+
+.chart-pie-legend li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-pie-legend-swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 2px;
+}
+
+.chart-3d-label-lg.chart-3d-label-value {
+  font-size: clamp(17px, 4.6vw, 25px);
+}
+
+.chart-3d-label-lg.chart-3d-label-axis,
+.chart-scatter-axis {
+  color: #cbd5e1;
+  font-size: clamp(14px, 2.6vw, 19px);
+  font-weight: 700;
+}
+
+@media (max-width: 480px) {
+  .chart-side-panel {
+    top: auto;
+    bottom: clamp(10px, 2.5vh, 22px);
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-height: 22%;
+    z-index: 5;
+  }
+
+  .chart-pie-legend-mode .chart-pie-legend {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: clamp(10px, 2.5vh, 22px);
+    top: auto;
+    margin: 0;
+    max-height: 20%;
+    overflow: auto;
+    background: rgba(4, 8, 18, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 10px;
+    z-index: 5;
+  }
+
+  .chart-pie-legend-mode .chart-hero {
+    max-width: 68%;
+  }
+
+  .chart-race-ui {
+    width: auto;
+    left: 8px;
+    right: 8px;
+  }
 }
 
 .btn-row {

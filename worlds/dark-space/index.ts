@@ -53,12 +53,19 @@ export const darkSpaceWorld: WorldModule = {
       const panelMount = new THREE.Group();
       group.add(panelMount);
 
+      const chartMount = new THREE.Group();
+      chartMount.name = "chart-mount";
+      chartMount.position.set(0, -0.15, 0.5);
+      chartMount.scale.setScalar(0.48);
+      chartMount.quaternion.copy(group.quaternion).invert();
+      group.add(chartMount);
+
       const backdrop = new THREE.Mesh(
         new THREE.CircleGeometry(1.35, 48),
         new THREE.MeshBasicMaterial({
           color: 0x02040c,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.52,
           depthWrite: false,
         }),
       );
@@ -83,6 +90,7 @@ export const darkSpaceWorld: WorldModule = {
         bounds,
         group,
         panelMount,
+        chartMount,
         accent: color,
       });
     }
@@ -132,11 +140,14 @@ export const darkSpaceWorld: WorldModule = {
       const pulse = active ? 1 : 0.55;
       const decor = g.getObjectByName("stop-decor");
       const mount = stops[i]?.panelMount;
-      if (active && decor && !ctx.flying) {
+      if (decor) {
+        decor.visible = active && !ctx.chartSlide;
+      }
+      if (active && decor?.visible && !ctx.flying) {
         decor.rotation.y = t * 0.14 + i * 0.9;
         decor.rotation.x = Math.sin(t * 0.45 + i) * 0.06;
       }
-      if (active && mount && !ctx.flying) {
+      if (active && mount && !ctx.flying && !ctx.chartSlide) {
         mount.position.y = Math.sin(t * 0.55 + i * 1.1) * 0.06;
         mount.position.x = Math.cos(t * 0.38 + i) * 0.04;
       } else if (mount) {

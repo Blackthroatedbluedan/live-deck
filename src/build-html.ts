@@ -34,6 +34,7 @@ export function buildHtml(deckPath: string, options: BuildHtmlOptions): string {
   <div id="app">
     <div id="canvas-host"></div>
     <div id="css-host" aria-live="polite"></div>
+    <div id="chart-hud" class="chart-hud" aria-live="polite"></div>
     <div id="progress" style="width:0%"></div>
     <div id="hud" aria-live="polite">1 / 1</div>
     <button type="button" id="notes-toggle" aria-label="Toggle speaker notes">Notes</button>
