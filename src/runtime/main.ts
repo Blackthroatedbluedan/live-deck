@@ -867,16 +867,16 @@ function boot() {
     const shortAxis = Math.min(vw, vh);
     const panelShortPx = Math.min(box.width, box.height);
     const shortFrac = panelShortPx / Math.max(shortAxis, 1);
-    const sizeOk =
-      vw < 420
-        ? shortFrac >= 0.2 &&
-          shortFrac <= 0.75 &&
-          widthFrac >= 0.28 &&
-          heightFrac >= 0.1
-        : shortFrac >= 0.26 &&
-          shortFrac <= 0.66 &&
-          widthFrac >= 0.34 &&
-          heightFrac >= 0.12;
+    const phoneViewport = Math.min(vw, vh) < 420;
+    const sizeOk = phoneViewport
+      ? shortFrac >= 0.2 &&
+        shortFrac <= 0.75 &&
+        widthFrac >= 0.28 &&
+        heightFrac >= 0.1
+      : shortFrac >= 0.26 &&
+        shortFrac <= 0.66 &&
+        widthFrac >= 0.34 &&
+        heightFrac >= 0.12;
     const areaFrac = (box.width * box.height) / Math.max(vw * vh, 1);
     const worldVisibleOk = areaFrac <= 0.7;
     const centered =
@@ -896,7 +896,8 @@ function boot() {
     if (minFontPx > 200) minFontPx = 16;
 
     return {
-      visibilityOk: onScreen && centered && sizeOk && minFontPx >= (vw < 420 ? 12 : 14),
+      visibilityOk:
+        onScreen && centered && sizeOk && minFontPx >= (phoneViewport ? 12 : 14),
       worldVisibleOk,
       panelWidthFrac: widthFrac,
       panelAreaFrac: areaFrac,
