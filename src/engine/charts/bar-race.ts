@@ -18,15 +18,14 @@ import {
   chartCardContentRoot,
   countCardDataLabels,
   createChartCardRoot,
+  centerPlotContentVertically,
   fitLegacyPlotIntoCard,
   stampCardLabelFonts,
 } from "./chart-card-shell.js";
 
 type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
-const RACE_ROWS = 5;
-const RACE_PLOT_H = CHART_PLOT_H * 0.9;
-const SLOT_H = RACE_PLOT_H / RACE_ROWS;
+const RACE_PLOT_H = CHART_PLOT_H * 0.88;
 const RACE_BASE_Y = CHART_FLOOR_Y + 0.08;
 /** Left edge of every bar — common baseline at stage left. */
 const LEFT_BASE = -CHART_W / 2 + 0.06;
@@ -58,23 +57,26 @@ export function buildBarRace(
   addCardLights(cardRoot);
   const content = chartCardContentRoot(cardRoot);
   const root = new THREE.Group();
-  root.position.y = -0.32;
   const slots = new Map<string, BarSlot>();
 
   const frames = slide.frames;
+  const labelSet = new Set<string>();
+  frames.forEach((f) => f.entries.forEach((e) => labelSet.add(e.label)));
+  const raceRows = Math.min(5, Math.max(labelSet.size, 1));
+  const slotH = RACE_PLOT_H / raceRows;
   const colorByLabel = new Map<string, number>();
   frames[0]!.entries.forEach((e, i) => colorByLabel.set(e.label, colorAt(i, e.color, accent)));
 
   const raceState = { period: frames[0]!.time, progress: 0 };
   const barDepth = 0.72;
-  const barH = SLOT_H * 0.88;
+  const barH = slotH * 0.86;
 
   function ensureSlot(label: string): BarSlot {
     let slot = slots.get(label);
     if (slot) return slot;
     const color = colorByLabel.get(label) ?? accent;
     const bar = makeBarMesh(0.4, barH, barDepth, color);
-    bar.position.set(LEFT_BASE + 0.2, RACE_BASE_Y + SLOT_H / 2, 0);
+    bar.position.set(LEFT_BASE + 0.2, RACE_BASE_Y + slotH / 2, 0);
     root.add(bar);
     const nameLabel = make3dLabel(label, "category", 11);
     tagLargeLabel(nameLabel.element);
@@ -126,11 +128,11 @@ export function buildBarRace(
       const prev = map.get(e.label) ?? e.value;
       map.set(e.label, prev + (e.value - prev) * (f1 === f0 ? 0 : t));
     }
-    const ranked = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, RACE_ROWS);
+    const ranked = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, raceRows);
     ranked.forEach(([label, value], rank) => {
       const slot = ensureSlot(label);
       slot.display = value;
-      slot.targetY = RACE_BASE_Y + (RACE_ROWS - 1 - rank) * SLOT_H + SLOT_H / 2;
+      slot.targetY = RACE_BASE_Y + (raceRows - 1 - rank) * slotH + slotH / 2;
       layoutSlot(slot, value);
       slot.mesh.visible = true;
     });
@@ -173,6 +175,7 @@ export function buildBarRace(
   };
 
   fitLegacyPlotIntoCard(content, root, spec);
+  centerPlotContentVertically(content, spec);
   stampCardLabelFonts(cardRoot, spec, viewport);
 
   return {

@@ -70,13 +70,39 @@ export function addCardLights(cardRoot: THREE.Group): void {
 }
 
 /** Mount legacy (CHART_W) geometry into the card plot (design units, +y = up). */
+const _localBox = new THREE.Box3();
+
+/** Portrait-only: lift plot content slightly within the plot band (keeps geometry inside card tests). */
+export function centerPlotContentVertically(content: THREE.Group, spec: CardSpec): void {
+  if (!spec.portrait) return;
+  const plot = cardPlotRect(spec);
+  const plotH = plot.bottom - plot.top;
+  _localBox.makeEmpty();
+  content.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.userData.chartBar) {
+      _localBox.expandByObject(o);
+    }
+  });
+  if (_localBox.isEmpty()) return;
+  const c = _localBox.getCenter(new THREE.Vector3());
+  const targetY = plotH * 0.48;
+  let dy = (targetY - c.y) * 0.45;
+  const pad = plotH * 0.08;
+  dy = Math.max(dy, pad - _localBox.min.y);
+  dy = Math.min(dy, plotH - pad - _localBox.max.y);
+  const u2w = content.scale.y || 1;
+  if (dy > plotH * 0.015) {
+    content.position.y += dy * u2w;
+  }
+}
+
 export function fitLegacyPlotIntoCard(content: THREE.Group, legacyPlot: THREE.Group, spec: CardSpec): void {
   const plot = cardPlotRect(spec);
   const plotW = plot.right - plot.left;
   const plotH = plot.bottom - plot.top;
   const s = Math.min(plotW / CHART_W, (plotH * 0.88) / CHART_PLOT_H);
   legacyPlot.scale.setScalar(s);
-  const floorY = plotH * 0.04;
+  const floorY = spec.portrait ? plotH * 0.1 : plotH * 0.04;
   legacyPlot.position.set(plotW / 2, floorY - CHART_FLOOR_Y * s, 0);
   content.add(legacyPlot);
 }

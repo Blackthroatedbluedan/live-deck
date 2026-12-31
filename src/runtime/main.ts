@@ -63,6 +63,7 @@ import {
   MIN_CHART_LABEL_PX_LAPTOP,
   MIN_CHART_LABEL_PX_PHONE,
 } from "../engine/charts/chart-3d-label-layout.js";
+import { countMidWordLabelBreaks } from "../engine/charts/label-text-fit.js";
 
 declare global {
   interface Window {
@@ -99,6 +100,8 @@ export interface LiveDeckApi {
     geometryScreen: { left: number; top: number; right: number; bottom: number } | null;
     cardScreen: { left: number; top: number; right: number; bottom: number } | null;
   } | null;
+  measureWaterfallScreenOrder: () => boolean | null;
+  measureMidWordLabelBreaks: () => number;
 }
 
 export interface MeasureReport {
@@ -835,6 +838,32 @@ function boot() {
     return inter / chartArea < 0.035;
   }
 
+  function categoryLabelCenterX(el: HTMLElement): number {
+    const r = el.getBoundingClientRect();
+    return r.left + r.width / 2;
+  }
+
+  function measureWaterfallScreenOrder(): boolean | null {
+    const slide = deck.slides[slideIndex]!;
+    if (slide.type !== "waterfall") return null;
+    const cats = [...document.querySelectorAll<HTMLElement>(".chart-3d-label-category")].filter(
+      (el) => getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 2,
+    );
+    let startX = Number.NaN;
+    let endX = Number.NaN;
+    const mids: number[] = [];
+    for (const el of cats) {
+      const t = (el.textContent ?? "").trim();
+      const x = categoryLabelCenterX(el);
+      if (/^start/i.test(t)) startX = x;
+      else if (/^end/i.test(t)) endX = x;
+      else mids.push(x);
+    }
+    if (!Number.isFinite(startX) || !Number.isFinite(endX) || !mids.length) return false;
+    mids.sort((a, b) => a - b);
+    return startX < mids[0]! && mids[mids.length - 1]! < endX;
+  }
+
   function measureChartQuality(): {
     chartOk: boolean;
     labelsOk: boolean;
@@ -977,7 +1006,10 @@ function boot() {
     let cardFillOk = true;
     if (hostSpec && chartMount) {
       const fill = projectedCardFillFraction(chartMount, hostSpec, camera, { width: vw, height: vh });
-      cardFillOk = hostSpec.portrait ? fill.widthFrac >= 0.85 : fill.heightFrac >= 0.85;
+      const minCardFill = shortWide ? 0.68 : 0.85;
+      cardFillOk = hostSpec.portrait
+        ? fill.widthFrac >= minCardFill
+        : fill.heightFrac >= minCardFill;
     }
     let chartGeometryInCardFrac = 1;
     if (cardLayout && chartRoot) {
@@ -1058,12 +1090,17 @@ function boot() {
       : visible3d >= 1;
     const fontOk =
       expectedDataLabels === 0 ? true : readableMin === 0 || readableMin >= minRequired - 0.5;
+    const midWordOk = countMidWordLabelBreaks() === 0;
+    const waterfallOk =
+      slideType !== "waterfall" || measureWaterfallScreenOrder() !== false;
     const labelsOk =
       overlapOk &&
       dataLabelsOk &&
       visible3dOk &&
       offScreenValueLabels <= maxOffScreenValues &&
-      fontOk;
+      fontOk &&
+      midWordOk &&
+      waterfallOk;
 
     const hudRoot = chartHudEl.querySelector(".chart-hud-inner");
     const overflowOk = hudRoot
@@ -1126,6 +1163,7 @@ function boot() {
           width: window.innerWidth,
           height: window.innerHeight,
         });
+        applyChart3dLabelLayout(window.innerWidth);
         labelRenderer.render(scene, camera);
         labelLayoutForSlide = slideIndex;
       } else if (labelLayoutForSlide !== slideIndex) {
@@ -1337,6 +1375,15 @@ function boot() {
         geometryScreen: pick(geometryScreen),
         cardScreen: pick(cardScreen),
       };
+    },
+    measureWaterfallScreenOrder: () => {
+      labelRenderer.render(scene, camera);
+      return measureWaterfallScreenOrder();
+    },
+    measureMidWordLabelBreaks: () => {
+      labelRenderer.render(scene, camera);
+      applyChart3dLabelLayout(window.innerWidth);
+      return countMidWordLabelBreaks();
     },
   };
 

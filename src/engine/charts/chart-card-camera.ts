@@ -68,7 +68,8 @@ export function computeCardCameraPose(
   const size = worldBox.getSize(new THREE.Vector3());
   const availW = viewport.width * (1 - margins.left - margins.right);
   const availH = viewport.height * (1 - margins.top - margins.bottom);
-  const elev = (CARD_TILT_DEG * Math.PI) / 180;
+  const elevDeg = layout.elevationDeg ?? CARD_TILT_DEG;
+  const elev = (elevDeg * Math.PI) / 180;
   const fovRad = (FOV_DEG * Math.PI) / 180;
   const aspect = viewport.width / Math.max(viewport.height, 1);
   const distForW =

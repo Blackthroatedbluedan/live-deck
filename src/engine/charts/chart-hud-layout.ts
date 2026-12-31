@@ -43,7 +43,7 @@ export function chartHudLayoutFor(
     barRace: slide.type === "bar-race",
     pie: slide.type === "pie",
     timeline: slide.type === "timeline",
-    elevationDeg: slide.type === "pie" ? (portrait ? 24 : 32) : undefined,
+    elevationDeg: slide.type === "pie" ? (portrait ? 38 : 42) : undefined,
     cameraFill,
   };
 }
@@ -79,7 +79,7 @@ export function chartHudMargins(
       left: options.timeline ? 0.1 : 0.045,
       top: 0.11,
       right: options.timeline ? 0.1 : 0.045,
-      bottom: options.hasSidePanel ? 0.24 : 0.08,
+      bottom: options.hasSidePanel ? 0.32 : options.pie ? 0.22 : 0.08,
     };
   }
 

@@ -74,7 +74,8 @@ export function buildBarOnCard(
         content.add(mesh);
         growBar(mesh);
         const valLb = make3dLabel(String(v), "value", 9);
-        valLb.position.set(0, h / 2 + 0.14, 0);
+        valLb.center.set(1, 0.5);
+        valLb.position.set(w / 2 + 0.14 + si * 0.22, 0, DEPTH * 0.45 + si * 0.05);
         mesh.add(valLb);
         if (si === 0) {
           const catLb = make3dLabel(cat, "category", 8);

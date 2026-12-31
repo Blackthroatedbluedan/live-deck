@@ -396,15 +396,18 @@ body {
   color: #f8fafc;
   font-size: clamp(14px, 3.6vw, 18px);
   font-weight: 700;
-  white-space: normal;
-  word-break: break-word;
-  max-width: 6.5rem;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  max-width: 12rem;
 }
 
 .chart-3d-label-wrap,
 .chart-timeline-event {
-  max-width: 5.25rem;
-  white-space: normal;
+  max-width: 9rem;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
   line-height: 1.2;
   font-size: clamp(14px, 3.6vw, 16px);
   font-weight: 700;
@@ -468,11 +471,31 @@ body {
 @media (max-width: 480px) {
   .chart-side-panel {
     top: auto;
-    bottom: clamp(72px, 14vh, 110px);
-    right: 8px;
-    left: 8px;
+    bottom: clamp(10px, 2.5vh, 22px);
+    right: 10px;
+    left: 10px;
     width: auto;
-    max-height: 28%;
+    max-height: 22%;
+    z-index: 5;
+  }
+
+  .chart-pie-legend-mode .chart-pie-legend {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: clamp(10px, 2.5vh, 22px);
+    top: auto;
+    margin: 0;
+    max-height: 20%;
+    overflow: auto;
+    background: rgba(4, 8, 18, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 10px;
+    z-index: 5;
+  }
+
+  .chart-pie-legend-mode .chart-hero {
+    max-width: 68%;
   }
 
   .chart-race-ui {

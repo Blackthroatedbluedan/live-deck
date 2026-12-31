@@ -47,6 +47,19 @@ async function assertCurrentSlide(page, label, failures) {
       `${label} slide ${(await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) + 1} (${m.slideId}): chart failed and geometry in card ${geom.insideFrac.toFixed(3)}`,
     );
   }
+  if (m.slideId === "waterfall") {
+    const wf = await page.evaluate(() => window.__LIVE_DECK__.measureWaterfallScreenOrder());
+    if (wf === false) {
+      failures.push(`${label} slide waterfall: Start/delta/End x-order wrong`);
+    }
+  }
+  const midWord = await page.evaluate(() => window.__LIVE_DECK__.measureMidWordLabelBreaks());
+  if (midWord > 0) {
+    failures.push(
+      `${label} slide ${m.slideId}: ${midWord} label(s) with mid-word line break`,
+    );
+  }
+
   const idx = await page.evaluate(() => window.__LIVE_DECK__.currentIndex);
   if (idx === 0) {
     const titleOk = await page.evaluate(() => {

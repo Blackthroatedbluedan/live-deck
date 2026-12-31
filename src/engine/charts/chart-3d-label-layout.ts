@@ -1,5 +1,7 @@
 /** Shared 3D chart label rules — min readable size and non-overlapping layout. */
 
+import { applyLabelTextFit } from "./label-text-fit.js";
+
 export const MIN_CHART_LABEL_PX_PHONE = 13;
 export const MIN_CHART_LABEL_PX_LAPTOP = 15;
 
@@ -60,7 +62,38 @@ export function applyChart3dLabelLayout(viewportWidth: number): void {
     }
   }
 
-  if (cardMode) return;
+  if (cardMode) {
+    for (const el of nodes) {
+      if (el.classList.contains("chart-3d-label-value")) continue;
+      applyLabelTextFit(el, minPx);
+    }
+    const sorted = [...nodes].sort(
+      (a, b) => Number(b.dataset.layoutPriority ?? "0") - Number(a.dataset.layoutPriority ?? "0"),
+    );
+    const placed: DOMRect[] = [];
+    for (const el of sorted) {
+      let rect = el.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) continue;
+      let collides = placed.some((p) => rectsOverlap(rect, p));
+      if (collides && el.classList.contains("chart-timeline-event")) {
+        el.style.transform = "rotate(-36deg)";
+        el.style.transformOrigin = "center center";
+        rect = el.getBoundingClientRect();
+        collides = placed.some((p) => rectsOverlap(rect, p));
+      }
+      if (collides && el.classList.contains("chart-pie-callout")) {
+        el.style.transform = "rotate(-18deg)";
+        rect = el.getBoundingClientRect();
+        collides = placed.some((p) => rectsOverlap(rect, p));
+      }
+      if (collides && Number(el.dataset.layoutPriority ?? "0") < 11) {
+        el.style.visibility = "hidden";
+        continue;
+      }
+      placed.push(rect);
+    }
+    return;
+  }
 
   const sorted = [...nodes].sort(
     (a, b) => Number(b.dataset.layoutPriority ?? "0") - Number(a.dataset.layoutPriority ?? "0"),
