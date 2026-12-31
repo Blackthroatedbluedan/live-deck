@@ -58,6 +58,7 @@ import { getWorld } from "../engine/world-registry.js";
 import type { CameraPose } from "../../worlds/types.js";
 import {
   applyChart3dLabelLayout,
+  chartLabelEdgeClipCount,
   chartLabelOverlapCount,
   minChartLabelFontPx,
   MIN_CHART_LABEL_PX_LAPTOP,
@@ -102,6 +103,7 @@ export interface LiveDeckApi {
   } | null;
   measureWaterfallScreenOrder: () => boolean | null;
   measureMidWordLabelBreaks: () => number;
+  measureChartLabelEdgeClips: () => number;
 }
 
 export interface MeasureReport {
@@ -1078,7 +1080,20 @@ function boot() {
     const readableMin = Math.max(minFontPx > 200 ? 0 : minFontPx, engineMin);
     if (engineMin > 0) minFontPx = Math.min(minFontPx > 200 ? engineMin : minFontPx, engineMin);
     const overlapCount = chartLabelOverlapCount();
-    const overlapOk = overlapCount === 0 || (cardLayout && overlapCount <= 1);
+    const overlapOk = overlapCount === 0;
+    const geomCard = cardLayout
+      ? projectedGeometryInsideCardFrac(
+          chartHosts[slideIndex]!.getRoot(),
+          camera,
+          { width: vw, height: vh },
+        ).cardScreen
+      : null;
+    labelRenderer.render(scene, camera);
+    const edgeClips =
+      cardLayout && geomCard
+        ? chartLabelEdgeClipCount(geomCard, vw < 480 ? 8 : 6)
+        : 0;
+    const edgeClipOk = vw >= 480 || edgeClips === 0;
     const visibleDataLabels = visibleChartDataLabelCount({ width: vw, height: vh });
     const dataLabelsOk =
       expectedDataLabels === 0 ||
@@ -1095,6 +1110,7 @@ function boot() {
       slideType !== "waterfall" || measureWaterfallScreenOrder() !== false;
     const labelsOk =
       overlapOk &&
+      edgeClipOk &&
       dataLabelsOk &&
       visible3dOk &&
       offScreenValueLabels <= maxOffScreenValues &&
@@ -1384,6 +1400,18 @@ function boot() {
       labelRenderer.render(scene, camera);
       applyChart3dLabelLayout(window.innerWidth);
       return countMidWordLabelBreaks();
+    },
+    measureChartLabelEdgeClips: () => {
+      labelRenderer.render(scene, camera);
+      applyChart3dLabelLayout(window.innerWidth);
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      if (!spec) return 0;
+      const g = projectedGeometryInsideCardFrac(
+        chartHosts[slideIndex]!.getRoot(),
+        camera,
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      return chartLabelEdgeClipCount(g.cardScreen, window.innerWidth < 480 ? 8 : 6);
     },
   };
 

@@ -85,9 +85,9 @@ export function centerPlotContentVertically(content: THREE.Group, spec: CardSpec
   });
   if (_localBox.isEmpty()) return;
   const c = _localBox.getCenter(new THREE.Vector3());
-  const targetY = plotH * 0.48;
-  let dy = (targetY - c.y) * 0.45;
-  const pad = plotH * 0.08;
+  const targetY = plotH * 0.54;
+  let dy = targetY - c.y;
+  const pad = plotH * 0.06;
   dy = Math.max(dy, pad - _localBox.min.y);
   dy = Math.min(dy, plotH - pad - _localBox.max.y);
   const u2w = content.scale.y || 1;
@@ -100,10 +100,12 @@ export function fitLegacyPlotIntoCard(content: THREE.Group, legacyPlot: THREE.Gr
   const plot = cardPlotRect(spec);
   const plotW = plot.right - plot.left;
   const plotH = plot.bottom - plot.top;
-  const s = Math.min(plotW / CHART_W, (plotH * 0.88) / CHART_PLOT_H);
+  const inset = spec.portrait ? 0.78 : 1;
+  const s = Math.min(plotW / CHART_W, (plotH * 0.88) / CHART_PLOT_H) * inset;
   legacyPlot.scale.setScalar(s);
-  const floorY = spec.portrait ? plotH * 0.1 : plotH * 0.04;
-  legacyPlot.position.set(plotW / 2, floorY - CHART_FLOOR_Y * s, 0);
+  const floorY = spec.portrait ? plotH * 0.06 : plotH * 0.04;
+  const xShift = spec.portrait ? plotW * 0.05 : 0;
+  legacyPlot.position.set(plotW / 2 + xShift, floorY - CHART_FLOOR_Y * s, 0);
   content.add(legacyPlot);
 }
 

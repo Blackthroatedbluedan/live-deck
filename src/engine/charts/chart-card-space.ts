@@ -66,10 +66,10 @@ export function cardPlotRect(spec: CardSpec): {
   if (spec.portrait) {
     const hud = spec.portraitHudBand ?? 0;
     return {
-      left: 48,
-      top: Math.max(180, 220 - hud * 0.12),
-      right: spec.w - 48,
-      bottom: spec.h - 120 - hud,
+      left: 56,
+      top: 168,
+      right: spec.w - 56,
+      bottom: spec.h - 88 - hud,
     };
   }
   return { left: 64, top: 160, right: spec.w - 64, bottom: spec.h - 72 };

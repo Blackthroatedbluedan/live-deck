@@ -26,6 +26,8 @@ import {
   makeBarMesh,
   makeSolidMesh,
 } from "./chart-scene.js";
+import { createAnnularSectorParts } from "./pie-sector.js";
+import { emissiveMat } from "./theme.js";
 
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
@@ -120,22 +122,22 @@ export function buildChart3D(
         );
         orb.position.set(x, axisY + h + 0.14, 0.1);
         root.add(orb);
-        const above = i % 2 === 0;
         const yearTxt = ev.year ? String(ev.year) : "";
+        const yearLineY = axisY - 0.14;
         if (yearTxt) {
-          const yr = make3dLabel(yearTxt, "category", 9);
-          yr.element.classList.add("chart-3d-label-lg");
-          yr.position.set(x, axisY - (above ? 0.32 : 0.14), 0);
+          const yr = make3dLabel(yearTxt, "category", 12);
+          yr.element.classList.add("chart-3d-label-lg", "chart-timeline-year");
+          yr.center.set(0.5, 1);
+          yr.position.set(x, yearLineY, 0);
           root.add(yr);
         }
-        const val = make3dLabel(ev.label, "category", 11 - (i % 2));
+        const titleAboveYear = i % 2 === 0;
+        const val = make3dLabel(ev.label, "category", 11);
         val.element.classList.add("chart-3d-label-wrap", "chart-timeline-event", "chart-3d-label-lg");
-        const stack = i % 3;
-        val.center.set(0.5, above ? 0 : 1);
+        val.center.set(0.5, titleAboveYear ? 0 : 0);
         val.position.set(
           x,
-          axisY +
-            (above ? h + 0.58 + stack * 0.2 : -0.44 - stack * 0.16),
+          titleAboveYear ? axisY + h + 0.58 : yearLineY - 0.46,
           0.12,
         );
         root.add(val);
@@ -236,24 +238,22 @@ export function buildChart3D(
       const pieZ = 0.08;
       const lineMat = new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.9 });
       const pieCallouts = !spec.portrait;
+      const sliceDepth = 0.55;
       slide.slices.forEach((sl, i) => {
         const sweep = (Math.abs(sl.value) / total) * Math.PI * 2;
-        const shape = new THREE.Shape();
-        shape.absarc(0, 0, R, ang, ang + sweep, false);
-        if (inner > 0) {
-          const hole = new THREE.Path();
-          hole.absarc(0, 0, inner, ang + sweep, ang, true);
-          shape.holes.push(hole);
+        const col = colorAt(i, sl.color, accent);
+        const mat = emissiveMat(col, 1.15);
+        mat.side = THREE.DoubleSide;
+        const sliceGroup = new THREE.Group();
+        for (const geo of createAnnularSectorParts(R, inner, ang, sweep, sliceDepth)) {
+          const part = new THREE.Mesh(geo, mat);
+          part.userData.chartBar = true;
+          sliceGroup.add(part);
         }
-        const ext = new THREE.ExtrudeGeometry(shape, {
-          depth: 0.55,
-          bevelEnabled: false,
-        });
-        const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent), { chartBar: true });
-        mesh.position.set(0, pieCy, pieZ);
-        mesh.scale.z = 0.001;
-        animMeshes.push({ mesh, target: 1, axis: "z" });
-        root.add(mesh);
+        sliceGroup.position.set(0, pieCy, pieZ);
+        sliceGroup.scale.z = 0.001;
+        animMeshes.push({ mesh: sliceGroup as unknown as THREE.Mesh, target: 1, axis: "z" });
+        root.add(sliceGroup);
         const mid = ang + sweep / 2;
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
         const innerR = R * 0.92;
@@ -438,9 +438,11 @@ export function buildChart3D(
       const slabH = (PLOT * 0.86) / n;
       const gap = slabH * 0.06;
       const depth = 0.62;
+      const trackW = CHART_W * (spec.portrait ? 0.62 : 0.9);
+      const labelGutter = spec.portrait ? 1.15 : 0.55;
       let yTop = CHART_FLOOR_Y + PLOT * 0.88;
       stages.forEach((st, i) => {
-        const w = (st.value / max) * (CHART_W * 0.9);
+        const w = (st.value / max) * trackW;
         const h = slabH - gap;
         yTop -= h;
         const cy = yTop + h / 2;
@@ -451,12 +453,12 @@ export function buildChart3D(
         const lb = make3dLabel(st.label, "category", 11);
         lb.element.classList.add("chart-3d-label-lg");
         lb.center.set(1, 0.5);
-        lb.position.set(-w / 2 - 0.55, cy, depth / 2 + 0.08);
+        lb.position.set(-w / 2 - labelGutter, cy, depth / 2 + 0.08);
         root.add(lb);
         const val = make3dLabel(st.value.toLocaleString(), "value", 11);
         val.element.classList.add("chart-3d-label-lg");
         val.center.set(0, 0.5);
-        val.position.set(w / 2 + 0.5, cy, depth / 2 + 0.08);
+        val.position.set(w / 2 + labelGutter, cy, depth / 2 + 0.08);
         root.add(val);
       });
       break;

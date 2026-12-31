@@ -6,7 +6,7 @@ export const MIN_CHART_LABEL_PX_PHONE = 13;
 export const MIN_CHART_LABEL_PX_LAPTOP = 15;
 
 export const CHART_LABEL_OVERLAP_SEL =
-  ".chart-3d-label-value, .chart-3d-label-category, .chart-3d-label-axis, .chart-timeline-event, .chart-pie-callout";
+  ".chart-3d-label-value, .chart-3d-label-category, .chart-3d-label-axis, .chart-timeline-event, .chart-timeline-year, .chart-pie-callout";
 
 function minLabelPx(viewportWidth: number): number {
   return viewportWidth < 480 ? MIN_CHART_LABEL_PX_PHONE : MIN_CHART_LABEL_PX_LAPTOP;
@@ -143,6 +143,28 @@ export function minChartLabelFontPx(): number {
     if (!Number.isNaN(fs)) minPx = Math.min(minPx, fs);
   });
   return minPx > 200 ? 0 : minPx;
+}
+
+export function chartLabelEdgeClipCount(
+  cardScreen: { left: number; top: number; right: number; bottom: number } | null,
+  padPx = 6,
+): number {
+  if (!cardScreen) return 0;
+  let n = 0;
+  for (const el of document.querySelectorAll<HTMLElement>(CHART_LABEL_OVERLAP_SEL)) {
+    if (getComputedStyle(el).visibility === "hidden") continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    if (
+      r.left < cardScreen.left + padPx ||
+      r.right > cardScreen.right - padPx ||
+      r.top < cardScreen.top + padPx ||
+      r.bottom > cardScreen.bottom - padPx
+    ) {
+      n++;
+    }
+  }
+  return n;
 }
 
 export function chartLabelOverlapCount(): number {

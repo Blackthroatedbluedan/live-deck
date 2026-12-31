@@ -59,6 +59,12 @@ async function assertCurrentSlide(page, label, failures) {
       `${label} slide ${m.slideId}: ${midWord} label(s) with mid-word line break`,
     );
   }
+  if (label === "mobile-portrait") {
+    const clips = await page.evaluate(() => window.__LIVE_DECK__.measureChartLabelEdgeClips());
+    if (clips > 0) {
+      failures.push(`${label} slide ${m.slideId}: ${clips} label(s) clipped past card edge`);
+    }
+  }
 
   const idx = await page.evaluate(() => window.__LIVE_DECK__.currentIndex);
   if (idx === 0) {
