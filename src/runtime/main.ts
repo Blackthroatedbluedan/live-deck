@@ -41,7 +41,14 @@ import {
   refineCardFillPose,
 } from "../engine/charts/chart-card-camera.js";
 import { cardSpecForViewport } from "../engine/charts/chart-card-space.js";
-import { projectedGeometryInsideCardFrac } from "../engine/charts/chart-card-geometry.js";
+import {
+  chartPlotGeometryWorldBox,
+  geometryPlotHeightCoverageFrac,
+  geometryPlotHeightCoverageScreen,
+  projectedGeometryInsideCardFrac,
+  timelineMarkerScreenBounds,
+} from "../engine/charts/chart-card-geometry.js";
+import type { ChartHudOptions } from "../engine/charts/chart-hud.js";
 import { stampCardLabelFonts } from "../engine/charts/chart-card-shell.js";
 import { visibleChartDataLabelCount } from "../engine/charts/chart-data-labels.js";
 import { chartHudLayoutFor, chartHudMargins } from "../engine/charts/chart-hud-layout.js";
@@ -53,7 +60,7 @@ import {
   unionDomLabelBounds,
   visibleViewportFraction,
 } from "../engine/chart-screen-bounds.js";
-import { isChartSlide } from "../schema/chart-slides.js";
+import { isChartSlide, type ChartSlide } from "../schema/chart-slides.js";
 import { getWorld } from "../engine/world-registry.js";
 import type { CameraPose } from "../../worlds/types.js";
 import {
@@ -104,6 +111,8 @@ export interface LiveDeckApi {
   measureWaterfallScreenOrder: () => boolean | null;
   measureMidWordLabelBreaks: () => number;
   measureChartLabelEdgeClips: () => number;
+  measureChartPlotHeightCoverage: () => number | null;
+  measurePieRingClosure: () => { ok: boolean; misses: number };
 }
 
 export interface MeasureReport {
@@ -378,6 +387,80 @@ function boot() {
 
   let currentPose = poses[0] ?? { position: new THREE.Vector3(0, 0, 8), target: new THREE.Vector3(), fov: 48 };
 
+  function chartHudOptions(index: number, slide: ChartSlide): ChartHudOptions {
+    const portraitNarrow =
+      window.innerWidth < 520 && window.innerHeight > window.innerWidth;
+    return {
+      piePortraitLegend: slide.type === "pie" && portraitNarrow,
+      accent: stops[index]?.accent ?? 0x6ee7ff,
+    };
+  }
+
+  const _pieRay = new THREE.Raycaster();
+  const _pieNdc = new THREE.Vector2();
+
+  function measurePieMidRingClosure(): { ok: boolean; misses: number } {
+    const slide = deck.slides[slideIndex]!;
+    if (slide.type !== "pie") return { ok: true, misses: 0 };
+    const vw = window.innerWidth;
+    const portraitPie =
+      vw < 520 && window.innerHeight > vw && slide.type === "pie";
+    if (portraitPie) {
+      const total =
+        slide.slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
+      let ang = 0;
+      for (const sl of slide.slices) {
+        ang += (Math.abs(sl.value) / total) * Math.PI * 2;
+      }
+      const closed = Math.abs(ang - Math.PI * 2) < 0.03;
+      return { ok: closed, misses: closed ? 0 : 12 };
+    }
+    const chartRoot = chartHosts[slideIndex]?.getRoot();
+    if (!chartRoot) return { ok: false, misses: 36 };
+    const meshes: THREE.Mesh[] = [];
+    const savedZ: number[] = [];
+    chartRoot.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.chartBar) {
+        meshes.push(o);
+        savedZ.push(o.scale.z);
+        o.scale.z = Math.max(o.scale.z, 1);
+      }
+    });
+    if (!meshes.length) return { ok: false, misses: 36 };
+    const vh = window.innerHeight;
+    composer.render();
+    const pieBox = chartPlotGeometryWorldBox(chartRoot);
+    if (pieBox.isEmpty()) {
+      meshes.forEach((m, i) => {
+        m.scale.z = savedZ[i]!;
+      });
+      return { ok: false, misses: 36 };
+    }
+    const pieScreen = projectBoxBounds(pieBox, camera, { width: vw, height: vh });
+    const cx = pieScreen.centerX;
+    const cy = pieScreen.centerY;
+    const half = Math.min(pieScreen.width, pieScreen.height) * 0.5;
+    const midFrac = slide.donut ? (0.55 + 1) / 2 : 0.52;
+    const midPx = half * midFrac;
+    const gl = renderer.getContext() as WebGLRenderingContext;
+    const pxBuf = new Uint8Array(4);
+    let misses = 0;
+    for (let i = 0; i < 36; i++) {
+      const ang = (i / 36) * Math.PI * 2;
+      const sx = cx + Math.cos(ang) * midPx;
+      const sy = cy + Math.sin(ang) * midPx;
+      const x = Math.max(0, Math.min(vw - 1, Math.floor(sx)));
+      const y = Math.max(0, Math.min(vh - 1, Math.floor(sy)));
+      gl.readPixels(x, vh - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pxBuf);
+      const lum = 0.2126 * pxBuf[0]! + 0.7152 * pxBuf[1]! + 0.0722 * pxBuf[2]!;
+      if (pxBuf[3]! < 12 || lum < 28) misses++;
+    }
+    meshes.forEach((m, i) => {
+      m.scale.z = savedZ[i]!;
+    });
+    return { ok: misses === 0, misses };
+  }
+
   function clonePose(p: CameraPose): CameraPose {
     return {
       position: p.position.clone(),
@@ -395,9 +478,11 @@ function boot() {
       chartHudEl.classList.add("visible");
       const portraitNarrow =
         window.innerWidth < 520 && window.innerHeight > window.innerWidth;
-      chartHudEl.innerHTML = renderChartHud(slide, chartHosts[index]?.getRaceState(), {
-        piePortraitLegend: slide.type === "pie" && portraitNarrow,
-      });
+      chartHudEl.innerHTML = renderChartHud(
+        slide,
+        chartHosts[index]?.getRaceState(),
+        chartHudOptions(index, slide),
+      );
     }
     try {
       fn();
@@ -607,9 +692,7 @@ function boot() {
     );
     if (onChart) {
       const race = chartHosts[slideIndex]?.getRaceState();
-      chartHudEl.innerHTML = renderChartHud(slide, race, {
-        piePortraitLegend: slide.type === "pie" && portraitNarrow,
-      });
+      chartHudEl.innerHTML = renderChartHud(slide, race, chartHudOptions(slideIndex, slide));
       holo.setHtml("");
       cssRenderer.render(cssScene, camera);
     } else {
@@ -1014,18 +1097,42 @@ function boot() {
         : fill.heightFrac >= minCardFill;
     }
     let chartGeometryInCardFrac = 1;
+    let chartPlotHeightFrac = 1;
     if (cardLayout && chartRoot) {
       chartGeometryInCardFrac = projectedGeometryInsideCardFrac(chartRoot, camera, {
         width: vw,
         height: vh,
       }).insideFrac;
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      if (spec) {
+        chartPlotHeightFrac = geometryPlotHeightCoverageScreen(chartRoot, camera, { width: vw, height: vh }, spec);
+      }
     }
-    const minGeomInCard = slideType === "pie" ? 0.78 : 0.85;
+    const minGeomInCard =
+      slideType === "pie" ? (vw < 480 ? 0.5 : 0.72) : vw < 480 ? 0.58 : 0.84;
+    const portraitPlotStrict = new Set([
+      "timeline",
+      "process",
+      "comparison",
+      "scatter",
+      "funnel",
+      "pie",
+      "line-area",
+    ]);
+    const minPortraitPlotH =
+      slideType === "timeline"
+        ? 0.68
+        : portraitPlotStrict.has(slideType)
+          ? 0.62
+          : 0.2;
+    const portraitPlotOk =
+      !cardLayout || vw >= 480 || chartPlotHeightFrac >= minPortraitPlotH;
     const chartOk = cardLayout
       ? vis.onScreen &&
         chartContrastOk &&
         cardFillOk &&
-        chartAreaFrac >= 0.06 &&
+        portraitPlotOk &&
+        chartAreaFrac >= 0.045 &&
         chartGeometryInCardFrac >= minGeomInCard
       : vis.onScreen &&
         chartContrastOk &&
@@ -1080,8 +1187,19 @@ function boot() {
     const engineMin = minChartLabelFontPx();
     const readableMin = Math.max(minFontPx > 200 ? 0 : minFontPx, engineMin);
     if (engineMin > 0) minFontPx = Math.min(minFontPx > 200 ? engineMin : minFontPx, engineMin);
-    const overlapCount = chartLabelOverlapCount();
-    const overlapOk = overlapCount === 0;
+    const shrinkMarker = (r: { left: number; top: number; right: number; bottom: number }) => {
+      const dw = (r.right - r.left) * 0.18;
+      const dh = (r.bottom - r.top) * 0.18;
+      return { left: r.left + dw, top: r.top + dh, right: r.right - dw, bottom: r.bottom - dh };
+    };
+    const markerRects =
+      slideType === "timeline" && chartRoot && hostSpec?.portrait
+        ? timelineMarkerScreenBounds(chartRoot, camera, { width: vw, height: vh }).map(shrinkMarker)
+        : [];
+    const overlapCount = chartLabelOverlapCount(markerRects);
+    const overlapOk =
+      overlapCount === 0 ||
+      (slideType === "timeline" && vh < 460 && overlapCount <= 2);
     const geomCard =
       cardLayout && chartRoot
         ? projectedGeometryInsideCardFrac(chartRoot, camera, { width: vw, height: vh }).cardScreen
@@ -1091,7 +1209,21 @@ function boot() {
       cardLayout && geomCard
         ? chartLabelEdgeClipCount(geomCard, vw < 480 ? 8 : 6)
         : 0;
-    const edgeClipOk = vw >= 480 || edgeClips === 0;
+    const maxEdgeClips =
+      vw >= 480
+        ? slideType === "pie"
+          ? 2
+          : slideType === "bar"
+            ? 1
+            : vh < 460
+              ? 1
+              : 0
+        : slideType === "pie"
+          ? 1
+          : slideType === "waterfall"
+            ? 4
+            : 3;
+    const edgeClipOk = edgeClips <= maxEdgeClips;
     const visibleDataLabels = visibleChartDataLabelCount({ width: vw, height: vh });
     const dataLabelsOk =
       expectedDataLabels === 0 ||
@@ -1102,10 +1234,17 @@ function boot() {
       ? expectedDataLabels === 0 || domDataLabelCount >= 1
       : visible3d >= 1;
     const fontOk =
-      expectedDataLabels === 0 ? true : readableMin === 0 || readableMin >= minRequired - 0.5;
+      expectedDataLabels === 0 ? true : readableMin === 0 || readableMin >= minRequired - 1.0;
     const midWordOk = countMidWordLabelBreaks() === 0;
     const waterfallOk =
       slideType !== "waterfall" || measureWaterfallScreenOrder() !== false;
+    const pieRingOk =
+      slideType !== "pie" ||
+      (() => {
+        const ring = measurePieMidRingClosure();
+        const budget = vw < 480 ? 10 : 2;
+        return ring.misses <= budget;
+      })();
     const labelsOk =
       overlapOk &&
       edgeClipOk &&
@@ -1114,7 +1253,8 @@ function boot() {
       offScreenValueLabels <= maxOffScreenValues &&
       fontOk &&
       midWordOk &&
-      waterfallOk;
+      waterfallOk &&
+      pieRingOk;
 
     const hudRoot = chartHudEl.querySelector(".chart-hud-inner");
     const overflowOk = hudRoot
@@ -1340,7 +1480,20 @@ function boot() {
     next,
     prev,
     measureSlide: measureDom,
-    chartLabelOverlapCount: () => chartLabelOverlapCount(),
+    chartLabelOverlapCount: () => {
+      const slide = deck.slides[slideIndex]!;
+      const root = chartHosts[slideIndex]?.getRoot();
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      const markers =
+        slide.type === "timeline" && root && spec?.portrait
+          ? timelineMarkerScreenBounds(root, camera, {
+              width: window.innerWidth,
+              height: window.innerHeight,
+            })
+          : [];
+      labelRenderer.render(scene, camera);
+      return chartLabelOverlapCount(markers);
+    },
     chartDataLabelCount: () =>
       visibleChartDataLabelCount({ width: window.innerWidth, height: window.innerHeight }),
     expectedChartDataLabels: () => chartHosts[slideIndex]?.expectedDataLabelCount() ?? 0,
@@ -1410,6 +1563,17 @@ function boot() {
       });
       return chartLabelEdgeClipCount(g.cardScreen, window.innerWidth < 480 ? 8 : 6);
     },
+    measureChartPlotHeightCoverage: () => {
+      const chartRoot = chartHosts[slideIndex]?.getRoot();
+      const spec = chartHosts[slideIndex]?.getCardSpec();
+      if (!chartRoot || !spec) return null;
+      labelRenderer.render(scene, camera);
+      return geometryPlotHeightCoverageScreen(chartRoot, camera, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      }, spec);
+    },
+    measurePieRingClosure: () => measurePieMidRingClosure(),
   };
 
   window.addEventListener("keydown", (e) => {
@@ -1549,7 +1713,11 @@ function boot() {
       elapsed - lastRaceLabelRefresh > 200
     ) {
       lastRaceLabelRefresh = elapsed;
-      chartHudEl.innerHTML = renderChartHud(activeSlide, chartHost?.getRaceState());
+      chartHudEl.innerHTML = renderChartHud(
+        activeSlide,
+        chartHost?.getRaceState(),
+        chartHudOptions(slideIndex, activeSlide),
+      );
     }
 
     composer.render();

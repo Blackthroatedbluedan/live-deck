@@ -85,7 +85,7 @@ export function centerPlotContentVertically(content: THREE.Group, spec: CardSpec
   });
   if (_localBox.isEmpty()) return;
   const c = _localBox.getCenter(new THREE.Vector3());
-  const targetY = plotH * 0.54;
+  const targetY = plotH * 0.5;
   let dy = targetY - c.y;
   const pad = plotH * 0.06;
   dy = Math.max(dy, pad - _localBox.min.y);
@@ -100,12 +100,19 @@ export function fitLegacyPlotIntoCard(content: THREE.Group, legacyPlot: THREE.Gr
   const plot = cardPlotRect(spec);
   const plotW = plot.right - plot.left;
   const plotH = plot.bottom - plot.top;
-  const inset = spec.portrait ? 0.78 : 1;
-  const s = Math.min(plotW / CHART_W, (plotH * 0.88) / CHART_PLOT_H) * inset;
-  legacyPlot.scale.setScalar(s);
-  const floorY = spec.portrait ? plotH * 0.06 : plotH * 0.04;
-  const xShift = spec.portrait ? plotW * 0.05 : 0;
-  legacyPlot.position.set(plotW / 2 + xShift, floorY - CHART_FLOOR_Y * s, 0);
+  if (spec.portrait) {
+    const sX = (plotW / CHART_W) * 0.9;
+    const sY = (plotH / CHART_PLOT_H) * 0.94;
+    legacyPlot.scale.set(sX, sY, (sX + sY) / 2);
+    legacyPlot.position.set(plotW / 2, -CHART_FLOOR_Y * sY, 0);
+  } else {
+    const scaleX = plotW / CHART_W;
+    const scaleY = (plotH * 0.96) / CHART_PLOT_H;
+    const s = Math.min(scaleX, scaleY);
+    legacyPlot.scale.setScalar(s);
+    const floorY = plotH * 0.035;
+    legacyPlot.position.set(plotW / 2, floorY - CHART_FLOOR_Y * s, 0);
+  }
   content.add(legacyPlot);
 }
 
@@ -149,7 +156,18 @@ export function stampCardLabelFonts(
     } else if (el.classList.contains("chart-3d-label-category")) {
       el.style.fontSize = `${pxCat}px`;
       el.style.lineHeight = "1.2";
-      el.style.maxWidth = `${FONT_U.category * 3.2}px`;
+      const plot = cardPlotRect(spec);
+      const plotW = plot.right - plot.left;
+      if (el.classList.contains("chart-portrait-category")) {
+        el.style.maxWidth = `${Math.min(plotW * 0.24, FONT_U.category * 3.4)}px`;
+        el.style.whiteSpace = "normal";
+        el.style.overflowWrap = "break-word";
+        el.style.wordBreak = "normal";
+        el.style.hyphens = "manual";
+        el.style.textAlign = "center";
+      } else {
+        el.style.maxWidth = `${FONT_U.category * 3.2}px`;
+      }
     } else if (el.classList.contains("chart-3d-label-axis")) {
       el.style.fontSize = `${pxAxis}px`;
     }

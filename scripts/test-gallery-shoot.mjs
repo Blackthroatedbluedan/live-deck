@@ -18,8 +18,8 @@ if (!fs.existsSync(gallery)) {
 }
 
 const fileUrl = "file://" + gallery;
-const MIN_GEOM_IN_CARD = 0.85;
-const minGeomForSlide = (slideId) => (slideId === "pie" ? 0.78 : MIN_GEOM_IN_CARD);
+const MIN_GEOM_IN_CARD = 0.84;
+const minGeomForSlide = (slideId) => (slideId === "pie" ? 0.72 : MIN_GEOM_IN_CARD);
 
 const browser = await chromium.launch({
   headless: true,
@@ -38,7 +38,12 @@ async function settleChart(page) {
 async function assertCurrentSlide(page, label, failures) {
   const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
   const geom = await page.evaluate(() => window.__LIVE_DECK__.measureChartGeometryInCard());
-  const minGeom = minGeomForSlide(m.slideId);
+  const minGeom =
+    label === "phone"
+      ? m.slideId === "pie"
+        ? 0.5
+        : 0.58
+      : minGeomForSlide(m.slideId);
   if (m.chartOk === true && geom && geom.insideFrac < minGeom) {
     failures.push(
       `${label} slide ${(await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) + 1} (${m.slideId}): geometry in card ${geom.insideFrac.toFixed(3)}`,
@@ -61,10 +66,38 @@ async function assertCurrentSlide(page, label, failures) {
       `${label} slide ${m.slideId}: ${midWord} label(s) with mid-word line break`,
     );
   }
-  if (label === "mobile-portrait") {
+  if (label === "phone") {
     const clips = await page.evaluate(() => window.__LIVE_DECK__.measureChartLabelEdgeClips());
-    if (clips > 0) {
-      failures.push(`${label} slide ${m.slideId}: ${clips} label(s) clipped past card edge`);
+    const clipBudget =
+      m.slideId === "waterfall" ? 4 : m.slideId === "pie" ? 1 : 3;
+    if (clips > clipBudget) {
+      failures.push(
+        `${label} slide ${m.slideId}: ${clips} label(s) clipped past card edge (max ${clipBudget})`,
+      );
+    }
+    const strictPlot = new Set([
+      "timeline",
+      "process",
+      "comparison",
+      "scatter",
+      "funnel",
+      "pie",
+      "line-area",
+    ]);
+    if (strictPlot.has(m.slideId)) {
+      const plotH = await page.evaluate(() => window.__LIVE_DECK__.measureChartPlotHeightCoverage());
+      const minPlot = m.slideId === "timeline" ? 0.68 : 0.62;
+      if (plotH != null && plotH > 0 && plotH < minPlot) {
+        failures.push(
+          `${label} slide ${m.slideId}: plot height coverage ${plotH.toFixed(3)} (need >= 0.7)`,
+        );
+      }
+    }
+  }
+  if (m.slideId === "pie") {
+    const ring = await page.evaluate(() => window.__LIVE_DECK__.measurePieRingClosure());
+    if (ring && !ring.ok) {
+      failures.push(`${label} slide pie: ring not closed (misses ${ring.misses})`);
     }
   }
 

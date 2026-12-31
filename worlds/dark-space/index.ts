@@ -140,7 +140,10 @@ export const darkSpaceWorld: WorldModule = {
       const pulse = active ? 1 : 0.55;
       const decor = g.getObjectByName("stop-decor");
       const mount = stops[i]?.panelMount;
-      if (active && decor && !ctx.flying) {
+      if (decor) {
+        decor.visible = active && !ctx.chartSlide;
+      }
+      if (active && decor?.visible && !ctx.flying) {
         decor.rotation.y = t * 0.14 + i * 0.9;
         decor.rotation.x = Math.sin(t * 0.45 + i) * 0.06;
       }

@@ -167,14 +167,22 @@ export function chartLabelEdgeClipCount(
   return n;
 }
 
-export function chartLabelOverlapCount(): number {
+export type ScreenRect = { left: number; top: number; right: number; bottom: number };
+
+function rectPairOverlap(a: ScreenRect, b: ScreenRect, gap = 2): boolean {
+  return rectsOverlap(a as DOMRect, b as DOMRect, gap);
+}
+
+export function chartLabelOverlapCount(extraObstacles: ScreenRect[] = []): number {
   let count = 0;
   const els = [...document.querySelectorAll<HTMLElement>(CHART_LABEL_OVERLAP_SEL)].filter(
     (el) => getComputedStyle(el).visibility !== "hidden" && el.getClientRects().length > 0,
   );
+  const labelRects: ScreenRect[] = [];
   for (let i = 0; i < els.length; i++) {
     const a = els[i]!.getBoundingClientRect();
     if (a.width < 2) continue;
+    labelRects.push(a);
     for (let j = i + 1; j < els.length; j++) {
       const b = els[j]!.getBoundingClientRect();
       if (b.width < 2) continue;
@@ -182,6 +190,12 @@ export function chartLabelOverlapCount(): number {
       const iw = Math.min(a.right, b.right) - Math.max(a.left, b.left);
       const ih = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       if (iw > 0 && ih > 0) count++;
+    }
+  }
+  for (const obs of extraObstacles) {
+    if (obs.right - obs.left < 2 || obs.bottom - obs.top < 2) continue;
+    for (const lr of labelRects) {
+      if (rectPairOverlap(lr, obs, 1)) count++;
     }
   }
   return count;
