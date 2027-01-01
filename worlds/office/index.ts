@@ -120,7 +120,11 @@ export const officeWorld: WorldModule = {
     }
     for (let i = 0; i < stops.length; i++) {
       const decor = stops[i]?.group?.getObjectByName("stop-decor");
-      if (decor) decor.visible = i === ctx.activeIndex && !ctx.chartSlide && !ctx.flying;
+      if (decor) {
+        const chartStop = stops[i]?.chartStop;
+        decor.visible =
+          i === ctx.activeIndex && !(chartStop && ctx.chartStageActive) && !ctx.flying;
+      }
     }
     void t;
   },

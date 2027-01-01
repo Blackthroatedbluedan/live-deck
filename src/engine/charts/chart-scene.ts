@@ -95,8 +95,15 @@ export function createChartStage(
   stage.add(backdrop);
 
   const grid = new THREE.GridHelper(STAGE_W + 0.4, 16, 0x4a7ab5, 0x1e3050);
-  grid.position.set(0, CHART_FLOOR_Y + 0.004, 0);
+  grid.position.set(0, CHART_FLOOR_Y - 0.006, 0);
+  grid.renderOrder = -2;
   grid.userData.excludeBounds = true;
+  const gridMats = Array.isArray(grid.material) ? grid.material : [grid.material];
+  for (const mat of gridMats) {
+    mat.depthWrite = false;
+    mat.transparent = true;
+    mat.opacity = 0.38;
+  }
   stage.add(grid);
 
   const rim = new THREE.LineSegments(

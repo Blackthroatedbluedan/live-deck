@@ -100,7 +100,10 @@ export const assemblyWorld: WorldModule = {
     for (let i = 0; i < stops.length; i++) {
       const g = stops[i]?.group;
       const decor = g?.getObjectByName("stop-decor");
-      if (decor) decor.visible = i === ctx.activeIndex && !ctx.chartSlide;
+      if (decor) {
+        const chartStop = stops[i]?.chartStop;
+        decor.visible = i === ctx.activeIndex && !(chartStop && ctx.chartStageActive);
+      }
     }
   },
 

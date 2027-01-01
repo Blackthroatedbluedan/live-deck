@@ -1,0 +1,79 @@
+meta:
+  title: Fairway Demo
+  subtitle: Fictional course analytics
+  world: golf
+
+slides:
+  - type: title
+    id: intro
+    title: Fairway Demo
+    subtitle: Charts on the green — all figures invented
+    badge: GOLF · DEMO
+
+  - type: bullets
+    id: agenda
+    title: Front nine narrative
+    bullets:
+      - Pace and pin positions by hole sector
+      - Water and bunker risk in dollars per round
+      - Closing race across fictional club brands
+
+  - type: bar
+    id: bar-grouped
+    title: Strokes gained by lie
+    variant: grouped
+    categories: [Tee, Fairway, Rough]
+    series:
+      - { name: AM, values: [2.1, 0.8, -0.4], color: "#6ee7ff" }
+      - { name: PM, values: [1.9, 1.0, -0.2], color: "#a78bfa" }
+
+  - type: pie
+    id: pie-mix
+    title: Maintenance mix
+    donut: true
+    slices:
+      - { label: Greens, value: 34 }
+      - { label: Fairways, value: 28 }
+      - { label: Bunkers, value: 18 }
+      - { label: Irrigation, value: 20 }
+
+  - type: waterfall
+    id: waterfall-round
+    title: Daily revenue bridge
+    steps:
+      - { label: Open, value: 120, subtotal: true }
+      - { label: Green fees, value: 48 }
+      - { label: Cart rent, value: 22 }
+      - { label: Weather, value: -15 }
+      - { label: Close, value: 0, subtotal: true }
+
+  - type: bar-race
+    id: brand-race
+    title: Fictional bag brand buzz
+    subtitle: Illustrative social mention index
+    durationMs: 14000
+    autoplay: true
+    frames:
+      - time: Week 1
+        entries:
+          - { label: PineCo, value: 38 }
+          - { label: Breeze, value: 42 }
+          - { label: Links+, value: 35 }
+          - { label: Dune, value: 29 }
+      - time: Week 2
+        entries:
+          - { label: PineCo, value: 44 }
+          - { label: Breeze, value: 46 }
+          - { label: Links+, value: 41 }
+          - { label: Dune, value: 33 }
+      - time: Week 3
+        entries:
+          - { label: PineCo, value: 51 }
+          - { label: Breeze, value: 48 }
+          - { label: Links+, value: 47 }
+          - { label: Dune, value: 40 }
+
+  - type: closing
+    id: close
+    title: Thanks for walking the course
+    subtitle: Rebuild with your own YAML — data stays local
