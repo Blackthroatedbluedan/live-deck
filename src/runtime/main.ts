@@ -1370,7 +1370,11 @@ function boot() {
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
     const min = golfChartWidthGateMin();
-    const phonePortrait = window.innerWidth < 420;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const shortWide = vh < 460 && vw > vh * 1.05;
+    if (shortWide) return;
+    const phonePortrait = vw < 420;
     const piePhone = slide.type === "pie" && phonePortrait;
     const widthMax =
       piePhone ? 0.6 : slide.type === "pie" ? 0.72 : phonePortrait ? 0.92 : 1.05;
