@@ -370,6 +370,7 @@ function boot() {
       if (o instanceof THREE.Mesh && o.geometry instanceof THREE.CircleGeometry) {
         o.visible = false;
       }
+      if (o instanceof THREE.LineSegments) o.visible = false;
     });
   }
 
@@ -1450,12 +1451,23 @@ function boot() {
         }
       }
     });
+    const slide = deck.slides[slideIndex]!;
     let minY = Infinity;
-    root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar) return;
-      const box = new THREE.Box3().setFromObject(o);
-      minY = Math.min(minY, box.min.y);
-    });
+    const groundMesh = (o: THREE.Object3D): o is THREE.Mesh =>
+      o instanceof THREE.Mesh && o.userData.chartBar === true;
+    if (slide.type === "waterfall") {
+      root.traverse((o) => {
+        if (!groundMesh(o) || !o.userData.waterfallSubtotal) return;
+        const box = new THREE.Box3().setFromObject(o);
+        minY = Math.min(minY, box.min.y);
+      });
+    } else {
+      root.traverse((o) => {
+        if (!groundMesh(o)) return;
+        const box = new THREE.Box3().setFromObject(o);
+        minY = Math.min(minY, box.min.y);
+      });
+    }
     if (!Number.isFinite(minY)) {
       return { minMeshWorldY: Infinity, referenceY: discTop, ok: true };
     }

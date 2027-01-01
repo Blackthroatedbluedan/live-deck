@@ -492,8 +492,8 @@ export function buildChart3D(
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const pad = 0.45;
           const slot = i % 4;
+          const pad = slot === 0 || slot === 2 ? 0.58 : 0.45;
           if (slot === 0) {
             lx = ox;
             lz = oz - (R + pad);
@@ -565,6 +565,7 @@ export function buildChart3D(
           const h = (running / scaleMax) * scaleH;
           const mesh = makeBarMesh(barW, h, CHART_D, colorAt(0, undefined, accent));
           mesh.position.x = x;
+          mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
           growBar(mesh);
@@ -582,6 +583,7 @@ export function buildChart3D(
           const h = (running / scaleMax) * scaleH;
           const mesh = makeBarMesh(barW, h, CHART_D, 0xffd54a);
           mesh.position.x = x;
+          mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
           growBar(mesh);
@@ -600,14 +602,18 @@ export function buildChart3D(
           const h = (Math.abs(delta) / scaleMax) * scaleH;
           const y0 = (base / scaleMax) * scaleH;
           const y1 = (running / scaleMax) * scaleH;
-          const floorY = Math.min(y0, y1);
           addConnector(prevX, x, CHART_FLOOR_Y + y0);
           const col = delta < 0 ? 0xff5c6a : 0x34d399;
-          const mesh = makeBarMesh(barW, Math.max(h, 0.14), CHART_D, col);
-          mesh.position.set(x, CHART_FLOOR_Y + floorY + Math.max(h, 0.14) / 2, 0);
+          const barH = Math.max(h, 0.14);
+          const mesh = makeBarMesh(barW, barH, CHART_D, col);
+          mesh.position.x = x;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
-          growBar(mesh);
+          if (delta < 0) {
+            growBar(mesh, "y", { base: CHART_FLOOR_Y + y0, down: true });
+          } else {
+            growBar(mesh, "y", { base: CHART_FLOOR_Y + y0, up: true });
+          }
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
           if (narrow) {
             const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
