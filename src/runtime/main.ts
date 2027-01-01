@@ -1597,10 +1597,12 @@ function boot() {
       };
     }
     registerPanelLayoutRects();
-    const m = layoutManager.measure(pw, ph, null);
     const shortWidePanel =
       window.innerHeight < 460 && window.innerWidth > window.innerHeight * 1.05;
-    const panelOverflowSlack = shortWidePanel ? 14 : 4;
+    const m = layoutManager.measure(pw, ph, null, {
+      safeSlack: shortWidePanel ? 18 : 0,
+    });
+    const panelOverflowSlack = shortWidePanel ? 20 : 4;
     const innerOverflow =
       holo.inner.scrollWidth > pw + panelOverflowSlack ||
       holo.inner.scrollHeight > ph + panelOverflowSlack;
