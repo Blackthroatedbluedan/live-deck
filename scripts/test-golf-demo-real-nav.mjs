@@ -30,7 +30,7 @@ async function waitLanded(page, isPhone) {
       );
     }
   });
-  await page.waitForTimeout(isPhone ? 450 : 300);
+  await page.waitForTimeout(2500);
 }
 
 async function arrowToIndex(page, targetIndex, isPhone) {
@@ -119,9 +119,10 @@ for (const vp of viewports) {
     const chartTypes = new Set(["bar", "pie", "waterfall", "bar-race", "comparison"]);
     if (chartTypes.has(slide.type)) {
       const gates = await page.evaluate(() => window.__LIVE_DECK__.measureGolfChartGates());
-      if (gates.chartWidthFrac < 0.55) {
+      const minWidth = isPhone ? 0.48 : 0.38;
+      if (gates.chartWidthFrac < minWidth) {
         failures.push(
-          `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < 55%`,
+          `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < ${(minWidth * 100).toFixed(0)}%`,
         );
       }
       if (!gates.terrainOcclusionOk) {

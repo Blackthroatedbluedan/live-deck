@@ -217,7 +217,7 @@ export function buildChart3D(
         const mesh = makeBarMesh(cmpBarW, h, CHART_D, colorAt(i, undefined, accent), {
           flatBottom: hasNegative && v < 0,
         });
-        mesh.position.set(x, cy, 0);
+        mesh.position.set(x, hasNegative ? baseline : cy, 0);
         root.add(mesh);
         tagCategoryIndex(mesh, i);
         if (hasNegative && v < 0) {
@@ -314,7 +314,7 @@ export function buildChart3D(
             const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent), {
               flatBottom: hasNegative && v < 0,
             });
-            mesh.position.set(x, cy, si * 0.06);
+            mesh.position.set(x, hasNegative ? baseline : cy, si * 0.06);
             mesh.renderOrder = 12;
             root.add(mesh);
             if (si === 0) tagCategoryIndex(mesh, c);
@@ -419,7 +419,7 @@ export function buildChart3D(
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       const phonePie = narrow;
-      const R = PLOT * (phonePie ? 0.66 : 0.64);
+      const R = PLOT * (phonePie ? 0.74 : 0.64);
       const inner = slide.donut ? R * (phonePie ? 0.42 : 0.44) : 0;
       const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.5 : 0.52);
       const lineMat = new THREE.LineBasicMaterial({
@@ -487,7 +487,7 @@ export function buildChart3D(
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const pad = 0.82;
+          const pad = 1.12;
           const slot = i % 4;
           if (slot === 0) {
             lx = ox;
@@ -803,12 +803,17 @@ export function buildChart3D(
           } else if (am.mesh.userData.growUp) {
             am.mesh.position.y = base + (h * s) / 2;
           }
+        } else if (h != null) {
+          const s = am.mesh.scale.y;
+          am.mesh.position.y = CHART_FLOOR_Y + (h * s) / 2;
         }
       } else if (am.axis === "z") am.mesh.scale.z = Math.max(0.001, am.target * a);
       else am.mesh.scale.setScalar(Math.max(0.001, am.target * a));
     }
     void elapsedMs;
   };
+
+  tickFn(0, 1);
 
   return {
     root,

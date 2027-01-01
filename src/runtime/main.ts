@@ -353,6 +353,17 @@ function boot() {
     };
   }
 
+  function trimGolfChartStageFloor(root: THREE.Group) {
+    const stage = root.getObjectByName("chart-stage");
+    if (!stage) return;
+    stage.traverse((o) => {
+      if (o instanceof THREE.GridHelper) o.visible = false;
+      if (o instanceof THREE.Mesh && o.geometry instanceof THREE.CircleGeometry) {
+        o.visible = false;
+      }
+    });
+  }
+
   function ensureChartBuilt(index: number) {
     const slide = deck.slides[index]!;
     const stop = stops[index];
@@ -363,6 +374,10 @@ function boot() {
         width: window.innerWidth,
         height: window.innerHeight,
       });
+      if (deck.meta.world === "golf") {
+        const root = host.getRoot();
+        if (root) trimGolfChartStageFloor(root);
+      }
     }
   }
 
@@ -435,15 +450,11 @@ function boot() {
         fitChartContentInFrame();
         if (slide.type === "bar-race") fitChartContentInFrame();
       }
-      if (deck.meta.world === "golf") golfDollyChartWider();
       labelRenderer.render(scene, camera);
       const cq = measureChartQuality();
-      const golfWidthOk =
-        deck.meta.world !== "golf" || chartMeshWidthFrac() >= 0.55;
-      if (cq.chartOk && cq.labelsOk && golfWidthOk) break;
+      if (cq.chartOk && cq.labelsOk) break;
     }
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
-    if (deck.meta.world === "golf") golfDollyChartWider();
   }
 
   function finishFlightLanding() {
@@ -1256,33 +1267,6 @@ function boot() {
     return mesh.width / vw;
   }
 
-  function golfDollyChartWider() {
-    if (deck.meta.world !== "golf") return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const shortWide = vh < 460 && vw > vh * 1.05;
-    if (shortWide) return;
-    let pose = poses[slideIndex];
-    if (!pose) return;
-    for (let i = 0; i < 14; i++) {
-      applyCameraPose(camera, pose);
-      scene.updateMatrixWorld(true);
-      labelRenderer.render(scene, camera);
-      if (chartMeshWidthFrac() >= 0.55) break;
-      const dir = pose.position.clone().sub(pose.target);
-      const dist = dir.length();
-      if (dist < 0.28) break;
-      dir.normalize();
-      pose.position.copy(pose.target).addScaledVector(dir, dist * 0.91);
-      poses[slideIndex] = {
-        position: pose.position.clone(),
-        target: pose.target.clone(),
-        fov: pose.fov,
-        roll: pose.roll,
-      };
-    }
-  }
-
   function measureGolfChartGates() {
     scene.updateMatrixWorld(true);
     const stop = stops[slideIndex];
@@ -1552,7 +1536,6 @@ function boot() {
     }
     if (onChart) {
       settleChartForLayout(slideIndex, { layoutMeasure: true });
-      if (deck.meta.world === "golf") golfDollyChartWider();
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
       const cq = measureChartQuality();

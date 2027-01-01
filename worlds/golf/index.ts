@@ -65,8 +65,7 @@ export const golfWorld: WorldModule = {
 
       const accent = PALETTE[i % PALETTE.length]!;
       if (isChart) {
-        addChartScoreboardPad(chartMount);
-        addChartStageGreen(group);
+        addChartScoreboardBackdrop(chartMount);
         addFlag(group, accent, i, { x: 2.4, z: -2.8 });
       }
       buildHoleScene(group, accent, rng, isChart, i);
@@ -202,20 +201,22 @@ function createSunGlow(): THREE.Group {
   return root;
 }
 
-function addChartScoreboardPad(chartMount: THREE.Group) {
+function addChartScoreboardBackdrop(chartMount: THREE.Group) {
   const pad = new THREE.Mesh(
-    new THREE.CircleGeometry(1.58, 48),
+    new THREE.PlaneGeometry(3.85, 4.35),
     new THREE.MeshBasicMaterial({
-      color: 0x04060c,
+      color: 0x0a1018,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.42,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
     }),
   );
-  pad.rotation.x = -Math.PI / 2;
-  pad.position.set(0, 0.04, -0.02);
-  pad.renderOrder = 6;
+  pad.name = "chart-scoreboard-backdrop";
+  pad.position.set(0, 1.02, -0.38);
+  pad.renderOrder = 4;
+  pad.userData.excludeBounds = true;
   chartMount.add(pad);
 }
 
@@ -287,31 +288,6 @@ function createRollingRough(
   return root;
 }
 
-function addChartStageGreen(group: THREE.Group) {
-  const lawn = new THREE.Mesh(
-    new THREE.CylinderGeometry(7.8, 8.2, 0.22, 36),
-    new THREE.MeshStandardMaterial({
-      color: 0x62a878,
-      roughness: 0.74,
-      emissive: 0x1e5030,
-      emissiveIntensity: 0.12,
-    }),
-  );
-  lawn.position.set(0, 0.14, 0.35);
-  lawn.userData.golfTerrain = false;
-  group.add(lawn);
-  const apron = new THREE.Mesh(
-    new THREE.BoxGeometry(18, 0.12, 14),
-    new THREE.MeshStandardMaterial({
-      color: 0x4da866,
-      roughness: 0.88,
-      emissive: 0x1a4028,
-      emissiveIntensity: 0.08,
-    }),
-  );
-  apron.position.set(0, 0.06, 2.8);
-  group.add(apron);
-}
 
 function createTreeLine(
   scene: THREE.Scene,
