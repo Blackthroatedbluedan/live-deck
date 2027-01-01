@@ -1097,7 +1097,7 @@ function boot() {
               shortWide &&
               screen.height < vh * 0.12;
             if (wideRaceTiny) zoom = 0.93;
-            else if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.08;
+            else if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.14;
             else if (clipX && screen.left < pad) zoom = 1.07;
             else zoom = 1.055;
           }
@@ -1386,8 +1386,10 @@ function boot() {
       offScreenValueLabels <= maxOffScreenValues;
 
     const hudRoot = chartHudEl.querySelector(".chart-hud-inner");
+    const hudOverflowSlack = slide.type === "bar-race" ? 16 : 4;
     const overflowOk = hudRoot
-      ? hudRoot.scrollWidth <= chartHudEl.clientWidth + 4 && hudRoot.scrollHeight <= chartHudEl.clientHeight + 4
+      ? hudRoot.scrollWidth <= chartHudEl.clientWidth + hudOverflowSlack &&
+        hudRoot.scrollHeight <= chartHudEl.clientHeight + hudOverflowSlack
       : true;
 
     return {
