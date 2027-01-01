@@ -1331,6 +1331,8 @@ function boot() {
     chartInsideFrac: number;
     chartAvailableAreaFrac: number;
     chartContrastOk: boolean;
+    chartWidthFrac: number;
+    terrainOcclusionOk: boolean;
     minFontPx: number;
     _screen?: MeasureReport["_screen"];
   } {
@@ -1348,6 +1350,8 @@ function boot() {
         chartInsideFrac: 0,
         chartAvailableAreaFrac: 0,
         chartContrastOk: false,
+        chartWidthFrac: 0,
+        terrainOcclusionOk: true,
         minFontPx: 0,
       };
     }
@@ -1364,6 +1368,8 @@ function boot() {
         chartInsideFrac: 0,
         chartAvailableAreaFrac: 0,
         chartContrastOk: false,
+        chartWidthFrac: 0,
+        terrainOcclusionOk: true,
         minFontPx: 0,
       };
     }
@@ -1380,6 +1386,8 @@ function boot() {
         chartInsideFrac: 0,
         chartAvailableAreaFrac: 0,
         chartContrastOk: false,
+        chartWidthFrac: 0,
+        terrainOcclusionOk: true,
         minFontPx: 0,
       };
     }

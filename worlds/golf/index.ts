@@ -104,6 +104,7 @@ export const golfWorld: WorldModule = {
     }
 
     scene.add(createRollingRough(courseLen, stopCount, rng, chartClearWorld));
+    createTreeLine(scene, stopCount, rng);
     addFairwayConnectors(scene, spine, chartClearWorld);
 
     return stops;
