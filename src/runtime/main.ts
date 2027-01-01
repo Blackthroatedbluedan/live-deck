@@ -5,7 +5,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Deck } from "../schema/deck.js";
 import { buildSegmentFlight, sampleSegmentFlight } from "../engine/camera-flight.js";
 import { easeInOutCubic, lerpCamera } from "../engine/camera-fit.js";
@@ -92,6 +92,8 @@ export interface LiveDeckApi {
   next: () => void;
   prev: () => void;
   measureSlide: () => MeasureReport;
+  /** Live camera pose, for checking that landings do not move the camera. */
+  cameraPose: () => { position: number[]; quaternion: number[]; fov: number };
   measureGolfChartGates: () => {
     chartWidthFrac: number;
     pieRingWidthFrac: number;
@@ -327,7 +329,9 @@ async function boot() {
     holo.setWorldScale(activeScale);
   }
 
+  const clock = new THREE.Clock();
   let idleTimeMs = 0;
+  let landedAtMs = 0;
 
   function applyStopCamera(index: number, timeMs = idleTimeMs) {
     const slide = deck.slides[index]!;
@@ -364,9 +368,12 @@ async function boot() {
         Math.cos(t * 0.27) * 0.12,
         Math.sin(t * 0.22) * 0.08,
       );
+      // The drift grows from nothing, so the camera does not jump when a flight ends.
+      const ease = THREE.MathUtils.smoothstep(timeMs - landedAtMs, 0, 2500);
+      drift.multiplyScalar(ease);
       applied.position.add(drift);
-      applied.target.x += Math.sin(t * 0.25) * 0.04;
-      applied.target.y += Math.cos(t * 0.33) * 0.03;
+      applied.target.x += Math.sin(t * 0.25) * 0.04 * ease;
+      applied.target.y += Math.cos(t * 0.33) * 0.03 * ease;
     }
     applyCameraPose(camera, applied);
     currentPose = applied;
@@ -429,29 +436,59 @@ async function boot() {
     }
   }
 
-  /** Build destination chart and bake its camera pose before the camera flight starts. */
+  /** Takes other charts' labels out of the page; the label renderer puts them back when they next show. */
+  function detachOtherChartLabels(index: number) {
+    chartHosts.forEach((host, i) => {
+      if (i === index) return;
+      host.setMountVisible(false);
+      host.getRoot()?.traverse((o) => {
+        if (o instanceof CSS2DObject) o.element.remove();
+      });
+    });
+  }
+
+  /**
+   * Build the chart at a stop and work out its final camera pose, framed as if already landed, so a
+   * flight ends exactly on it. The caller must sync the slide DOM afterwards.
+   */
   function bakeChartPoseForStop(index: number) {
     const slide = deck.slides[index]!;
     const stop = stops[index];
     if (!isChartSlide(slide) || !stop?.chartMount) {
       return;
     }
+    const before = { slideIndex, departingSlideIndex, flightProgress, pose: clonePose(currentPose) };
+    slideIndex = index;
+    departingSlideIndex = -1;
+    flightProgress = 1;
     ensureChartBuilt(index);
     const host = chartHosts[index]!;
+    detachOtherChartLabels(index);
+    host.setMountVisible(true);
+    host.setFade(1);
+    syncChartHudDom();
+    settleChartCamera();
+
+    ({ slideIndex, departingSlideIndex, flightProgress } = before);
+    applyCameraPose(camera, before.pose);
+    currentPose = before.pose;
     host.setMountVisible(false);
     host.setFade(0);
-    settleChartForLayout(index, { layoutMeasure: true });
+  }
 
-    const cameraBefore = clonePose(currentPose);
-    resetChartPoseFromLayout(index);
-    scene.updateMatrixWorld(true);
-    labelRenderer.render(scene, camera);
-    applyCameraPose(camera, cameraBefore);
-    currentPose = cameraBefore;
-    host.setMountVisible(false);
+  function buildFlightPath() {
+    if (!fromPose || !toPose) return;
+    const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
+    const fromStop = stops[flightFrom];
+    const toStop = stops[flightTo];
+    segmentPaths =
+      fromStop && toStop && worldMod.buildSegmentFlight
+        ? worldMod.buildSegmentFlight(fromPose, toPose, fromStop, toStop, { arcScale: arc })
+        : buildSegmentFlight(fromPose, toPose, { arcScale: arc });
   }
 
   function startFlight(from: number, to: number) {
+    resizeTween = 1;
     flightFrom = from;
     flightTo = to;
     flightMode = resolveTransition(deck, from, to);
@@ -461,13 +498,7 @@ async function boot() {
     bakeChartPoseForStop(to);
     toPose = clonePose(poses[to] ?? currentPose);
     flightProgress = testMode || reducedMotion ? 1 : 0;
-    const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
-    const fromStop = stops[from];
-    const toStop = stops[to];
-    segmentPaths =
-      fromStop && toStop && worldMod.buildSegmentFlight
-        ? worldMod.buildSegmentFlight(fromPose, toPose, fromStop, toStop, { arcScale: arc })
-        : buildSegmentFlight(fromPose, toPose, { arcScale: arc });
+    buildFlightPath();
     if (flightProgress >= 1) {
       applyCameraPose(camera, toPose);
       currentPose = clonePose(toPose);
@@ -480,8 +511,8 @@ async function boot() {
     }
   }
 
-  /** Pan/zoom chart camera to frame (same quality path as ?test=1 landing). */
-  function settleChartCameraAfterLanding() {
+  /** Pan/zoom the current chart's camera until the chart and its labels are framed. */
+  function settleChartCamera() {
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
     const shortWide =
@@ -516,9 +547,8 @@ async function boot() {
     chartHosts[slideIndex]?.setFade(1);
     chartHosts[dep]?.release();
     const slide = deck.slides[slideIndex]!;
-    if (isChartSlide(slide)) {
-      settleChartCameraAfterLanding();
-    } else {
+    landedAtMs = idleTimeMs;
+    if (!isChartSlide(slide)) {
       updateSlideDom();
       holo.element.style.opacity = "1";
       holo.setReveal(1, false, reducedMotion || testMode);
@@ -554,7 +584,10 @@ async function boot() {
     const slide = deck.slides[slideIndex]!;
     if (isChartSlide(slide)) {
       bakeChartPoseForStop(slideIndex);
-      if (!flying()) {
+      if (flying()) {
+        toPose = clonePose(poses[slideIndex]!);
+        buildFlightPath();
+      } else {
         applyCameraPose(camera, poses[slideIndex]!);
         currentPose = clonePose(poses[slideIndex]!);
         resizeFromPose = clonePose(currentPose);
@@ -591,7 +624,7 @@ async function boot() {
       return pose;
     }
     if (segmentPaths) {
-      return sampleSegmentFlight(segmentPaths, progress, fromPose.fov, toPose.fov);
+      return sampleSegmentFlight(segmentPaths, progress, fromPose, toPose);
     }
     return lerpCamera(fromPose, toPose, progress);
   }
@@ -2002,16 +2035,15 @@ async function boot() {
       slideIndex = clamped;
       updateSlideDom();
       if (testMode) {
-        const landedChart = isChartSlide(deck.slides[slideIndex]!);
-        if (landedChart) {
-          settleChartCameraAfterLanding();
-        } else {
-          applyStopCamera(slideIndex);
+        applyStopCamera(slideIndex);
+        if (!isChartSlide(deck.slides[slideIndex]!)) {
           const mount = stops[slideIndex]?.panelMount;
           if (mount) holo.updateOrientation(camera, mount, 1, false);
           cssRenderer.render(cssScene, camera);
         }
       }
+      // Framing the chart takes time; leave it out of the flight's first step.
+      clock.getDelta();
     } else {
       fragmentStep = Math.min(frag, maxFragmentSteps(deck.slides[slideIndex]!));
       updateSlideDom();
@@ -2059,6 +2091,11 @@ async function boot() {
     prev,
     measureSlide: measureDom,
     measureGolfChartGates,
+    cameraPose: () => ({
+      position: camera.position.toArray(),
+      quaternion: camera.quaternion.toArray(),
+      fov: camera.fov,
+    }),
     measurePieRingWidthFrac: () => chartPieRingMeshWidthFrac(),
     measurePieLeadersOnSlices,
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
@@ -2115,7 +2152,6 @@ async function boot() {
     presenterPanel.classList.toggle("visible");
   });
 
-  const clock = new THREE.Clock();
 
   function animate() {
     requestAnimationFrame(animate);
