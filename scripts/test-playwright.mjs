@@ -67,7 +67,8 @@ async function waitForSlideSettle(page, vp, slideIndex) {
         m.chartOk !== false;
       if (ok) {
         stableOk++;
-        if (stableOk >= 2) return m;
+        const needStable = landscape ? 1 : 2;
+        if (stableOk >= needStable) return m;
       } else {
         stableOk = 0;
       }
