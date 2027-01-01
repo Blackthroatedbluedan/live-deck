@@ -10,7 +10,6 @@ import {
   CHART_PLOT_H,
   CHART_W,
   attachCategoryLabel,
-  attachCategoryLabelWrap,
   attachValueLabel,
   chartSideMargin01,
   chartSlotX,
@@ -78,7 +77,7 @@ export function buildChart3D(
   viewport?: { width: number; height: number },
 ): ChartBuildResult {
   if (slide.type === "bar-race") {
-    return buildBarRace(slide, accent, testMode);
+    return buildBarRace(slide, accent, testMode, viewport);
   }
 
   const root = new THREE.Group();
@@ -419,7 +418,7 @@ export function buildChart3D(
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       const phonePie = narrow;
-      const R = PLOT * (phonePie ? 0.74 : 0.64);
+      const R = PLOT * (phonePie ? 0.66 : 0.64);
       const inner = slide.donut ? R * (phonePie ? 0.42 : 0.44) : 0;
       const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.5 : 0.52);
       const lineMat = new THREE.LineBasicMaterial({
@@ -487,7 +486,7 @@ export function buildChart3D(
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const pad = 1.12;
+          const pad = 0.82;
           const slot = i % 4;
           if (slot === 0) {
             lx = ox;
@@ -564,8 +563,13 @@ export function buildChart3D(
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
-          if (narrow) attachCategoryLabelWrap(mesh, st.label, CHART_D);
-          else attachCategoryLabel(mesh, st.label, CHART_D);
+          if (narrow) {
+            const wl = make3dLabel(st.label, "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.48, 0.72);
+            root.add(wl);
+          } else attachCategoryLabel(mesh, st.label, CHART_D);
           prevX = x;
         } else if (i === n - 1 && st.subtotal) {
           addConnector(prevX, x, CHART_FLOOR_Y + (running / scaleMax) * scaleH);
@@ -576,8 +580,13 @@ export function buildChart3D(
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
-          if (narrow) attachCategoryLabelWrap(mesh, st.label, CHART_D);
-          else attachCategoryLabel(mesh, st.label, CHART_D);
+          if (narrow) {
+            const wl = make3dLabel(st.label, "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.48, 0.72);
+            root.add(wl);
+          } else attachCategoryLabel(mesh, st.label, CHART_D);
         } else {
           const delta = st.value;
           const base = running;
@@ -595,7 +604,11 @@ export function buildChart3D(
           growBar(mesh);
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
           if (narrow) {
-            attachCategoryLabelWrap(mesh, st.label, CHART_D);
+            const wl = make3dLabel(st.label, "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.48, 0.72);
+            root.add(wl);
           } else {
             const wl = make3dLabel(st.label, "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");

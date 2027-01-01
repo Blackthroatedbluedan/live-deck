@@ -9,8 +9,16 @@ import yaml from "js-yaml";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const html = path.join(root, "examples", "dist", "golf-demo.html");
+const galleryHtml = path.join(root, "examples", "dist", "lumen-chart-gallery.html");
 const deck = yaml.load(fs.readFileSync(path.join(root, "examples", "golf-demo.yaml"), "utf8"));
+const galleryDeck = yaml.load(
+  fs.readFileSync(path.join(root, "examples", "lumen-chart-gallery.yaml"), "utf8"),
+);
 const artifacts = path.join(root, "artifacts", "golf-demo-real-nav");
+
+const GOLF_CHART_WIDTH_MIN = 0.55;
+const PIE_RING_MIN = 0.55;
+const PIE_RING_GALLERY_TOLERANCE = 0.05;
 
 if (!fs.existsSync(html)) {
   console.error("Missing golf-demo.html — run npm run build:examples");
@@ -75,6 +83,19 @@ function pieLabelOk(boxes, vw, vh) {
   return fails;
 }
 
+function labelOverlapFailures(selector, budget = 0) {
+  return async (page, label) => {
+    const n = await page.evaluate(
+      (sel) => window.__LIVE_DECK__.measureChartLabelOverlaps(sel),
+      selector,
+    );
+    if (n > budget) {
+      return [`${label}: ${n} overlapping label pair(s) (max ${budget})`];
+    }
+    return [];
+  };
+}
+
 const viewports = [
   { name: "phone-390x844", width: 390, height: 844, dpr: 2 },
   { name: "laptop-1440x900", width: 1440, height: 900, dpr: 1 },
@@ -119,10 +140,14 @@ for (const vp of viewports) {
     const chartTypes = new Set(["bar", "pie", "waterfall", "bar-race", "comparison"]);
     if (chartTypes.has(slide.type)) {
       const gates = await page.evaluate(() => window.__LIVE_DECK__.measureGolfChartGates());
-      const minWidth = isPhone ? 0.48 : 0.38;
-      if (gates.chartWidthFrac < minWidth) {
+      if (gates.chartWidthFrac < GOLF_CHART_WIDTH_MIN) {
         failures.push(
-          `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < ${(minWidth * 100).toFixed(0)}%`,
+          `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < ${(GOLF_CHART_WIDTH_MIN * 100).toFixed(0)}%`,
+        );
+      }
+      if (isPhone && slide.type === "pie" && gates.pieRingWidthFrac < PIE_RING_MIN) {
+        failures.push(
+          `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% < ${(PIE_RING_MIN * 100).toFixed(0)}%`,
         );
       }
       if (!gates.terrainOcclusionOk) {
@@ -149,6 +174,64 @@ for (const vp of viewports) {
         }),
       );
       failures.push(...pieLabelOk(boxes, vp.width, vp.height));
+
+      const golfRing = await page.evaluate(() =>
+        window.__LIVE_DECK__.measurePieRingWidthFrac(),
+      );
+      failures.push(
+        ...(await labelOverlapFailures(
+          ".chart-pie-label",
+          0,
+        )(page, "golf pie labels")),
+      );
+
+      if (fs.existsSync(galleryHtml)) {
+        const galleryPieIndex = galleryDeck.slides.findIndex((s) => s.type === "pie");
+        const gPage = await browser.newPage({
+          viewport: { width: vp.width, height: vp.height },
+          deviceScaleFactor: vp.dpr,
+        });
+        await gPage.goto(`file://${galleryHtml}`, { waitUntil: "load", timeout: 120000 });
+        await gPage.waitForFunction(() => window.__LIVE_DECK__);
+        await gPage.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 0), galleryPieIndex);
+        await waitLanded(gPage, true);
+        const galRing = await gPage.evaluate(() =>
+          window.__LIVE_DECK__.measurePieRingWidthFrac(),
+        );
+        await gPage.close();
+        const delta = Math.abs(golfRing - galRing);
+        if (delta > PIE_RING_GALLERY_TOLERANCE) {
+          failures.push(
+            `phone pie ring: golf ${(golfRing * 100).toFixed(1)}% vs gallery ${(galRing * 100).toFixed(1)}% (delta ${(delta * 100).toFixed(1)}% > ${(PIE_RING_GALLERY_TOLERANCE * 100).toFixed(0)}%)`,
+          );
+        }
+      }
+    }
+
+    const wfIndex = deck.slides.findIndex((s) => s.type === "waterfall");
+    if (wfIndex >= 0) {
+      await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
+      await waitLanded(page, true);
+      await arrowToIndex(page, wfIndex, true);
+      failures.push(
+        ...(await labelOverlapFailures(
+          ".chart-waterfall-category, .chart-3d-label-wrap.chart-waterfall-category",
+          0,
+        )(page, "golf waterfall x labels")),
+      );
+    }
+
+    const raceIndex = deck.slides.findIndex((s) => s.type === "bar-race");
+    if (raceIndex >= 0) {
+      await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
+      await waitLanded(page, true);
+      await arrowToIndex(page, raceIndex, true);
+      failures.push(
+        ...(await labelOverlapFailures(
+          ".chart-3d-label-value, .chart-3d-label-category",
+          0,
+        )(page, "golf bar-race labels")),
+      );
     }
   }
 
