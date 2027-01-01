@@ -54,6 +54,7 @@ import {
 } from "../engine/chart-screen-bounds.js";
 import { isChartSlide } from "../schema/chart-slides.js";
 import { getWorld } from "../engine/world-registry.js";
+import { ASSEMBLY_CHART_PAD_TOP_Y } from "../../worlds/assembly/index.js";
 import { GOLF_CHART_DISC_TOP_Y } from "../../worlds/golf/index.js";
 import type { CameraPose } from "../../worlds/types.js";
 
@@ -362,7 +363,7 @@ function boot() {
     };
   }
 
-  function trimGolfChartStageFloor(root: THREE.Group) {
+  function trimWorldChartStageFloor(root: THREE.Group) {
     const stage = root.getObjectByName("chart-stage");
     if (!stage) return;
     stage.traverse((o) => {
@@ -384,10 +385,10 @@ function boot() {
         width: window.innerWidth,
         height: window.innerHeight,
       });
-      if (deck.meta.world === "golf") {
+      if (deck.meta.world === "golf" || deck.meta.world === "assembly") {
         const root = host.getRoot();
         if (root) {
-          trimGolfChartStageFloor(root);
+          trimWorldChartStageFloor(root);
         }
       }
     }
@@ -1282,7 +1283,13 @@ function boot() {
     _terrainRaycaster.far = dist - 0.2;
     const hits = _terrainRaycaster.intersectObjects(scene.children, true);
     for (const h of hits) {
-      if (h.object.userData.golfTerrain || h.object.userData.golfTree) return false;
+      if (
+        h.object.userData.golfTerrain ||
+        h.object.userData.golfTree ||
+        h.object.userData.assemblyOccluder
+      ) {
+        return false;
+      }
     }
     return true;
   }
@@ -1393,62 +1400,77 @@ function boot() {
     }
   }
 
-  /** Golf bar/waterfall/etc.: dolly in only until mesh width ≥ 55% (never zoom out). */
+  /** Golf/assembly bar/waterfall/etc.: dolly in only until mesh width ≥ 55% (never zoom out). */
   function refineGolfNonPieChartDollyIn() {
-    if (deck.meta.world !== "golf") return;
+    if (deck.meta.world !== "golf" && deck.meta.world !== "assembly") return;
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide) || slide.type === "pie") return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    if (vh < 460 && vw > vh * 1.05) return;
+    const shortWide = vh < 460 && vw > vh * 1.05;
+    if (shortWide && deck.meta.world !== "assembly") return;
     const min = 0.55;
     let pose = poses[slideIndex];
     if (!pose) return;
-    for (let i = 0; i < 24; i++) {
+    const startPose = clonePose(pose);
+    let bestPose = clonePose(pose);
+    let bestWidth = 0;
+    const maxIter = shortWide ? 36 : 24;
+    const stepIn = shortWide ? 0.94 : 0.93;
+    for (let i = 0; i < maxIter; i++) {
       applyCameraPose(camera, pose);
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
       const widthFrac = chartMeshWidthFrac();
       const cq = measureChartQuality();
+      if (cq.chartOk && cq.labelsOk && widthFrac > bestWidth) {
+        bestWidth = widthFrac;
+        bestPose = clonePose(pose);
+      }
       if (widthFrac >= min && cq.chartOk && cq.labelsOk) {
-        poses[slideIndex] = {
-          position: pose.position.clone(),
-          target: pose.target.clone(),
-          fov: pose.fov,
-          roll: pose.roll,
-        };
+        poses[slideIndex] = clonePose(pose);
         return;
       }
       if (widthFrac >= min) break;
       const dist = pose.position.distanceTo(pose.target);
-      if (dist < 0.12) break;
+      if (dist < 0.12) {
+        if (shortWide && pose.fov > 36) {
+          pose.fov = Math.max(36, pose.fov * 0.98);
+          continue;
+        }
+        break;
+      }
       const dir = pose.position.clone().sub(pose.target).normalize();
-      pose.position.copy(pose.target).addScaledVector(dir, dist * 0.93);
-      poses[slideIndex] = {
-        position: pose.position.clone(),
-        target: pose.target.clone(),
-        fov: pose.fov,
-        roll: pose.roll,
-      };
+      pose.position.copy(pose.target).addScaledVector(dir, dist * stepIn);
     }
+    poses[slideIndex] = bestWidth > 0 ? bestPose : startPose;
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
   }
 
   function measureGolfChartMeshGroundClearance() {
     const root = chartHosts[slideIndex]?.getRoot();
     const stop = stops[slideIndex];
-    if (deck.meta.world !== "golf" || !root || !stop?.chartStop) {
-      return { minMeshWorldY: Infinity, referenceY: GOLF_CHART_DISC_TOP_Y, ok: true };
+    if (
+      (deck.meta.world !== "golf" && deck.meta.world !== "assembly") ||
+      !root ||
+      !stop?.chartStop
+    ) {
+      return { minMeshWorldY: Infinity, referenceY: 0, ok: true };
     }
     scene.updateMatrixWorld(true);
-    let discTop = GOLF_CHART_DISC_TOP_Y;
+    let padTop =
+      deck.meta.world === "golf" ? GOLF_CHART_DISC_TOP_Y : ASSEMBLY_CHART_PAD_TOP_Y;
     scene.traverse((o) => {
-      if (o.userData.golfChartDiscCap && o instanceof THREE.Mesh) {
+      if (deck.meta.world === "golf" && o.userData.golfChartDiscCap && o instanceof THREE.Mesh) {
         const box = new THREE.Box3().setFromObject(o);
         const stopPos = stop.group?.position;
         if (stopPos && box.getCenter(_pieRingVert).distanceTo(stopPos) < 36) {
-          discTop = Math.max(discTop, box.max.y);
+          padTop = Math.max(padTop, box.max.y);
         }
+      }
+      if (deck.meta.world === "assembly" && o.userData.assemblyChartPad && o instanceof THREE.Mesh) {
+        const box = new THREE.Box3().setFromObject(o);
+        padTop = Math.max(padTop, box.max.y);
       }
     });
     const slide = deck.slides[slideIndex]!;
@@ -1469,13 +1491,13 @@ function boot() {
       });
     }
     if (!Number.isFinite(minY)) {
-      return { minMeshWorldY: Infinity, referenceY: discTop, ok: true };
+      return { minMeshWorldY: Infinity, referenceY: padTop, ok: true };
     }
     const slack = 0.04;
     return {
       minMeshWorldY: minY,
-      referenceY: discTop,
-      ok: minY >= discTop - slack,
+      referenceY: padTop,
+      ok: minY >= padTop - slack,
     };
   }
 
@@ -1619,7 +1641,7 @@ function boot() {
         frameTopOk =
           screen.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
-      } else if (deck.meta.world === "golf") {
+      } else if (deck.meta.world === "golf" || deck.meta.world === "assembly") {
         frameTopOk =
           edgeVert.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
@@ -1666,7 +1688,9 @@ function boot() {
           : 0.22;
     const chartWidthFrac = chartWidthGateFrac();
     const terrainOcclusionOk =
-      deck.meta.world === "golf" ? chartTerrainOcclusionOk() : true;
+      deck.meta.world === "golf" || deck.meta.world === "assembly"
+        ? chartTerrainOcclusionOk()
+        : true;
     const pieRingGateOk =
       piePhoneQa && chartWidthFrac >= 0.45 && chartWidthFrac <= 0.505;
     const areaGateOk =
