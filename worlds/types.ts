@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { SegmentFlightPaths } from "../src/engine/camera-flight.js";
 
 /** Viewport metrics shared by world layout and camera fitting. */
 export interface ViewportInfo {
@@ -64,6 +65,15 @@ export interface WorldModule {
   tick?(elapsed: number, stops: WorldStop[], ctx: WorldTickContext): void;
 
   getCameraPose(stop: WorldStop, viewport: ViewportInfo): CameraPose;
+
+  /** Optional low-level fairway-style path between stops (timing still from main). */
+  buildSegmentFlight?(
+    from: CameraPose,
+    to: CameraPose,
+    fromStop: WorldStop,
+    toStop: WorldStop,
+    options?: { arcScale?: number },
+  ): SegmentFlightPaths;
 
   dispose?(): void;
 }

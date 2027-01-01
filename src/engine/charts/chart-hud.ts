@@ -1,6 +1,7 @@
 import type { Slide } from "../../schema/deck.js";
 import type { ChartSlide } from "../../schema/chart-slides.js";
 import { isChartSlide } from "../../schema/chart-slides.js";
+import { formatNumberFromValues } from "./chart-number-format.js";
 
 function esc(s: string): string {
   return s
@@ -57,7 +58,8 @@ function sidePanelHtml(slide: ChartSlide): string {
     const rows = slide.series
       .map((s) => {
         const total = s.values.reduce((a, v) => a + v, 0);
-        return `<tr><td>${esc(s.name)}</td><td>${total}</td></tr>`;
+        const formatted = formatNumberFromValues(total, s.values);
+        return `<tr><td>${esc(s.name)}</td><td>${formatted}</td></tr>`;
       })
       .join("");
     return `<table class="chart-side-table"><thead><tr><th>Series</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -71,7 +73,13 @@ function sidePanelHtml(slide: ChartSlide): string {
   }
   if (slide.type === "bar-race") {
     const last = slide.frames[slide.frames.length - 1]!.entries;
-    const rows = last.map((e) => `<tr><td>${esc(e.label)}</td><td>${e.value}</td></tr>`).join("");
+    const allRaceValues = slide.frames.flatMap((f) => f.entries.map((e) => e.value));
+    const rows = last
+      .map((e) => {
+        const formatted = formatNumberFromValues(e.value, allRaceValues);
+        return `<tr><td>${esc(e.label)}</td><td>${formatted}</td></tr>`;
+      })
+      .join("");
     return `<table class="chart-side-table"><thead><tr><th>Sector</th><th>Value</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   return "";

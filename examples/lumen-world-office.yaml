@@ -1,0 +1,47 @@
+meta:
+  title: Lumen Office Walkthrough
+  subtitle: Fictional floor plan
+  world: office
+
+slides:
+  - type: title
+    id: intro
+    title: Lumen Office Walkthrough
+    subtitle: Room by room
+    badge: WORLD · CUTAWAY
+
+  - type: section
+    id: section
+    title: Floor tour
+    subtitle: Each slide is a room on a level
+    transition: fly
+
+  - type: bullets
+    id: labs
+    title: Labs floor
+    bullets:
+      - Quiet pods for deep work
+      - Shared model bench
+      - Chart review nook
+
+  - type: comparison
+    id: compare
+    title: Desk allocation
+    items:
+      - { label: Orbit, value: 18 }
+      - { label: Signal, value: 12 }
+      - { label: Lens, value: 9 }
+
+  - type: pie
+    id: pie
+    title: Meeting mix
+    donut: true
+    slices:
+      - { label: Focus, value: 45 }
+      - { label: Sync, value: 30 }
+      - { label: Review, value: 25 }
+
+  - type: closing
+    id: close
+    title: Thanks for visiting
+    subtitle: Illustrative workplace data

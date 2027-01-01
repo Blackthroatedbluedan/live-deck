@@ -81,11 +81,11 @@ export function createChartStage(
 
   const backdropOpacity = opts?.backdropOpacity ?? 0.9;
   const backdrop = new THREE.Mesh(
-    new THREE.CircleGeometry(STAGE_W * 0.54, 64),
+    new THREE.CircleGeometry(STAGE_W * 0.56, 64),
     new THREE.MeshBasicMaterial({
       color: 0x02040e,
       transparent: true,
-      opacity: backdropOpacity,
+      opacity: Math.min(0.94, backdropOpacity + 0.02),
       depthWrite: true,
     }),
   );
@@ -95,8 +95,15 @@ export function createChartStage(
   stage.add(backdrop);
 
   const grid = new THREE.GridHelper(STAGE_W + 0.4, 16, 0x4a7ab5, 0x1e3050);
-  grid.position.set(0, CHART_FLOOR_Y + 0.004, 0);
+  grid.position.set(0, CHART_FLOOR_Y - 0.006, 0);
+  grid.renderOrder = -2;
   grid.userData.excludeBounds = true;
+  const gridMats = Array.isArray(grid.material) ? grid.material : [grid.material];
+  for (const mat of gridMats) {
+    mat.depthWrite = false;
+    mat.transparent = true;
+    mat.opacity = 0.38;
+  }
   stage.add(grid);
 
   const rim = new THREE.LineSegments(

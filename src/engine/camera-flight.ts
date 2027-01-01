@@ -9,6 +9,8 @@ export interface FlightPathSet {
   toIndex: number;
 }
 
+export type SegmentFlightPaths = Omit<FlightPathSet, "fromIndex" | "toIndex">;
+
 /**
  * Dramatic arc between two stops with an outward swoop and extra samples for banking.
  */

@@ -163,7 +163,11 @@ function fitCameraDistance(
   }
 
   if (layout.barRace) {
-    dist *= viewport.height < 460 ? 1.48 : 1.18;
+    const shortWide =
+      viewport.height < 460 && viewport.width > viewport.height * 1.05;
+    if (shortWide) dist *= 0.86;
+    else if (viewport.height < 460) dist *= 1.48;
+    else dist *= 1.18;
   }
 
   if (layout.pieChart) {

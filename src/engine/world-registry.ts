@@ -1,8 +1,14 @@
 import type { WorldModule } from "../../worlds/types.js";
+import { assemblyWorld } from "../../worlds/assembly/index.js";
 import { darkSpaceWorld } from "../../worlds/dark-space/index.js";
+import { golfWorld } from "../../worlds/golf/index.js";
+import { officeWorld } from "../../worlds/office/index.js";
 
 const worlds: Record<string, WorldModule> = {
   [darkSpaceWorld.id]: darkSpaceWorld,
+  [golfWorld.id]: golfWorld,
+  [assemblyWorld.id]: assemblyWorld,
+  [officeWorld.id]: officeWorld,
 };
 
 export function getWorld(id: string): WorldModule {

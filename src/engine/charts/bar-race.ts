@@ -33,7 +33,13 @@ interface BarSlot {
   currentY: number;
 }
 
-export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: boolean): ChartBuildResult {
+export function buildBarRace(
+  slide: BarRaceSlide,
+  accent: number,
+  testMode: boolean,
+  viewport?: { width: number; height: number },
+): ChartBuildResult {
+  const narrow = (viewport?.width ?? 1440) < 420;
   const root = new THREE.Group();
   root.position.y = -0.55;
   root.add(createChartStage(accent));
@@ -84,9 +90,17 @@ export function buildBarRace(slide: BarRaceSlide, accent: number, testMode: bool
     slot.mesh.geometry.dispose();
     slot.mesh.geometry = new THREE.BoxGeometry(w, barH, barDepth);
     slot.mesh.position.x = LEFT_BASE + w / 2;
-    slot.nameLabel.center.set(0, 0.5);
-    slot.nameLabel.position.set(0.32, 0, 0.12);
-    slot.valueLabel.position.set(w / 2 - 0.2, 0, 0.12);
+    if (narrow) {
+      slot.nameLabel.center.set(0, 0.5);
+      slot.nameLabel.position.set(0.26, 0, 0.12);
+      slot.valueLabel.center.set(1, 0.5);
+      slot.valueLabel.position.set(-w / 2 - 0.42, 0, 0.14);
+    } else {
+      slot.nameLabel.center.set(0, 0.5);
+      slot.nameLabel.position.set(0.32, 0, 0.12);
+      slot.valueLabel.center.set(1, 0.5);
+      slot.valueLabel.position.set(w / 2 - 0.2, 0, 0.12);
+    }
     const el = slot.valueLabel.element;
     if (el) el.textContent = String(Math.round(value));
   }

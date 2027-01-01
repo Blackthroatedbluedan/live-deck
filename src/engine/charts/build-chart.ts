@@ -21,9 +21,16 @@ import {
   tagCategoryIndex,
   tagNumericAxisIndex,
 } from "./chart-scene.js";
+import { formatNumberFromValues } from "./chart-number-format.js";
 
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
+
+function waterfallPhoneCategoryLabel(text: string): string {
+  const space = text.indexOf(" ");
+  if (space <= 0) return text;
+  return `${text.slice(0, space)}\n${text.slice(space + 1)}`;
+}
 
 function makeFunnelSlab(
   topW: number,
@@ -76,7 +83,7 @@ export function buildChart3D(
   viewport?: { width: number; height: number },
 ): ChartBuildResult {
   if (slide.type === "bar-race") {
-    return buildBarRace(slide, accent, testMode);
+    return buildBarRace(slide, accent, testMode, viewport);
   }
 
   const root = new THREE.Group();
@@ -91,9 +98,21 @@ export function buildChart3D(
   const xInset = chartSideMargin01(viewport?.width ?? 1440);
   const narrow = (viewport?.width ?? 1440) < 420;
 
-  const growBar = (mesh: THREE.Mesh, axis: "y" | "z" = "y") => {
+  const growBar = (
+    mesh: THREE.Mesh,
+    axis: "y" | "z" = "y",
+    anchor?: { base: number; down?: boolean; up?: boolean },
+  ) => {
     if (axis === "y") {
       mesh.scale.y = 0.001;
+      if (anchor) {
+        mesh.userData.growAnchorBaseline = anchor.base;
+        mesh.userData.growDown = anchor.down;
+        mesh.userData.growUp = anchor.up;
+        const h = mesh.userData.barHeight as number;
+        if (anchor.down) mesh.position.y = anchor.base - (h * mesh.scale.y) / 2;
+        else if (anchor.up) mesh.position.y = anchor.base + (h * mesh.scale.y) / 2;
+      }
       animMeshes.push({ mesh, target: 1, axis: "y" });
     } else if (axis === "z") {
       mesh.scale.z = 0.001;
@@ -165,19 +184,55 @@ export function buildChart3D(
     }
 
     case "comparison": {
-      const max = Math.max(...slide.items.map((i) => Math.abs(i.value)), 1);
+      const values = slide.items.map((i) => i.value);
+      const hasNegative = values.some((v) => v < 0);
       const n = slide.items.length;
       const plotSpan = CHART_W * (1 - 2 * xInset);
       const cmpBarW = narrow ? (plotSpan / n) * 0.7 : 0.52;
+      const maxPos = Math.max(...values.map((v) => (v > 0 ? v : 0)), 0.001);
+      const maxNeg = Math.max(...values.map((v) => (v < 0 ? -v : 0)), 0.001);
+      const baseline = CHART_FLOOR_Y + PLOT * (hasNegative ? 0.4 : 0);
+      const posSpan = PLOT * (hasNegative ? 0.34 : 0.78);
+      const negSpan = PLOT * 0.28;
+      if (hasNegative) {
+        const baseLine = makeBarMesh(plotSpan * 0.98, 0.06, 0.12, 0x94a3b8);
+        baseLine.position.set(0, baseline, 0.02);
+        baseLine.userData.excludeBounds = true;
+        root.add(baseLine);
+      }
       slide.items.forEach((it, i) => {
-        const h = (Math.abs(it.value) / max) * (PLOT * 0.78);
+        const v = it.value;
+        let h: number;
+        let cy: number;
+        if (hasNegative) {
+          if (v >= 0) {
+            h = (v / maxPos) * posSpan;
+            cy = baseline + h / 2;
+          } else {
+            h = (-v / maxNeg) * negSpan;
+            cy = baseline - h / 2;
+          }
+          h = Math.max(h, 0.08);
+        } else {
+          const max = Math.max(...values.map(Math.abs), 1);
+          h = (Math.abs(v) / max) * posSpan;
+          cy = CHART_FLOOR_Y + h / 2;
+        }
         const x = chartSlotX(i, n, xInset);
-        const mesh = makeBarMesh(cmpBarW, h, CHART_D, colorAt(i, undefined, accent));
-        mesh.position.x = x;
+        const mesh = makeBarMesh(cmpBarW, h, CHART_D, colorAt(i, undefined, accent), {
+          flatBottom: hasNegative && v < 0,
+        });
+        mesh.position.set(x, hasNegative ? baseline : cy, 0);
         root.add(mesh);
         tagCategoryIndex(mesh, i);
-        growBar(mesh);
-        attachValueLabel(mesh, String(it.value));
+        if (hasNegative && v < 0) {
+          growBar(mesh, "y", { base: baseline, down: true });
+        } else if (hasNegative && v >= 0) {
+          growBar(mesh, "y", { base: baseline, up: true });
+        } else {
+          growBar(mesh);
+        }
+        attachValueLabel(mesh, formatNumberFromValues(v, values));
         attachCategoryLabel(mesh, it.label, CHART_D);
       });
       break;
@@ -223,27 +278,76 @@ export function buildChart3D(
           anchor.add(top);
         });
       } else {
+        const allVals = series.flatMap((s) => s.values);
+        const hasNegative = allVals.some((v) => v < 0);
         const plotSpan = CHART_W * (1 - 2 * xInset);
         const groupW = plotSpan / cats;
+        const maxPos = Math.max(...allVals.map((v) => (v > 0 ? v : 0)), 0.001);
+        const maxNeg = Math.max(...allVals.map((v) => (v < 0 ? -v : 0)), 0.001);
+        const baseline = CHART_FLOOR_Y + PLOT * (narrow ? 0.44 : 0.38);
+        const posSpan = PLOT * (narrow ? 0.26 : 0.36);
+        const negSpan = PLOT * (narrow ? 0.16 : 0.32);
+        if (hasNegative) {
+          const baseLine = makeBarMesh(plotSpan * 0.96, 0.06, 0.12, 0x94a3b8);
+          baseLine.position.set(0, baseline, 0.02);
+          baseLine.userData.excludeBounds = true;
+          root.add(baseLine);
+        }
         series.forEach((s, si) => {
           slide.categories.forEach((cat, c) => {
             const v = s.values[c] ?? 0;
-            const h = (v / max) * (PLOT * 0.78);
             const x =
               chartSlotX(c, cats, xInset) -
               groupW / 2 +
               ((si + 0.5) / series.length) * groupW * 0.88;
             const w = ((groupW * 0.68) / series.length) * (narrow ? 0.82 : 1);
-            const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent));
-            mesh.position.x = x;
-            mesh.position.z = si * 0.06;
+            let h: number;
+            let cy: number;
+            if (hasNegative) {
+              if (v >= 0) {
+                h = (v / maxPos) * posSpan;
+                cy = baseline + h / 2;
+              } else {
+                h = (-v / maxNeg) * negSpan;
+                cy = baseline - h / 2;
+              }
+              h = Math.max(h, 0.12);
+            } else {
+              h = (v / max) * (PLOT * 0.78);
+              cy = CHART_FLOOR_Y + h / 2;
+            }
+            const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent), {
+              flatBottom: hasNegative && v < 0,
+            });
+            mesh.position.set(x, hasNegative ? baseline : cy, si * 0.06);
+            mesh.renderOrder = 12;
             root.add(mesh);
             if (si === 0) tagCategoryIndex(mesh, c);
-            growBar(mesh);
-            attachValueLabel(mesh, String(v), 0.1 + si * 0.2);
-            if (si === 0) attachCategoryLabel(mesh, cat, CHART_D * 0.9);
+            if (hasNegative && v < 0) {
+              growBar(mesh, "y", { base: baseline, down: true });
+            } else if (hasNegative && v >= 0) {
+              growBar(mesh, "y", { base: baseline, up: true });
+            } else {
+              growBar(mesh);
+            }
+            attachValueLabel(mesh, formatNumberFromValues(v, allVals), 0.1 + si * 0.2);
+            if (si === 0 && !hasNegative) {
+              attachCategoryLabel(mesh, cat, CHART_D * 0.9);
+            }
           });
         });
+        if (hasNegative) {
+          slide.categories.forEach((cat, c) => {
+            const catLb = make3dLabel(cat, "category", 8);
+            catLb.position.set(
+              chartSlotX(c, cats, xInset),
+              baseline - 0.24,
+              CHART_D / 2 + 0.1,
+            );
+            root.add(catLb);
+            tagCategoryIndex(catLb, c);
+          });
+        }
       }
       if (slide.xLabel) {
         const ax = make3dLabel(slide.xLabel, "axis", 9);
@@ -320,8 +424,8 @@ export function buildChart3D(
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       const phonePie = narrow;
-      const R = PLOT * (phonePie ? 0.58 : 0.64);
-      const inner = slide.donut ? R * (phonePie ? 0.43 : 0.44) : 0;
+      const R = PLOT * (phonePie ? 0.66 : 0.64);
+      const inner = slide.donut ? R * (phonePie ? 0.42 : 0.44) : 0;
       const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.5 : 0.52);
       const lineMat = new THREE.LineBasicMaterial({
         color: 0xe2e8f0,
@@ -388,23 +492,20 @@ export function buildChart3D(
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const key = sl.label.toLowerCase();
-          const pad = 0.4;
-          if (key.includes("research")) {
+          const slot = i % 4;
+          const pad = slot === 0 || slot === 2 ? 0.58 : 0.45;
+          if (slot === 0) {
             lx = ox;
             lz = oz - (R + pad);
-          } else if (key.includes("civic")) {
-            lx = ox;
-            lz = oz + (R + pad);
-          } else if (key.includes("reserve")) {
-            lx = ox - (R + pad);
-            lz = oz;
-          } else if (key.includes("flight")) {
+          } else if (slot === 1) {
             lx = ox + (R + pad);
             lz = oz;
+          } else if (slot === 2) {
+            lx = ox;
+            lz = oz + (R + pad);
           } else {
-            lx = ox + Math.cos(mid) * (R + 0.35);
-            lz = oz + Math.sin(mid) * (R + 0.35);
+            lx = ox - (R + pad);
+            lz = oz;
           }
         } else {
           const outerR = R + 1.75 + (i % 2) * 0.16;
@@ -423,7 +524,7 @@ export function buildChart3D(
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
         lb.center.set(0.5, 0.5);
-        const labelPush = phonePie ? 0 : 0.34;
+        const labelPush = phonePie ? 0.06 : 0.34;
         lb.position.set(
           lx + Math.cos(mid) * labelPush,
           0.22,
@@ -439,7 +540,8 @@ export function buildChart3D(
     case "waterfall": {
       const steps = slide.steps;
       const n = steps.length;
-      const barW = 0.62;
+      const barW = narrow ? 0.48 : 0.62;
+      const wfInset = narrow ? Math.max(xInset, 0.2) : xInset;
       let running = steps[0]?.subtotal ? steps[0]!.value : 0;
       let endTotal = running;
       steps.forEach((st, i) => {
@@ -458,48 +560,73 @@ export function buildChart3D(
       };
 
       steps.forEach((st, i) => {
-        const x = chartSlotX(i, n, xInset);
+        const x = chartSlotX(i, n, wfInset);
         if (i === 0 && st.subtotal) {
           const h = (running / scaleMax) * scaleH;
           const mesh = makeBarMesh(barW, h, CHART_D, colorAt(0, undefined, accent));
           mesh.position.x = x;
+          mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
-          attachCategoryLabel(mesh, st.label, CHART_D);
+          if (narrow) {
+            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
+            root.add(wl);
+          } else attachCategoryLabel(mesh, st.label, CHART_D);
           prevX = x;
         } else if (i === n - 1 && st.subtotal) {
           addConnector(prevX, x, CHART_FLOOR_Y + (running / scaleMax) * scaleH);
           const h = (running / scaleMax) * scaleH;
           const mesh = makeBarMesh(barW, h, CHART_D, 0xffd54a);
           mesh.position.x = x;
+          mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
-          attachCategoryLabel(mesh, st.label, CHART_D);
+          if (narrow) {
+            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
+            root.add(wl);
+          } else attachCategoryLabel(mesh, st.label, CHART_D);
         } else {
           const delta = st.value;
           const base = running;
           running += delta;
           const h = (Math.abs(delta) / scaleMax) * scaleH;
           const y0 = (base / scaleMax) * scaleH;
-          const y1 = (running / scaleMax) * scaleH;
-          const floorY = Math.min(y0, y1);
           addConnector(prevX, x, CHART_FLOOR_Y + y0);
           const col = delta < 0 ? 0xff5c6a : 0x34d399;
-          const mesh = makeBarMesh(barW, Math.max(h, 0.14), CHART_D, col);
-          mesh.position.set(x, CHART_FLOOR_Y + floorY + Math.max(h, 0.14) / 2, 0);
+          const barH = Math.max(h, 0.14);
+          const mesh = makeBarMesh(barW, barH, CHART_D, col);
+          mesh.position.x = x;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
-          growBar(mesh);
+          if (delta < 0) {
+            growBar(mesh, "y", { base: CHART_FLOOR_Y + y0, down: true });
+          } else {
+            growBar(mesh, "y", { base: CHART_FLOOR_Y + y0, up: true });
+          }
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
-          const wl = make3dLabel(st.label, "category", 8);
-          wl.element.classList.add("chart-3d-label-wrap");
-          wl.center.set(0.5, 1);
-          wl.position.set(x, CHART_FLOOR_Y - 0.52, 0.72);
-          root.add(wl);
+          if (narrow) {
+            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
+            root.add(wl);
+          } else {
+            const wl = make3dLabel(st.label, "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.52, 0.72);
+            root.add(wl);
+          }
           prevX = x;
         }
       });
@@ -689,12 +816,28 @@ export function buildChart3D(
   const tickFn = (elapsedMs: number, arrival: number) => {
     const a = easeOut(arrival);
     for (const am of animMeshes) {
-      if (am.axis === "y") am.mesh.scale.y = Math.max(0.001, am.target * a);
-      else if (am.axis === "z") am.mesh.scale.z = Math.max(0.001, am.target * a);
+      if (am.axis === "y") {
+        am.mesh.scale.y = Math.max(0.001, am.target * a);
+        const base = am.mesh.userData.growAnchorBaseline as number | undefined;
+        const h = am.mesh.userData.barHeight as number | undefined;
+        if (base != null && h != null) {
+          const s = am.mesh.scale.y;
+          if (am.mesh.userData.growDown) {
+            am.mesh.position.y = base - (h * s) / 2;
+          } else if (am.mesh.userData.growUp) {
+            am.mesh.position.y = base + (h * s) / 2;
+          }
+        } else if (h != null) {
+          const s = am.mesh.scale.y;
+          am.mesh.position.y = CHART_FLOOR_Y + (h * s) / 2;
+        }
+      } else if (am.axis === "z") am.mesh.scale.z = Math.max(0.001, am.target * a);
       else am.mesh.scale.setScalar(Math.max(0.001, am.target * a));
     }
     void elapsedMs;
   };
+
+  tickFn(0, 1);
 
   return {
     root,
