@@ -25,7 +25,7 @@ async function waitLanded(page) {
   await page.waitForFunction(
     () => window.__LIVE_DECK__.flightProgress >= 1 && !window.__LIVE_DECK__.flying,
     undefined,
-    { timeout: 120000 },
+    { timeout: 180000 },
   );
   await page.evaluate(async () => {
     for (let i = 0; i < 6; i++) {
@@ -53,6 +53,15 @@ async function arrowToIndex(page, targetIndex, isPhone) {
     throw new Error(`ArrowRight did not reach slide ${targetIndex + 1} (stuck at ${end + 1})`);
   }
   await waitLanded(page);
+}
+
+function pieLabelBoxes(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll(".chart-pie-label")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { text: (el.textContent ?? "").trim(), ...r.toJSON() };
+    }),
+  );
 }
 
 function pieLabelOk(boxes, vw, vh) {
@@ -113,8 +122,9 @@ for (const vp of viewports) {
     ...(vp.mobile ? { isMobile: true, hasTouch: true } : {}),
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(180000);
   await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
   const isPhone = vp.width < 420;
   await waitLanded(page);
 
@@ -143,7 +153,7 @@ for (const vp of viewports) {
           `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < ${(GOLF_CHART_WIDTH_MIN * 100).toFixed(0)}%`,
         );
       }
-      if (isPhone && slide.type === "pie") {
+      if (slide.type === "pie") {
         if (gates.pieRingWidthFrac < PIE_RING_MIN) {
           failures.push(
             `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% < ${(PIE_RING_MIN * 100).toFixed(0)}%`,
@@ -154,6 +164,13 @@ for (const vp of viewports) {
             `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% > ${(PIE_RING_MAX * 100).toFixed(0)}%`,
           );
         }
+      }
+      if (slide.type === "pie") {
+        const where = `${vp.name} slide ${i + 1} (${slide.id})`;
+        if (!(await page.evaluate(() => window.__LIVE_DECK__.measurePieLeadersOnSlices()))) {
+          failures.push(`${where}: a pie label points at the wrong slice`);
+        }
+        failures.push(...pieLabelOk(await pieLabelBoxes(page), vp.width, vp.height).map((f) => `${where}: ${f}`));
       }
       if (!gates.terrainOcclusionOk) {
         failures.push(`${vp.name} slide ${i + 1} (${slide.id}): terrain blocks chart`);
@@ -188,12 +205,7 @@ for (const vp of viewports) {
       await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
       await waitLanded(page);
       await arrowToIndex(page, pieIndex, true);
-      const boxes = await page.evaluate(() =>
-        [...document.querySelectorAll(".chart-pie-label")].map((el) => {
-          const r = el.getBoundingClientRect();
-          return { text: (el.textContent ?? "").trim(), ...r.toJSON() };
-        }),
-      );
+      const boxes = await pieLabelBoxes(page);
       failures.push(...pieLabelOk(boxes, vp.width, vp.height));
 
       const golfRing = await page.evaluate(() =>

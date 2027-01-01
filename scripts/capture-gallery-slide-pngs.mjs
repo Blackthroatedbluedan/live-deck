@@ -39,7 +39,7 @@ for (const vp of [
     deviceScaleFactor: vp.dpr,
   });
   await page.goto("file://" + galleryHtml + "?test=1", { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
   for (const idx of slideIndices) {
     await snap(page, vp, vp.label, idx);
   }

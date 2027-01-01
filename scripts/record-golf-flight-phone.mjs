@@ -25,7 +25,7 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
-await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
 const slideCount = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
 for (let i = 0; i < slideCount - 1; i++) {

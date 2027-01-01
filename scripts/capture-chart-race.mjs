@@ -22,7 +22,7 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 await page.goto("file://" + deck, { waitUntil: "load", timeout: 120000 });
-await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 await page.evaluate(() => window.__LIVE_DECK__.goTo(13, 99));
 await page.waitForTimeout(9000);
 

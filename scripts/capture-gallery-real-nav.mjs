@@ -48,7 +48,7 @@ for (const vp of [
   });
   const url = "file://" + galleryHtml;
   await page.goto(url, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
   await waitLanded(page);
 
   const dir = path.join(outRoot, tag, vp.label);

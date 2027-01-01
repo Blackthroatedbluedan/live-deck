@@ -27,7 +27,7 @@ const iphone = devices["iPhone 14"];
 const ctx = await browser.newContext({ ...iphone });
 const page = await ctx.newPage();
 await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
-await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
 for (let i = 0; i < target; i++) {
   await page.keyboard.press("ArrowRight");

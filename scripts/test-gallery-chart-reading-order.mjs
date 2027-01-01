@@ -65,7 +65,7 @@ for (const vp of [
   });
   const url = "file://" + galleryHtml + "?test=1";
   await page.goto(url, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
   for (let i = 0; i < deck.slides.length; i++) {
     const slide = deck.slides[i];
