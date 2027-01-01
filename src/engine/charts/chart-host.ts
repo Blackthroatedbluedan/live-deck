@@ -24,6 +24,7 @@ export class ChartHost {
     testMode: boolean,
     viewport?: { width: number; height: number },
     palette?: WorldChartPalette,
+    compactPieLabels = false,
   ) {
     this.clear();
     if (!this.mount) return;
@@ -31,7 +32,7 @@ export class ChartHost {
       this.visible = false;
       return;
     }
-    this.built = buildChart3D(slide, accent, testMode, viewport, palette);
+    this.built = buildChart3D(slide, accent, testMode, viewport, palette, compactPieLabels);
     if (this.built) {
       this.mount.add(this.built.root);
       this.visible = true;

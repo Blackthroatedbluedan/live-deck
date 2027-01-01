@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { ViewportInfo } from "../../../worlds/types.js";
 import type { PanelCameraResult } from "../panel-camera.js";
-import { chartHudMargins, type ChartHudLayoutOptions } from "./chart-hud-layout.js";
+import { chartHudMargins, largeLaptopPieActive, type ChartHudLayoutOptions } from "./chart-hud-layout.js";
 import {
   CHART_FLOOR_Y,
   CHART_PLOT_H,
@@ -171,7 +171,7 @@ function fitCameraDistance(
   }
 
   if (layout.pieChart) {
-    dist *= viewport.width < 420 ? 0.8 : 0.66;
+    dist *= viewport.width < 420 ? 0.8 : largeLaptopPieActive(layout, viewport) ? 0.4 : 0.66;
   }
 
   return dist;

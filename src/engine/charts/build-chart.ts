@@ -82,12 +82,51 @@ function boundsOf(root: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(root);
 }
 
+/**
+ * Phone pie label anchors in ring radii, on the chart plan. A label is too wide to sit beside the
+ * ring on a phone, so the side anchors are diagonal, where the ring curves away.
+ */
+const PIE_LABEL_SLOTS = [
+  { x: 0, z: -1.5 },
+  { x: 0, z: 1.5 },
+  { x: 1.25, z: -1.2 },
+  { x: -1.25, z: -1.2 },
+  { x: 1.25, z: 1.2 },
+  { x: -1.25, z: 1.2 },
+] as const;
+
+/** Gives each slice its own anchor, choosing the assignment that points best at the slices. */
+function assignPieLabelSlots(mids: readonly number[]): number[] {
+  const facing = (mid: number, slot: number) => {
+    const s = PIE_LABEL_SLOTS[slot]!;
+    return (Math.cos(mid) * s.x - Math.sin(mid) * s.z) / Math.hypot(s.x, s.z);
+  };
+  let best: number[] = [];
+  let bestScore = -Infinity;
+  const visit = (chosen: number[], score: number) => {
+    if (chosen.length === Math.min(mids.length, PIE_LABEL_SLOTS.length)) {
+      if (score > bestScore) {
+        bestScore = score;
+        best = chosen;
+      }
+      return;
+    }
+    for (let slot = 0; slot < PIE_LABEL_SLOTS.length; slot++) {
+      if (!chosen.includes(slot)) visit([...chosen, slot], score + facing(mids[chosen.length]!, slot));
+    }
+  };
+  visit([], 0);
+  return mids.map((_, i) => best[i % PIE_LABEL_SLOTS.length]!);
+}
+
 export function buildChart3D(
   slide: ChartSlide,
   accent: number,
   testMode: boolean,
   viewport?: { width: number; height: number },
   palette?: WorldChartPalette,
+  /** Keeps pie labels close to the ring, for framings where the ring itself is large. */
+  compactPieLabels = false,
 ): ChartBuildResult {
   const chartPal = resolveChartPalette(palette);
   const wf = chartPal.waterfall!;
@@ -463,6 +502,18 @@ export function buildChart3D(
         }
       });
 
+      // Laying the slices flat maps shape +y to chart -z, so plan directions negate the sine.
+      let midAng = 0;
+      const phoneSlots = phonePie
+        ? assignPieLabelSlots(
+            sweeps.map((sweep) => {
+              const mid = midAng + sweep / 2;
+              midAng += sweep;
+              return mid;
+            }),
+          )
+        : [];
+
       let ang = 0;
       slices.forEach((sl, i) => {
         const sweep = sweeps[i]!;
@@ -489,7 +540,7 @@ export function buildChart3D(
         const mid = ang + sweep / 2;
         const explode = i === maxIdx ? (phonePie ? 0.08 : 0.22) : 0;
         const ox = Math.cos(mid) * explode;
-        const oz = Math.sin(mid) * explode;
+        const oz = -Math.sin(mid) * explode;
 
         const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent, chartPal), {
           chartBar: true,
@@ -498,35 +549,24 @@ export function buildChart3D(
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(ox, 0, oz);
         mesh.scale.z = 0.001;
+        mesh.userData.pieSlice = i;
         animMeshes.push({ mesh, target: 1, axis: "z" });
         pieMount.add(mesh);
 
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
         const innerR = R * 0.96;
         const sx = ox + Math.cos(mid) * innerR;
-        const sz = oz + Math.sin(mid) * innerR;
+        const sz = oz - Math.sin(mid) * innerR;
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const slot = i % 4;
-          const pad = slot === 0 || slot === 2 ? 0.58 : 0.45;
-          if (slot === 0) {
-            lx = ox;
-            lz = oz - (R + pad);
-          } else if (slot === 1) {
-            lx = ox + (R + pad);
-            lz = oz;
-          } else if (slot === 2) {
-            lx = ox;
-            lz = oz + (R + pad);
-          } else {
-            lx = ox - (R + pad);
-            lz = oz;
-          }
+          const slot = PIE_LABEL_SLOTS[phoneSlots[i]!]!;
+          lx = ox + slot.x * R;
+          lz = oz + slot.z * R;
         } else {
-          const outerR = R + 1.75 + (i % 2) * 0.16;
+          const outerR = R + (compactPieLabels ? 1.05 : 1.75) + (i % 2) * 0.16;
           lx = ox + Math.cos(mid) * outerR;
-          lz = oz + Math.sin(mid) * outerR;
+          lz = oz - Math.sin(mid) * outerR;
         }
         const leader = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
@@ -536,6 +576,7 @@ export function buildChart3D(
           lineMat,
         );
         leader.userData.excludeBounds = true;
+        leader.userData.pieLeader = i;
         pieMount.add(leader);
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
@@ -544,7 +585,7 @@ export function buildChart3D(
         lb.position.set(
           lx + Math.cos(mid) * labelPush,
           0.22,
-          lz + Math.sin(mid) * labelPush,
+          lz - Math.sin(mid) * labelPush,
         );
         pieMount.add(lb);
 
