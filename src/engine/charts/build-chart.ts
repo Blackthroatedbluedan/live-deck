@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { ChartSlide } from "../../schema/chart-slides.js";
+import { resolveChartPalette, type WorldChartPalette } from "./chart-palette.js";
 import { colorAt, easeOut } from "./theme.js";
 import type { ChartBuildResult } from "./types.js";
 import { buildBarRace } from "./bar-race.js";
@@ -38,6 +39,7 @@ function makeFunnelSlab(
   h: number,
   depth: number,
   color: number,
+  palette?: WorldChartPalette,
 ): THREE.Mesh {
   const hh = h / 2;
   const shape = new THREE.Shape();
@@ -54,7 +56,7 @@ function makeFunnelSlab(
     bevelSegments: 2,
   });
   geo.translate(0, 0, -depth / 2);
-  return makeSolidMesh(geo, color, { chartBar: true });
+  return makeSolidMesh(geo, color, { chartBar: true, palette });
 }
 
 function disposeGroup(g: THREE.Group) {
@@ -81,9 +83,13 @@ export function buildChart3D(
   accent: number,
   testMode: boolean,
   viewport?: { width: number; height: number },
+  palette?: WorldChartPalette,
 ): ChartBuildResult {
+  const chartPal = resolveChartPalette(palette);
+  const wf = chartPal.waterfall!;
+  const barPal = { palette: chartPal };
   if (slide.type === "bar-race") {
-    return buildBarRace(slide, accent, testMode, viewport);
+    return buildBarRace(slide, accent, testMode, viewport, chartPal);
   }
 
   const root = new THREE.Group();
@@ -136,7 +142,7 @@ export function buildChart3D(
       numeric.forEach((col, i) => {
         const avg = col.nums.reduce((a, b) => a + b, 0) / col.nums.length;
         const barH = 0.45 + Math.min(PLOT * 0.72, (Math.abs(avg) / 40) * (PLOT * 0.55));
-        const mesh = makeBarMesh(cw * 0.72, barH, CHART_D, colorAt(i, undefined, accent));
+        const mesh = makeBarMesh(cw * 0.72, barH, CHART_D, colorAt(i, undefined, accent, chartPal));
         mesh.position.x = chartSlotX(i, n, xInset);
         root.add(mesh);
         tagCategoryIndex(mesh, i);
@@ -166,7 +172,7 @@ export function buildChart3D(
       slide.steps.forEach((st, i) => {
         const x = chartXSpan01(i / Math.max(n - 1, 1), xInset);
         const h = PLOT * (0.5 + (i % 2) * 0.12);
-        const mesh = makeBarMesh(0.65, h, CHART_D, colorAt(i, undefined, accent));
+        const mesh = makeBarMesh(0.65, h, CHART_D, colorAt(i, undefined, accent, chartPal));
         mesh.position.x = x;
         mesh.position.z = 0;
         root.add(mesh);
@@ -219,7 +225,7 @@ export function buildChart3D(
           cy = CHART_FLOOR_Y + h / 2;
         }
         const x = chartSlotX(i, n, xInset);
-        const mesh = makeBarMesh(cmpBarW, h, CHART_D, colorAt(i, undefined, accent), {
+        const mesh = makeBarMesh(cmpBarW, h, CHART_D, colorAt(i, undefined, accent, chartPal), {
           flatBottom: hasNegative && v < 0,
         });
         mesh.position.set(x, hasNegative ? baseline : cy, 0);
@@ -257,7 +263,7 @@ export function buildChart3D(
           series.forEach((s, si) => {
             const v = s.values[c] ?? 0;
             const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
-            const mesh = makeBarMesh(stackBarW, h, CHART_D, colorAt(si, s.color, accent), {
+            const mesh = makeBarMesh(stackBarW, h, CHART_D, colorAt(si, s.color, accent, chartPal), {
               flatBottom: stack === 0 && si === 0,
             });
             mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2 + (stack === 0 && si === 0 ? 0.02 : 0), si * 0.028);
@@ -316,8 +322,11 @@ export function buildChart3D(
               h = (v / max) * (PLOT * 0.78);
               cy = CHART_FLOOR_Y + h / 2;
             }
-            const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent), {
+            const barColor =
+              hasNegative && v < 0 ? wf.down : colorAt(si, s.color, accent, chartPal);
+            const mesh = makeBarMesh(w, h, CHART_D * 0.9, barColor, {
               flatBottom: hasNegative && v < 0,
+              palette: chartPal,
             });
             mesh.position.set(x, hasNegative ? baseline : cy, si * 0.06);
             mesh.renderOrder = 12;
@@ -368,7 +377,7 @@ export function buildChart3D(
           pts.push(new THREE.Vector3(x, y, si * 0.08));
         });
         const curve = new THREE.CatmullRomCurve3(pts);
-        const color = colorAt(si, s.color, accent);
+        const color = colorAt(si, s.color, accent, chartPal);
         const tube = makeSolidMesh(
           new THREE.TubeGeometry(curve, n * 5, 0.065, 12, false),
           color,
@@ -478,7 +487,10 @@ export function buildChart3D(
         const ox = Math.cos(mid) * explode;
         const oz = Math.sin(mid) * explode;
 
-        const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent), { chartBar: true });
+        const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent, chartPal), {
+          chartBar: true,
+          palette: chartPal,
+        });
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(ox, 0, oz);
         mesh.scale.z = 0.001;
@@ -553,7 +565,7 @@ export function buildChart3D(
 
       const addConnector = (x0: number, x1: number, y: number) => {
         const w = Math.abs(x1 - x0);
-        const c = makeBarMesh(w, 0.05, 0.1, 0x94a3b8);
+        const c = makeBarMesh(w, 0.05, 0.1, 0x94a3b8, barPal);
         c.position.set((x0 + x1) / 2, y, 0.05);
         c.userData.excludeBounds = true;
         root.add(c);
@@ -563,7 +575,7 @@ export function buildChart3D(
         const x = chartSlotX(i, n, wfInset);
         if (i === 0 && st.subtotal) {
           const h = (running / scaleMax) * scaleH;
-          const mesh = makeBarMesh(barW, h, CHART_D, colorAt(0, undefined, accent));
+          const mesh = makeBarMesh(barW, h, CHART_D, wf.subtotal, barPal);
           mesh.position.x = x;
           mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
@@ -581,7 +593,7 @@ export function buildChart3D(
         } else if (i === n - 1 && st.subtotal) {
           addConnector(prevX, x, CHART_FLOOR_Y + (running / scaleMax) * scaleH);
           const h = (running / scaleMax) * scaleH;
-          const mesh = makeBarMesh(barW, h, CHART_D, 0xffd54a);
+          const mesh = makeBarMesh(barW, h, CHART_D, wf.close ?? wf.subtotal, barPal);
           mesh.position.x = x;
           mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
@@ -602,9 +614,9 @@ export function buildChart3D(
           const h = (Math.abs(delta) / scaleMax) * scaleH;
           const y0 = (base / scaleMax) * scaleH;
           addConnector(prevX, x, CHART_FLOOR_Y + y0);
-          const col = delta < 0 ? 0xff5c6a : 0x34d399;
+          const col = delta < 0 ? wf.down : wf.up;
           const barH = Math.max(h, 0.14);
-          const mesh = makeBarMesh(barW, barH, CHART_D, col);
+          const mesh = makeBarMesh(barW, barH, CHART_D, col, barPal);
           mesh.position.x = x;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
@@ -667,8 +679,9 @@ export function buildChart3D(
         const y = CHART_FLOOR_Y + 0.12 + ((p.y - minY) / Math.max(maxY - minY, 1)) * (PLOT * 0.76);
         const z = ((p.z ?? 0) / 4) * 0.28;
         const radius = 0.22 + z * 0.08;
-        const m = makeSolidMesh(new THREE.SphereGeometry(radius, 16, 16), colorAt(i, undefined, accent), {
+        const m = makeSolidMesh(new THREE.SphereGeometry(radius, 16, 16), colorAt(i, undefined, accent, chartPal), {
           chartBar: true,
+          palette: chartPal,
         });
         m.position.set(x, y, z);
         m.scale.setScalar(0.001);
@@ -709,7 +722,14 @@ export function buildChart3D(
         const topW = (st.value / max) * CHART_W * widthScale;
         const botW = (nextVal / max) * CHART_W * widthScale;
         const centerY = yTop - segH / 2;
-        const mesh = makeFunnelSlab(topW, botW, segH, depth, colorAt(i, st.color, accent));
+        const mesh = makeFunnelSlab(
+          topW,
+          botW,
+          segH,
+          depth,
+          colorAt(i, st.color, accent, chartPal),
+          chartPal,
+        );
         mesh.position.set(0, centerY, 0);
         mesh.scale.y = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "y" });
@@ -780,7 +800,7 @@ export function buildChart3D(
 
       const valueArc = makeSolidMesh(
         new THREE.TorusGeometry(R, 0.26, 28, 96, sweep * t),
-        colorAt(0, undefined, accent),
+        colorAt(0, undefined, accent, chartPal),
         { chartBar: true },
       );
       opaqueGaugeCharge(valueArc);

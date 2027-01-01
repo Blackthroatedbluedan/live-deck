@@ -166,6 +166,14 @@ for (const vp of viewports) {
           `${vp.name} slide ${i + 1} (${slide.id}): chart mesh minY ${ground.minMeshWorldY.toFixed(3)} < disc top ${ground.referenceY.toFixed(3)}`,
         );
       }
+      const grassSep = await page.evaluate(() =>
+        window.__LIVE_DECK__.measureChartGrassColorSeparation(),
+      );
+      if (!grassSep.ok) {
+        failures.push(
+          `${vp.name} slide ${i + 1} (${slide.id}): chart colour too close to fairway (worst ${grassSep.worst.toFixed(3)} < ${grassSep.minRequired})`,
+        );
+      }
     }
     const shot = path.join(
       dir,

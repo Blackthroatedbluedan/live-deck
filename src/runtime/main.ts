@@ -54,6 +54,10 @@ import {
 } from "../engine/chart-screen-bounds.js";
 import { isChartSlide } from "../schema/chart-slides.js";
 import { getWorld } from "../engine/world-registry.js";
+import {
+  CHART_GRASS_SEPARATION_MIN,
+  chartSeriesSeparateFromGrass,
+} from "../engine/charts/chart-grass-contrast.js";
 import { GOLF_CHART_DISC_TOP_Y } from "../../worlds/golf/index.js";
 import type { CameraPose } from "../../worlds/types.js";
 
@@ -101,6 +105,9 @@ export interface LiveDeckApi {
     referenceY: number;
     ok: boolean;
   };
+  measureChartGrassColorSeparation: () => { ok: boolean; worst: number; minRequired: number };
+  measureRendererStats: () => { drawCalls: number; triangles: number };
+  measureFrameFps: (sampleMs?: number) => Promise<number>;
   setFlightScrubPaused: (paused: boolean) => void;
   scrubFlight: (progress: number) => void;
   sampleTransitionFrame: () => TransitionFrameSample;
@@ -380,10 +387,16 @@ function boot() {
     const host = chartHosts[index];
     if (!host || !stop?.chartMount || !isChartSlide(slide)) return;
     if (!host.getRoot()) {
-      host.setSlide(slide, stop.accent ?? 0x6ee7ff, testMode || reducedMotion, {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      });
+      host.setSlide(
+        slide,
+        stop.accent ?? worldMod.chartPalette?.accent ?? 0x6ee7ff,
+        testMode || reducedMotion,
+        {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        },
+        worldMod.chartPalette,
+      );
       if (deck.meta.world === "golf") {
         const root = host.getRoot();
         if (root) {
@@ -1250,6 +1263,10 @@ function boot() {
   }
 
   function chartBarContrastOk(chartRoot: THREE.Object3D): boolean {
+    const grass = worldMod.chartPalette?.grassBackground;
+    if (grass !== undefined) {
+      return chartSeriesSeparateFromGrass(chartRoot, grass).ok;
+    }
     let lum = 0;
     let n = 0;
     chartRoot.traverse((o) => {
@@ -1477,6 +1494,42 @@ function boot() {
       referenceY: discTop,
       ok: minY >= discTop - slack,
     };
+  }
+
+  function measureChartGrassColorSeparation() {
+    const grass = worldMod.chartPalette?.grassBackground;
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!grass || !root) {
+      return { ok: true, worst: 1, minRequired: CHART_GRASS_SEPARATION_MIN };
+    }
+    const result = chartSeriesSeparateFromGrass(root, grass);
+    return { ...result, minRequired: CHART_GRASS_SEPARATION_MIN };
+  }
+
+  function measureRendererStats() {
+    scene.updateMatrixWorld(true);
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+    return {
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    };
+  }
+
+  function measureFrameFps(sampleMs = 2500): Promise<number> {
+    return new Promise((resolve) => {
+      const t0 = performance.now();
+      let frames = 0;
+      const step = () => {
+        frames++;
+        if (performance.now() - t0 >= sampleMs) {
+          resolve((frames * 1000) / (performance.now() - t0));
+          return;
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   function measureGolfChartGates() {
@@ -1924,6 +1977,9 @@ function boot() {
     measurePieRingWidthFrac: () => chartPieRingMeshWidthFrac(),
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
     measureGolfChartMeshGroundClearance: () => measureGolfChartMeshGroundClearance(),
+    measureChartGrassColorSeparation,
+    measureRendererStats,
+    measureFrameFps,
     setFlightScrubPaused(paused: boolean) {
       flightScrubPaused = paused;
     },

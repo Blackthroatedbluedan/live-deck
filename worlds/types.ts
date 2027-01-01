@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { SegmentFlightPaths } from "../src/engine/camera-flight.js";
+import type { WorldChartPalette } from "../src/engine/charts/chart-palette.js";
 
 /** Viewport metrics shared by world layout and camera fitting. */
 export interface ViewportInfo {
@@ -55,6 +56,10 @@ export interface WorldTickContext {
 export interface WorldModule {
   readonly id: string;
   readonly displayName: string;
+  /** Optional 3D chart colour theme; dark-space omits this and uses engine defaults. */
+  readonly chartPalette?: WorldChartPalette;
+  /** Theme id for demos/docs (no trademarked course names). */
+  readonly themeId?: string;
 
   build(
     scene: THREE.Scene,

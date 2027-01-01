@@ -1,0 +1,14 @@
+{
+  "fogHex": "#b5d9ec",
+  "gradientStops": [
+    { "t": 0, "hex": "#184e82" },
+    { "t": 0.42, "hex": "#3a7eb5" },
+    { "t": 0.78, "hex": "#7eb8de" },
+    { "t": 1, "hex": "#b5d9ec" }
+  ],
+  "sun": {
+    "discHex": "#fffef2",
+    "haloHex": "#ffffff",
+    "haloOpacity": 0.12
+  }
+}

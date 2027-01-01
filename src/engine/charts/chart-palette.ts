@@ -1,0 +1,59 @@
+/** Per-world colours for 3D charts (series, waterfall semantics, materials). */
+export interface WorldChartPalette {
+  /** Cyclic series colours (bars, pie, funnel, line, bar-race). */
+  series: number[];
+  /** Stage rim / accent when no series override. */
+  accent?: number;
+  materialStyle?: "emissive" | "matte";
+  waterfall?: {
+    up: number;
+    down: number;
+    subtotal: number;
+    connector?: number;
+    close?: number;
+  };
+  /** Fairway / chart-pad green — used for contrast QA on bright worlds. */
+  grassBackground?: number;
+}
+
+/** Dark-space default (neon emissive fills on black stage). */
+export const DEFAULT_CHART_PALETTE: WorldChartPalette = {
+  series: [
+    0x3b9dff, 0xff8c42, 0x2ee6c5, 0x8fa3bf, 0xffd54a, 0xe879f9, 0x5b8def, 0xf97316,
+  ],
+  accent: 0x6ee7ff,
+  materialStyle: "emissive",
+  waterfall: {
+    up: 0x34d399,
+    down: 0xff5c6a,
+    subtotal: 0x3b9dff,
+    connector: 0x94a3b8,
+    close: 0xffd54a,
+  },
+};
+
+/** Sunny coastal links — matte painted chart objects on grass. */
+export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
+  series: [0x1f3a5f, 0x2e86c1, 0x7fb8c9, 0xe3c58b, 0xc8372d],
+  accent: 0x2e86c1,
+  materialStyle: "matte",
+  grassBackground: 0x52b86a,
+  waterfall: {
+    up: 0x2e86c1,
+    down: 0xc8372d,
+    subtotal: 0x1f3a5f,
+    connector: 0x7fb8c9,
+    close: 0x1f3a5f,
+  },
+};
+
+export function resolveChartPalette(palette?: WorldChartPalette): WorldChartPalette {
+  if (!palette) return DEFAULT_CHART_PALETTE;
+  const wf = { ...DEFAULT_CHART_PALETTE.waterfall!, ...palette.waterfall };
+  return {
+    ...DEFAULT_CHART_PALETTE,
+    ...palette,
+    waterfall: wf,
+    series: palette.series.length ? palette.series : DEFAULT_CHART_PALETTE.series,
+  };
+}
