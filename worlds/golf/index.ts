@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import { COASTAL_LINKS_CHART_PALETTE } from "../../src/engine/charts/chart-palette.js";
 import { coastalSkyFogHex } from "./sky-colors.js";
+import {
+  disposeCoastalEnvironment,
+  loadCoastalEnvironment,
+  setCoastalTextureQuality,
+  type CoastalPbrKit,
+} from "./coastal-pbr.js";
 import type { WorldModule, WorldStop, WorldTickContext } from "../types.js";
 import { computePanelCamera } from "../../src/engine/panel-camera.js";
 import type { SegmentFlightPaths } from "../../src/engine/camera-flight.js";
@@ -14,22 +20,26 @@ import {
   buildStripedFairway,
   buildTeeBox,
   buildYardageStone,
+  decorativeCypress,
   createCliffRocks,
+  createCliffWall,
+  createDriftingClouds,
   createFairwayTextures,
   createMiddaySky,
   createOceanMesh,
-  createDriftingClouds,
+  createStaticOceanBackdrop,
   createSunBillboard,
   createSurfFoam,
   createVegetation,
   createWindUniforms,
   tickDriftingClouds,
-  type DriftingCloud,
   fairwayMat,
   sandMat,
+  type DriftingCloud,
   type FlagParts,
   type WindUniforms,
 } from "./coastal-assets.js";
+import type { OceanMesh } from "./coastal-assets.js";
 
 const WORLD_CHART_CLEAR_R = 32;
 const COAST_SPACING = 44;
@@ -56,13 +66,14 @@ const STOP_KINDS: StopKind[] = [
   "seawall-close",
 ];
 
-const ACCENTS = [0xe3c58b, 0x2e86c1, 0xc8372d, 0x7fb8c9, 0x1f3a5f, 0xe3c58b, 0xc8372d];
+const ACCENTS = [0xf2c14e, 0x1e88e5, 0xe53935, 0x4dd0e1, 0x1a3a6b, 0xf5f1e6, 0xe53935];
 
-let skyMesh: THREE.Mesh | null = null;
+let skyRig: THREE.Group | null = null;
 let skyClouds: DriftingCloud[] = [];
 let flagParts: FlagParts[] = [];
 let windUniforms: WindUniforms | null = null;
-let oceanMesh: THREE.Mesh | null = null;
+let oceanMesh: OceanMesh | null = null;
+let sunLight: THREE.DirectionalLight | null = null;
 
 function stopKind(i: number): StopKind {
   return STOP_KINDS[i % STOP_KINDS.length] ?? "bluff-intro";
@@ -90,22 +101,20 @@ function buildHoleVignette(
   kind: StopKind,
   chartStop: boolean,
   rng: () => number,
-  textures: ReturnType<typeof createFairwayTextures>,
+  textures: CoastalPbrKit,
 ) {
   const fairA = fairwayMat(textures.fairA);
   const fairB = fairwayMat(textures.fairB);
-  const fringe = fairwayMat(textures.fringe, 0.9);
-  const greenMat = fairwayMat(textures.fairA, 0.68);
-  greenMat.color.setHex(0x6ed492);
-  const rough = fairwayMat(textures.rough, 0.95);
+  const fringe = fairwayMat(textures.fringe, 0.88);
+  const greenMat = fairwayMat(textures.fairA, 0.72);
+  greenMat.color.setHex(0x72e090);
+  const rough = fairwayMat(textures.rough, 0.94);
   const sand = sandMat(textures.sand);
 
-  const roughPad = new THREE.Mesh(
-    new THREE.CircleGeometry(22, 24),
-    rough,
-  );
+  const roughPad = new THREE.Mesh(new THREE.CircleGeometry(22, 24), rough);
   roughPad.rotation.x = -Math.PI / 2;
   roughPad.position.y = 0.02;
+  roughPad.receiveShadow = true;
   group.add(roughPad);
 
   if (kind === "par3-point") {
@@ -142,22 +151,7 @@ function buildHoleVignette(
   } else if (kind === "seawall-close") {
     buildStripedFairway(group, 20, 1, { a: fairA, b: fairB });
     buildGreenComplex(group, chartStop, { fairA, fairB, fringe, green: greenMat });
-    const cypress = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.24, 2.8, 6),
-      new THREE.MeshStandardMaterial({ color: 0x4a3528, roughness: 1 }),
-    );
-    cypress.position.set(2, 1.4, -3);
-    cypress.userData.golfTree = true;
-    group.add(cypress);
-    for (let l = 0; l < 5; l++) {
-      const cl = new THREE.Mesh(
-        new THREE.BoxGeometry(1.3, 0.3, 1.0),
-        new THREE.MeshStandardMaterial({ color: 0x2f5d3a, flatShading: true }),
-      );
-      cl.position.set(2 + (l % 2) * 0.2, 2.2 + l * 0.22, -3);
-      cl.userData.golfTree = true;
-      group.add(cl);
-    }
+    decorativeCypress(group, 2, -3);
     buildTeeBox(group, -14, 0, chartStop);
     buildYardageStone(group, -4, 6, 520);
   } else {
@@ -167,6 +161,13 @@ function buildHoleVignette(
     buildBunker(group, -3, -5, rng, sand);
     if (kind === "bluff-agenda") buildYardageStone(group, 4, -6, 110);
   }
+
+  group.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.userData.golfTerrain) {
+      o.receiveShadow = true;
+      o.castShadow = true;
+    }
+  });
 }
 
 export const golfWorld: WorldModule = {
@@ -175,6 +176,17 @@ export const golfWorld: WorldModule = {
   themeId: "coastal-links",
   chartPalette: COASTAL_LINKS_CHART_PALETTE,
 
+  configureRenderer(renderer) {
+    setCoastalTextureQuality(renderer);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  },
+
+  prepareScene(scene, renderer) {
+    return loadCoastalEnvironment(scene, renderer);
+  },
+
   build(scene, stopCount, options = {}) {
     const rng = mulberry32(options.seed ?? 91);
     const chartStopMask = options.chartStopMask ?? [];
@@ -182,24 +194,37 @@ export const golfWorld: WorldModule = {
     windUniforms = createWindUniforms();
 
     scene.background = null;
-    scene.fog = new THREE.Fog(coastalSkyFogHex(), 88, 345);
+    scene.fog = new THREE.Fog(coastalSkyFogHex(), 120, 420);
 
-    skyMesh = createMiddaySky();
-    scene.add(skyMesh);
-    skyMesh.add(createSunBillboard());
+    skyRig = createMiddaySky();
+    scene.add(skyRig);
+    skyRig.add(createSunBillboard());
     skyClouds = createDriftingClouds(4);
     for (const c of skyClouds) {
-      skyMesh.add(c.root);
+      skyRig.add(c.root);
     }
 
-    scene.add(new THREE.HemisphereLight(0xeef3ff, 0x3d6848, 0.82));
-    const sun = new THREE.DirectionalLight(0xffffff, 0.98);
-    sun.position.set(-38, 78, 32);
+    scene.add(new THREE.HemisphereLight(0xf0f6ff, 0x3a6848, 0.55));
+    const sun = new THREE.DirectionalLight(0xfff9ef, 1.05);
+    sun.position.set(-42, 72, 28);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 110;
+    const sh = 38;
+    sun.shadow.camera.left = -sh;
+    sun.shadow.camera.right = sh;
+    sun.shadow.camera.top = sh;
+    sun.shadow.camera.bottom = -sh;
+    sun.shadow.bias = -0.00015;
+    sun.shadow.normalBias = 0.02;
     scene.add(sun);
-    const fill = new THREE.DirectionalLight(0xdce8ff, 0.42);
-    fill.position.set(44, 34, -40);
+    scene.add(sun.target);
+    sunLight = sun;
+    const fill = new THREE.DirectionalLight(0xc8dcff, 0.28);
+    fill.position.set(40, 28, -36);
     scene.add(fill);
-    scene.add(new THREE.AmbientLight(0xd8e6f5, 0.28));
+    scene.add(new THREE.AmbientLight(0xe8f0ff, 0.18));
 
     const textures = createFairwayTextures();
     const courseLen = COAST_SPACING * Math.max(stopCount, 1) + 80;
@@ -207,17 +232,31 @@ export const golfWorld: WorldModule = {
     const stops: WorldStop[] = [];
     const pathPts: THREE.Vector3[] = [];
 
-    oceanMesh = createOceanMesh(windUniforms);
+    scene.add(createStaticOceanBackdrop(textures));
+    oceanMesh = createOceanMesh(windUniforms, textures);
     scene.add(oceanMesh);
-    scene.add(createCliffRocks(72, courseLen, rng));
-    scene.add(createSurfFoam(36, courseLen, rng));
+    scene.add(createCliffWall(courseLen, textures));
+    scene.add(createCliffRocks(56, courseLen, rng, textures));
+    scene.add(createSurfFoam(42, courseLen, rng));
 
-    const baseRough = new THREE.Mesh(
-      new THREE.PlaneGeometry(courseLen, 95, 1, 1),
-      fairwayMat(textures.rough, 0.96),
-    );
-    baseRough.rotation.x = -Math.PI / 2;
+    const roughSegX = Math.max(32, Math.ceil(courseLen / 4));
+    const baseRoughGeo = new THREE.PlaneGeometry(courseLen, 95, roughSegX, 16);
+    baseRoughGeo.rotateX(-Math.PI / 2);
+    const roughPos = baseRoughGeo.attributes.position;
+    for (let v = 0; v < roughPos.count; v++) {
+      const x = roughPos.getX(v);
+      const z = roughPos.getZ(v);
+      const und =
+        Math.sin(x * 0.07) * 0.12 +
+        Math.cos(z * 0.05) * 0.09 +
+        Math.sin((x + z) * 0.04) * 0.06;
+      roughPos.setY(v, und);
+    }
+    baseRoughGeo.computeVertexNormals();
+    const baseRough = new THREE.Mesh(baseRoughGeo, fairwayMat(textures.rough, 0.94));
     baseRough.position.set(((stopCount - 1) * COAST_SPACING) / 2, -0.05, 8);
+    baseRough.receiveShadow = true;
+    baseRough.userData.golfTerrain = true;
     scene.add(baseRough);
 
     for (let i = 0; i < stopCount; i++) {
@@ -245,16 +284,17 @@ export const golfWorld: WorldModule = {
       if (!isChart) {
         flagParts.push(buildFlag(group, accent, i, { x: 0.1, z: 0.05 }));
       } else {
-        flagParts.push(buildFlag(group, 0xf2eee3, i, { x: 2.6, z: -2.6 }));
+        flagParts.push(buildFlag(group, 0xf5f1e6, i, { x: 2.6, z: -2.6 }));
       }
 
       if (isChart) {
         const cap = new THREE.Mesh(
           new THREE.CylinderGeometry(WORLD_CHART_CLEAR_R * 0.9, WORLD_CHART_CLEAR_R * 0.94, 0.38, 32),
-          fairwayMat(textures.fairA, 0.8),
+          fairwayMat(textures.fairA, 0.78),
         );
         cap.position.set(0, 0.1, 0.15);
         cap.userData.golfChartDiscCap = true;
+        cap.receiveShadow = true;
         group.add(cap);
       }
 
@@ -278,11 +318,11 @@ export const golfWorld: WorldModule = {
       });
     }
 
-    createVegetation(scene, courseLen, rng, chartClearWorld, windUniforms, WORLD_CHART_CLEAR_R);
+    createVegetation(scene, courseLen, rng, chartClearWorld, windUniforms, WORLD_CHART_CLEAR_R, textures);
 
     if (pathPts.length > 1) {
       const cartPts = pathPts.map((p) => p.clone().add(new THREE.Vector3(6, 0, 14)));
-      scene.add(buildCartPath(cartPts));
+      scene.add(buildCartPath(cartPts, textures));
     }
 
     return stops;
@@ -338,14 +378,26 @@ export const golfWorld: WorldModule = {
       tickDriftingClouds(skyClouds, t, lookTarget);
     }
     if (oceanMesh) {
-      oceanMesh.position.x = ctx.cameraPosition.x * 0.15 + 40;
+      const nearZ = ctx.cameraPosition.z - oceanMesh.position.z;
+      oceanMesh.visible = Math.abs(nearZ) < 110;
+      oceanMesh.position.x = ctx.cameraPosition.x * 0.12 + 48;
+      const nm = (oceanMesh.material as THREE.MeshStandardMaterial).normalMap;
+      if (nm) {
+        nm.offset.x = (t * 0.022) % 1;
+        nm.offset.y = (t * 0.015) % 1;
+      }
+    }
+    if (sunLight && stops[ctx.activeIndex]?.group) {
+      const p = stops[ctx.activeIndex]!.group!.position;
+      sunLight.target.position.lerp(p, 0.08);
+      sunLight.target.updateMatrixWorld();
     }
     for (const f of flagParts) {
       f.flagPhaseUniform.value = t * 2.8 + f.phase;
       f.cloth.rotation.y = Math.sin(t * 3.5 + f.phase) * 0.32;
       f.cloth.position.x = f.baseX + Math.sin(t * 2.6 + f.phase) * 0.06;
     }
-    if (skyMesh) skyMesh.position.copy(ctx.cameraPosition);
+    if (skyRig) skyRig.position.copy(ctx.cameraPosition);
     for (let i = 0; i < stops.length; i++) {
       const stop = stops[i];
       const decor = stop?.group?.getObjectByName("stop-decor");
@@ -361,10 +413,12 @@ export const golfWorld: WorldModule = {
   },
 
   dispose() {
-    skyMesh = null;
+    skyRig = null;
     skyClouds = [];
     flagParts = [];
     windUniforms = null;
     oceanMesh = null;
+    sunLight = null;
+    disposeCoastalEnvironment();
   },
 };

@@ -21,6 +21,13 @@ await esbuild.build({
   minify: true,
   target: ["es2020"],
   legalComments: "none",
+  loader: {
+    ".jpg": "dataurl",
+    ".jpeg": "dataurl",
+    ".png": "dataurl",
+    ".webp": "dataurl",
+    ".hdr": "dataurl",
+  },
 });
 
 await esbuild.build({

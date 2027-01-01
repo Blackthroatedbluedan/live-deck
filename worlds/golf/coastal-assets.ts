@@ -1,8 +1,15 @@
 import * as THREE from "three";
 import skySpec from "./coastal-sky.json";
-import { drawCoastalSkyGradient } from "./sky-colors.js";
+import {
+  applyStandardTextureSampling,
+  createCoastalPbrKit,
+  createFoliageAlphaTexture,
+  rockMat,
+  turfMat,
+  type CoastalPbrKit,
+} from "./coastal-pbr.js";
 
-export const GOLF_FAIRWAY_GRASS = 0x52b86a;
+export const GOLF_FAIRWAY_GRASS = 0x5ec878;
 
 export interface WindUniforms {
   uTime: { value: number };
@@ -38,74 +45,16 @@ function addWindSway(
   return mat;
 }
 
-function canvasTex(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, w = 256, h = 256) {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d")!;
-  draw(ctx, w, h);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+export function createFairwayTextures(): CoastalPbrKit {
+  return createCoastalPbrKit();
 }
 
-export function createFairwayTextures() {
-  const noise = (ctx: CanvasRenderingContext2D, w: number, h: number, base: string, alt: string) => {
-    for (let y = 0; y < h; y += 4) {
-      for (let x = 0; x < w; x += 4) {
-        const n = Math.sin(x * 0.08) * Math.cos(y * 0.11) + Math.random() * 0.15;
-        ctx.fillStyle = n > 0 ? alt : base;
-        ctx.fillRect(x, y, 4, 4);
-      }
-    }
-  };
-  const fairA = canvasTex((ctx, w, h) => noise(ctx, w, h, "#4faa62", "#5ec078"));
-  fairA.repeat.set(6, 6);
-  const fairB = canvasTex((ctx, w, h) => noise(ctx, w, h, "#56b86e", "#48a058"));
-  fairB.repeat.set(6, 6);
-  const fringe = canvasTex((ctx, w, h) => noise(ctx, w, h, "#3d8f52", "#469958"));
-  fringe.repeat.set(5, 5);
-  const rough = canvasTex((ctx, w, h) => noise(ctx, w, h, "#2f6f3a", "#3a7a42"));
-  rough.repeat.set(4, 4);
-  const sand = canvasTex((ctx, w, h) => {
-    ctx.fillStyle = "#e8d4a8";
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 4000; i++) {
-      const g = 180 + Math.random() * 50;
-      ctx.fillStyle = `rgb(${g},${g - 20},${g - 55})`;
-      ctx.fillRect(Math.random() * w, Math.random() * h, 1, 1);
-    }
-    ctx.strokeStyle = "rgba(200,180,140,0.35)";
-    for (let r = 0; r < 8; r++) {
-      const y = 20 + r * 28 + Math.random() * 6;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      for (let x = 0; x < w; x += 12) ctx.lineTo(x, y + Math.sin(x * 0.05 + r) * 3);
-      ctx.stroke();
-    }
-  });
-  sand.repeat.set(3, 3);
-  return { fairA, fairB, fringe, rough, sand };
+export function fairwayMat(tex: THREE.Texture, roughness = 0.82): THREE.MeshStandardMaterial {
+  return turfMat(tex, { roughness });
 }
 
-export function fairwayMat(tex: THREE.CanvasTexture, roughness = 0.82): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness,
-    metalness: 0.02,
-    emissive: new THREE.Color(0x0a2010),
-    emissiveIntensity: 0.06,
-  });
-}
-
-export function sandMat(tex: THREE.CanvasTexture): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: 0.95,
-    metalness: 0,
-    color: new THREE.Color(0xf2e6c8),
-  });
+export function sandMat(tex: THREE.Texture): THREE.MeshStandardMaterial {
+  return turfMat(tex, { roughness: 0.94, color: 0xfff6e8 });
 }
 
 function createCloudTexture(seed: number): THREE.CanvasTexture {
@@ -128,7 +77,7 @@ function createCloudTexture(seed: number): THREE.CanvasTexture {
   puff(72 + seed, 38, 28, 14, 0.75);
   puff(98 - seed, 30, 24, 12, 0.65);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  applyStandardTextureSampling(tex);
   return tex;
 }
 
@@ -138,19 +87,9 @@ export interface DriftingCloud {
   drift: { x: number; z: number; phase: number };
 }
 
-/** Clear midday blue gradient only — clouds are separate billboards. */
-export function createMiddaySky(): THREE.Mesh {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
-  drawCoastalSkyGradient(ctx, 512, 512);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(
-    new THREE.SphereGeometry(240, 24, 16),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }),
-  );
+/** Parent rig for drifting clouds (HDRI provides sky background). */
+export function createMiddaySky(): THREE.Group {
+  return new THREE.Group();
 }
 
 /** High white-yellow sun (fixed offset on sky rig, not at horizon). */
@@ -220,32 +159,99 @@ export function tickDriftingClouds(
   }
 }
 
-export function createOceanMesh(wind: WindUniforms): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(420, 160, 48, 24);
+export interface OceanMesh extends THREE.Mesh {
+  userData: THREE.Mesh["userData"] & { golfOcean?: true; uOceanTime?: { value: number } };
+}
+
+/** Reflective ocean with scrolling normals (no mirror RT — phone + CI friendly). */
+export function createOceanMesh(wind: WindUniforms, kit: CoastalPbrKit): OceanMesh {
+  const uOceanTime = wind.uTime;
+  const normals = kit.waterNormals.clone();
+  normals.repeat.set(4, 4);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x1a4a6e,
-    roughness: 0.28,
-    metalness: 0.35,
-    emissive: new THREE.Color(0x0a2838),
-    emissiveIntensity: 0.15,
+    color: 0x1a6faa,
+    roughness: 0.12,
+    metalness: 0.72,
+    normalMap: normals,
+    normalScale: new THREE.Vector2(0.55, 0.55),
     transparent: true,
-    opacity: 0.96,
+    opacity: 0.97,
   });
-  addWindSway(mat, wind, 0.04, 1.1);
-  const mesh = new THREE.Mesh(geo, mat);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uOceanTime = uOceanTime;
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <common>",
+      `#include <common>
+      uniform float uOceanTime;`,
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+      float wave = sin(position.x * 0.08 + uOceanTime * 0.9) * 0.12
+        + cos(position.y * 0.11 + uOceanTime * 0.7) * 0.08;
+      transformed.z += wave;`,
+    );
+  };
+  const geo = new THREE.PlaneGeometry(520, 220, 36, 16);
+  const mesh = new THREE.Mesh(geo, mat) as OceanMesh;
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(120, -0.85, -58);
+  mesh.position.set(140, -1.05, -62);
+  mesh.userData.golfTerrain = true;
+  mesh.userData.golfOcean = true;
+  mesh.receiveShadow = false;
+  return mesh;
+}
+
+/** Animated patch near camera; static ocean beyond saves GPU on phones. */
+export function createStaticOceanBackdrop(kit: CoastalPbrKit): THREE.Mesh {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x1565a8,
+    roughness: 0.15,
+    metalness: 0.55,
+    map: kit.waterNormals.clone(),
+  });
+  mat.map!.repeat.set(8, 8);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(800, 320, 1, 1), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(200, -1.08, -95);
   mesh.userData.golfTerrain = true;
   return mesh;
 }
 
-export function createCliffRocks(count: number, length: number, rng: () => number): THREE.InstancedMesh {
-  const geo = new THREE.DodecahedronGeometry(1, 0);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x4a4a52,
-    roughness: 0.92,
-    flatShading: true,
-  });
+export function createCliffWall(length: number, kit: CoastalPbrKit): THREE.Group {
+  const group = new THREE.Group();
+  const mat = rockMat(kit);
+  const segments = Math.max(4, Math.ceil(length / 48));
+  for (let s = 0; s < segments; s++) {
+    const wall = new THREE.Mesh(
+      new THREE.BoxGeometry(50, 14 + (s % 3) * 2, 8, 14, 10, 5),
+      mat,
+    );
+    wall.position.set(s * 48 + 24, 4, -32 - (s % 2) * 2);
+    wall.receiveShadow = true;
+    wall.castShadow = true;
+    wall.userData.golfTerrain = true;
+    group.add(wall);
+    const shelf = new THREE.Mesh(
+      new THREE.BoxGeometry(48, 2.5, 10, 12, 2, 4),
+      turfMat(kit.rough, { roughness: 0.92 }),
+    );
+    shelf.position.set(s * 48 + 24, 9.5, -22);
+    shelf.receiveShadow = true;
+    shelf.userData.golfTerrain = true;
+    group.add(shelf);
+  }
+  return group;
+}
+
+export function createCliffRocks(
+  count: number,
+  length: number,
+  rng: () => number,
+  kit: CoastalPbrKit,
+): THREE.InstancedMesh {
+  const geo = new THREE.IcosahedronGeometry(1, 1);
+  const mat = rockMat(kit);
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
@@ -260,6 +266,7 @@ export function createCliffRocks(count: number, length: number, rng: () => numbe
   }
   mesh.instanceMatrix.needsUpdate = true;
   mesh.userData.golfTerrain = true;
+  mesh.castShadow = true;
   return mesh;
 }
 
@@ -293,6 +300,25 @@ interface TreeAssets {
   grassTufts: THREE.InstancedMesh;
 }
 
+function makeTurfPadGeometry(width: number, depth: number): THREE.BufferGeometry {
+  const segX = Math.max(20, Math.ceil(width * 1.8));
+  const segZ = Math.max(12, Math.ceil(depth * 1.2));
+  const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const bump =
+      Math.sin(x * 0.55) * 0.035 +
+      Math.cos(z * 0.48) * 0.028 +
+      Math.sin((x * 0.9 + z * 0.7) * 0.35) * 0.02;
+    pos.setY(i, bump);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createVegetation(
   scene: THREE.Scene,
   length: number,
@@ -300,6 +326,7 @@ export function createVegetation(
   chartClears: THREE.Vector3[],
   wind: WindUniforms,
   clearR: number,
+  kit: CoastalPbrKit,
 ): TreeAssets {
   const nearClear = (x: number, z: number, pad = 0) => {
     for (const c of chartClears) {
@@ -310,51 +337,65 @@ export function createVegetation(
     return false;
   };
 
-  const trunkGeo = new THREE.CylinderGeometry(0.12, 0.22, 2.2, 6);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3528, roughness: 0.95 });
+  const trunkGeo = new THREE.CylinderGeometry(0.1, 0.18, 2.4, 12);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4030, roughness: 0.96 });
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, 140);
   trunks.userData.golfTree = true;
+  trunks.castShadow = true;
 
-  const clumpGeo = new THREE.BoxGeometry(1.4, 0.35, 1.1);
+  const folTex = createFoliageAlphaTexture();
+  const clumpGeo = new THREE.PlaneGeometry(2.4, 3.0, 1, 1);
   const folMat = addWindSway(
     new THREE.MeshStandardMaterial({
-      color: 0x2f5d3a,
-      roughness: 0.88,
-      flatShading: true,
-      emissive: new THREE.Color(0x122810),
-      emissiveIntensity: 0.08,
+      map: folTex,
+      alphaMap: folTex,
+      transparent: true,
+      alphaTest: 0.35,
+      color: 0xa8e0b0,
+      roughness: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     }),
     wind,
-    0.1,
+    0.08,
     2.4,
   );
-  const foliage = new THREE.InstancedMesh(clumpGeo, folMat, 140 * 7);
+  const foliage = new THREE.InstancedMesh(clumpGeo, folMat, 140 * 12);
   foliage.userData.golfTree = true;
 
-  const pineGeo = new THREE.ConeGeometry(0.9, 3.2, 6);
+  const pineGeo = new THREE.ConeGeometry(0.85, 3.4, 20);
   const pineMat = addWindSway(
-    new THREE.MeshStandardMaterial({ color: 0x2a5035, roughness: 0.9, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x3d6848, roughness: 0.86, flatShading: false }),
     wind,
-    0.06,
+    0.05,
     1.8,
   );
   const pines = new THREE.InstancedMesh(pineGeo, pineMat, 36);
   pines.userData.golfTree = true;
+  pines.castShadow = true;
 
-  const shrubGeo = new THREE.SphereGeometry(0.55, 6, 5);
-  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x3d6b42, roughness: 0.92, flatShading: true });
+  const shrubGeo = new THREE.SphereGeometry(0.58, 16, 12);
+  const shrubMat = new THREE.MeshStandardMaterial({
+    color: 0x4d8c5c,
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: false,
+  });
   const shrubs = new THREE.InstancedMesh(shrubGeo, shrubMat, 90);
   shrubs.userData.golfTree = true;
 
-  const tuftGeo = new THREE.ConeGeometry(0.12, 0.55, 4);
+  const tuftGeo = new THREE.PlaneGeometry(0.45, 0.75);
   const tuftMat = new THREE.MeshStandardMaterial({
-    color: 0x4a7a48,
-    roughness: 0.95,
+    map: kit.fairA,
+    color: 0xb8e8c0,
+    roughness: 0.94,
     transparent: true,
-    opacity: 0.85,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  addWindSway(tuftMat, wind, 0.18, 3.2);
-  const grassTufts = new THREE.InstancedMesh(tuftGeo, tuftMat, 380);
+  addWindSway(tuftMat, wind, 0.12, 3.2);
+  const grassTufts = new THREE.InstancedMesh(tuftGeo, tuftMat, 220 * 2);
   grassTufts.userData.golfTree = true;
 
   const dummy = new THREE.Object3D();
@@ -377,16 +418,19 @@ export function createVegetation(
     dummy.updateMatrix();
     trunks.setMatrixAt(ti++, dummy.matrix);
 
-    const layers = 5 + Math.floor(rng() * 3);
+    const layers = 4 + Math.floor(rng() * 2);
     for (let l = 0; l < layers; l++) {
       dummy.position.set(
-        x + (rng() - 0.5) * 1.2,
-        h + 0.15 + l * 0.22,
-        z + (rng() - 0.5) * 1.0,
+        x + (rng() - 0.5) * 0.6,
+        h + 0.6 + l * 0.55,
+        z + (rng() - 0.5) * 0.5,
       );
-      dummy.rotation.y = rng() * Math.PI;
-      const sc = 0.65 + rng() * 0.55;
-      dummy.scale.set(sc * 1.3, sc * 0.35, sc);
+      dummy.rotation.set(0, rng() * Math.PI, 0);
+      const sc = 0.75 + rng() * 0.45;
+      dummy.scale.set(sc, sc * 1.1, sc);
+      dummy.updateMatrix();
+      foliage.setMatrixAt(fi++, dummy.matrix);
+      dummy.rotation.y += 1.05;
       dummy.updateMatrix();
       foliage.setMatrixAt(fi++, dummy.matrix);
     }
@@ -424,13 +468,16 @@ export function createVegetation(
   shrubs.instanceMatrix.needsUpdate = true;
 
   let gi = 0;
-  for (let g = 0; g < 380; g++) {
+  for (let g = 0; g < 220; g++) {
     const x = rng() * length;
     const z = (rng() - 0.5) * 28;
     if (nearClear(x, z, 14)) continue;
-    dummy.position.set(x, 0.12, z);
-    dummy.rotation.y = rng() * Math.PI;
-    dummy.scale.set(0.7 + rng() * 0.6, 0.8 + rng() * 0.5, 0.7 + rng() * 0.5);
+    dummy.position.set(x, 0.18, z);
+    dummy.rotation.set(0, rng() * Math.PI, 0);
+    dummy.scale.set(0.85 + rng() * 0.5, 0.9 + rng() * 0.4, 1);
+    dummy.updateMatrix();
+    grassTufts.setMatrixAt(gi++, dummy.matrix);
+    dummy.rotation.y += Math.PI / 2;
     dummy.updateMatrix();
     grassTufts.setMatrixAt(gi++, dummy.matrix);
   }
@@ -447,17 +494,11 @@ export function buildStripedFairway(
   zCenter: number,
   mats: { a: THREE.MeshStandardMaterial; b: THREE.MeshStandardMaterial },
 ) {
-  const stripes = 9;
-  const stripeW = len / stripes;
-  for (let s = 0; s < stripes; s++) {
-    const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(stripeW * 0.96, 0.1, 14),
-      s % 2 === 0 ? mats.a : mats.b,
-    );
-    strip.position.set(-len / 2 + stripeW * (s + 0.5), 0.06, zCenter);
-    strip.userData.golfTerrain = true;
-    group.add(strip);
-  }
+  const pad = new THREE.Mesh(makeTurfPadGeometry(len, 14), mats.a);
+  pad.position.set(0, 0.045, zCenter);
+  pad.receiveShadow = true;
+  pad.userData.golfTerrain = true;
+  group.add(pad);
 }
 
 export function buildGreenComplex(
@@ -611,13 +652,10 @@ export function buildTeeBox(group: THREE.Group, x: number, z: number, chartStop:
   void chartStop;
 }
 
-export function buildCartPath(points: THREE.Vector3[]): THREE.Mesh {
+export function buildCartPath(points: THREE.Vector3[], kit: CoastalPbrKit): THREE.Mesh {
   const curve = new THREE.CatmullRomCurve3(points);
   const geo = new THREE.TubeGeometry(curve, 64, 0.35, 6, false);
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.92 }),
-  );
+  const mesh = new THREE.Mesh(geo, turfMat(kit.path, { roughness: 0.9, color: 0xe8e0d0 }));
   mesh.position.y = 0.04;
   mesh.userData.golfTerrain = true;
   return mesh;
@@ -626,7 +664,7 @@ export function buildCartPath(points: THREE.Vector3[]): THREE.Mesh {
 export function buildYardageStone(group: THREE.Group, x: number, z: number, yards: number) {
   const stone = new THREE.Mesh(
     new THREE.BoxGeometry(0.5, 0.35, 0.28),
-    new THREE.MeshStandardMaterial({ color: 0x9a9588, roughness: 0.95, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x9a9588, roughness: 0.95, flatShading: false }),
   );
   stone.position.set(x, 0.2, z);
   stone.rotation.y = 0.2;
@@ -640,12 +678,45 @@ export function buildYardageStone(group: THREE.Group, x: number, z: number, yard
   ctx.textAlign = "center";
   ctx.fillText(String(yards), 32, 22);
   const tex = new THREE.CanvasTexture(canvas);
+  applyStandardTextureSampling(tex);
   const plate = new THREE.Mesh(
     new THREE.PlaneGeometry(0.42, 0.22),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true }),
   );
   plate.position.set(x, 0.38, z + 0.15);
   group.add(plate);
+}
+
+/** Fairway specimen tree (alpha foliage cards). */
+export function decorativeCypress(group: THREE.Group, x: number, z: number) {
+  const folTex = createFoliageAlphaTexture();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.2, 3.2, 14),
+    new THREE.MeshStandardMaterial({ color: 0x5c4030, roughness: 0.96 }),
+  );
+  trunk.position.set(x, 1.6, z);
+  trunk.castShadow = true;
+  trunk.userData.golfTree = true;
+  group.add(trunk);
+  const mat = new THREE.MeshStandardMaterial({
+    map: folTex,
+    alphaMap: folTex,
+    transparent: true,
+    alphaTest: 0.32,
+    color: 0xb0e8b8,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    roughness: 0.9,
+  });
+  for (let l = 0; l < 4; l++) {
+    for (const rot of [0, 1.2]) {
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.8), mat);
+      plane.position.set(x, 2.4 + l * 0.65, z);
+      plane.rotation.y = rot;
+      plane.userData.golfTree = true;
+      group.add(plane);
+    }
+  }
 }
 
 export function buildIcePlantPatch(group: THREE.Group, x: number, z: number, rng: () => number) {

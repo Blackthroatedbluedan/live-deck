@@ -165,7 +165,7 @@ function applyCameraPose(camera: THREE.PerspectiveCamera, pose: CameraPose) {
   }
 }
 
-function boot() {
+async function boot() {
   const deck = getDeck();
   const worldMod = getWorld(deck.meta.world ?? "dark-space");
   const testMode = new URLSearchParams(location.search).get("test") === "1";
@@ -202,7 +202,10 @@ function boot() {
   let toPose: CameraPose | null = null;
   let flightMode: TransitionKind = "fly";
   const FLY_DURATION_MS = 2100;
-  const bloomBase = { strength: 0.28, exposure: 1.05 };
+  const bloomBase =
+    deck.meta.world === "golf"
+      ? { strength: 0.1, exposure: 1.24 }
+      : { strength: 0.28, exposure: 1.05 };
   const camForward = new THREE.Vector3();
 
   const layoutManager = new LayoutManager();
@@ -210,7 +213,8 @@ function boot() {
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = deck.meta.world === "golf" ? 1.22 : 1.15;
+  worldMod.configureRenderer?.(renderer);
 
   const cssRenderer = new CSS3DRenderer();
   cssRenderer.domElement.className = "css3d-layer";
@@ -2120,6 +2124,9 @@ function boot() {
     labelRenderer.render(scene, camera);
   }
 
+  if (worldMod.prepareScene) {
+    await worldMod.prepareScene(scene, renderer);
+  }
   recomputePoses();
   window.addEventListener("resize", resize);
   resize();
@@ -2143,7 +2150,7 @@ function hashSeed(s: string): number {
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", boot);
+  document.addEventListener("DOMContentLoaded", () => void boot());
 } else {
-  boot();
+  void boot();
 }

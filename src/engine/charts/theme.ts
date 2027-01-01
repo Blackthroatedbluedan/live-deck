@@ -36,8 +36,8 @@ export function matteMat(color: number): THREE.MeshStandardMaterial {
   const c = new THREE.Color(color);
   return new THREE.MeshStandardMaterial({
     color: c,
-    roughness: 0.74,
-    metalness: 0.06,
+    roughness: 0.48,
+    metalness: 0.1,
     emissive: new THREE.Color(0x000000),
     emissiveIntensity: 0,
     flatShading: false,

@@ -61,6 +61,11 @@ export interface WorldModule {
   /** Theme id for demos/docs (no trademarked course names). */
   readonly themeId?: string;
 
+  /** Async setup (HDRI, etc.) before the first camera pose. */
+  prepareScene?: (scene: THREE.Scene, renderer: THREE.WebGLRenderer) => Promise<void>;
+
+  configureRenderer?: (renderer: THREE.WebGLRenderer) => void;
+
   build(
     scene: THREE.Scene,
     stopCount: number,

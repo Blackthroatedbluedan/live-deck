@@ -1,10 +1,10 @@
 {
-  "fogHex": "#b5d9ec",
+  "fogHex": "#c8e4f5",
   "gradientStops": [
-    { "t": 0, "hex": "#184e82" },
-    { "t": 0.42, "hex": "#3a7eb5" },
-    { "t": 0.78, "hex": "#7eb8de" },
-    { "t": 1, "hex": "#b5d9ec" }
+    { "t": 0, "hex": "#2a6aa8" },
+    { "t": 0.42, "hex": "#5a9fd4" },
+    { "t": 0.78, "hex": "#8ec8ea" },
+    { "t": 1, "hex": "#c8e4f5" }
   ],
   "sun": {
     "discHex": "#fffef2",

@@ -126,8 +126,8 @@ function matteBarMaterials(baseColor: number): THREE.Material[] {
   const mk = (c: THREE.Color) =>
     new THREE.MeshStandardMaterial({
       color: c,
-      roughness: 0.74,
-      metalness: 0.06,
+      roughness: 0.48,
+      metalness: 0.1,
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     });

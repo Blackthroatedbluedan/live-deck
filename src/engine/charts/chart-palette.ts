@@ -32,18 +32,18 @@ export const DEFAULT_CHART_PALETTE: WorldChartPalette = {
   },
 };
 
-/** Sunny coastal links — matte painted chart objects on grass. */
+/** Sunny coastal links — satin chart objects on bright fairways. */
 export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
-  series: [0x1f3a5f, 0x2e86c1, 0x7fb8c9, 0xe3c58b, 0xc8372d],
-  accent: 0x2e86c1,
+  series: [0x1e88e5, 0x4dd0e1, 0xf2c14e, 0xe53935, 0xf5f1e6],
+  accent: 0x1e88e5,
   materialStyle: "matte",
-  grassBackground: 0x52b86a,
+  grassBackground: 0x5ec878,
   waterfall: {
-    up: 0x2e86c1,
-    down: 0xc8372d,
-    subtotal: 0x1f3a5f,
-    connector: 0x7fb8c9,
-    close: 0x1f3a5f,
+    up: 0x1e88e5,
+    down: 0xe53935,
+    subtotal: 0x1a3a6b,
+    connector: 0x4dd0e1,
+    close: 0x1a3a6b,
   },
 };
 
