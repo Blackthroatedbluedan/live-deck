@@ -601,7 +601,6 @@ export function buildChart3D(
           running += delta;
           const h = (Math.abs(delta) / scaleMax) * scaleH;
           const y0 = (base / scaleMax) * scaleH;
-          const y1 = (running / scaleMax) * scaleH;
           addConnector(prevX, x, CHART_FLOOR_Y + y0);
           const col = delta < 0 ? 0xff5c6a : 0x34d399;
           const barH = Math.max(h, 0.14);
