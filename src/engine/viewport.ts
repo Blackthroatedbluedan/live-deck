@@ -1,14 +1,27 @@
 import type { ViewportInfo } from "../../worlds/types.js";
 
 /** Max CSS width for holo panel (content height is measured). */
+export function isShortWideViewport(width: number, height: number): boolean {
+  return height < 460 && width > height * 1.05;
+}
+
 export function getPanelWidthMax(width: number, height: number): number {
   const short = Math.min(width, height);
+  if (isShortWideViewport(width, height)) {
+    return Math.round(Math.min(width * 0.48, short * 0.66));
+  }
   return Math.round(Math.min(width * 0.62, short * 0.72));
 }
 
 /** Clamp for fit-content panel height before projection. */
 export function getPanelHeightLimits(width: number, height: number): { min: number; max: number } {
   const short = Math.min(width, height);
+  if (isShortWideViewport(width, height)) {
+    return {
+      min: Math.round(short * 0.16),
+      max: Math.round(height * 0.42),
+    };
+  }
   return {
     min: Math.round(short * 0.22),
     max: Math.round(Math.min(height * 0.52, short * 0.56)),

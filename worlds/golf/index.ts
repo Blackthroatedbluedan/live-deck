@@ -6,7 +6,6 @@ import { attachStopMounts, mulberry32 } from "../shared/stop-kit.js";
 
 const HOLE_SPACING = 34;
 const PALETTE = [0xfbbf24, 0x38bdf8, 0xf97316, 0xe879f9, 0x4ade80, 0xa78bfa];
-const CHART_CLEAR_R = 5.8;
 const WORLD_CHART_CLEAR_R = 30;
 
 let skyMesh: THREE.Mesh | null = null;
@@ -59,27 +58,14 @@ export const golfWorld: WorldModule = {
       group.quaternion.copy(faceCam);
 
       const { panelMount, chartMount } = attachStopMounts(group, faceCam, 0.48, {
-        panelBackdropOpacity: 0.68,
+        skipPanelBackdrop: true,
       });
       chartMount.position.set(0, -0.15, 0.5);
       panelMount.position.set(-2.6, 2.55, 5.4);
 
-      const pad = new THREE.Mesh(
-        new THREE.CircleGeometry(1.42, 40),
-        new THREE.MeshBasicMaterial({
-          color: 0x05070c,
-          transparent: true,
-          opacity: 0.72,
-          depthWrite: false,
-          depthTest: false,
-        }),
-      );
-      pad.position.set(0, 0.02, -0.43);
-      pad.renderOrder = 8;
-      chartMount.add(pad);
-
       const accent = PALETTE[i % PALETTE.length]!;
       if (isChart) {
+        addChartScoreboardPad(chartMount);
         addChartStageGreen(group);
         addFlag(group, accent, i, { x: 2.4, z: -2.8 });
       }
@@ -104,7 +90,7 @@ export const golfWorld: WorldModule = {
     }
 
     scene.add(createRollingRough(courseLen, stopCount, rng, chartClearWorld));
-    createTreeLine(scene, stopCount, rng);
+    createTreeLine(scene, stopCount, rng, chartClearWorld);
     addFairwayConnectors(scene, spine, chartClearWorld);
 
     return stops;
@@ -191,29 +177,46 @@ function createDuskSky(): THREE.Mesh {
 
 function createSunGlow(): THREE.Group {
   const root = new THREE.Group();
-  root.position.set(-115, 18, -210);
+  root.position.set(95, -52, -185);
   const halo = new THREE.Mesh(
-    new THREE.CircleGeometry(28, 32),
+    new THREE.CircleGeometry(22, 28),
     new THREE.MeshBasicMaterial({
-      color: 0xffc870,
+      color: 0xffd080,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.14,
       fog: false,
       depthWrite: false,
     }),
   );
   const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(11, 32),
+    new THREE.CircleGeometry(7.5, 24),
     new THREE.MeshBasicMaterial({
-      color: 0xfff0c0,
+      color: 0xfff4d0,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.88,
       fog: false,
       depthWrite: false,
     }),
   );
   root.add(halo, disc);
   return root;
+}
+
+function addChartScoreboardPad(chartMount: THREE.Group) {
+  const pad = new THREE.Mesh(
+    new THREE.CircleGeometry(1.58, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0x04060c,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      depthTest: false,
+    }),
+  );
+  pad.rotation.x = -Math.PI / 2;
+  pad.position.set(0, 0.04, -0.02);
+  pad.renderOrder = 6;
+  chartMount.add(pad);
 }
 
 function nearChartClear(
@@ -239,10 +242,10 @@ function createRollingRough(
   const base = new THREE.Mesh(
     new THREE.PlaneGeometry(length, 130, 1, 1),
     new THREE.MeshStandardMaterial({
-      color: 0x5fd070,
-      roughness: 0.9,
-      emissive: 0x2a6838,
-      emissiveIntensity: 0.18,
+      color: 0x4faa5e,
+      roughness: 0.92,
+      emissive: 0x1e4830,
+      emissiveIntensity: 0.1,
     }),
   );
   base.rotation.x = -Math.PI / 2;
@@ -253,10 +256,10 @@ function createRollingRough(
     const cap = new THREE.Mesh(
       new THREE.CylinderGeometry(WORLD_CHART_CLEAR_R * 0.92, WORLD_CHART_CLEAR_R * 0.96, 0.36, 32),
       new THREE.MeshStandardMaterial({
-        color: 0x6ee88a,
-        roughness: 0.82,
-        emissive: 0x2d7040,
-        emissiveIntensity: 0.22,
+        color: 0x58b872,
+        roughness: 0.86,
+        emissive: 0x224830,
+        emissiveIntensity: 0.12,
       }),
     );
     cap.position.set(c.x, 0.08, c.z);
@@ -288,10 +291,10 @@ function addChartStageGreen(group: THREE.Group) {
   const lawn = new THREE.Mesh(
     new THREE.CylinderGeometry(7.8, 8.2, 0.22, 36),
     new THREE.MeshStandardMaterial({
-      color: 0x78f098,
-      roughness: 0.68,
-      emissive: 0x2a8048,
-      emissiveIntensity: 0.25,
+      color: 0x62a878,
+      roughness: 0.74,
+      emissive: 0x1e5030,
+      emissiveIntensity: 0.12,
     }),
   );
   lawn.position.set(0, 0.14, 0.35);
@@ -300,17 +303,22 @@ function addChartStageGreen(group: THREE.Group) {
   const apron = new THREE.Mesh(
     new THREE.BoxGeometry(18, 0.12, 14),
     new THREE.MeshStandardMaterial({
-      color: 0x5cd975,
-      roughness: 0.84,
-      emissive: 0x256038,
-      emissiveIntensity: 0.16,
+      color: 0x4da866,
+      roughness: 0.88,
+      emissive: 0x1a4028,
+      emissiveIntensity: 0.08,
     }),
   );
   apron.position.set(0, 0.06, 2.8);
   group.add(apron);
 }
 
-function createTreeLine(scene: THREE.Scene, holes: number, rng: () => number): THREE.InstancedMesh {
+function createTreeLine(
+  scene: THREE.Scene,
+  holes: number,
+  rng: () => number,
+  chartClears: THREE.Vector3[],
+): THREE.InstancedMesh {
   const trunkGeo = new THREE.CylinderGeometry(0.14, 0.2, 1.2, 6);
   const leafGeo = new THREE.ConeGeometry(1.1, 2.4, 7);
   const mat = new THREE.MeshStandardMaterial({
@@ -327,12 +335,18 @@ function createTreeLine(scene: THREE.Scene, holes: number, rng: () => number): T
   for (let i = 0; i < count; i++) {
     const x = rng() * holes * HOLE_SPACING;
     const z = (rng() > 0.5 ? 1 : -1) * (22 + rng() * 18);
-    dummy.position.set(x, 1.3, z);
-    dummy.rotation.y = rng() * Math.PI * 2;
-    dummy.scale.setScalar(0.7 + rng() * 0.55);
+  if (nearChartClear(new THREE.Vector3(x, 0, z), chartClears, WORLD_CHART_CLEAR_R + 8)) {
+      dummy.scale.setScalar(0.0001);
+      dummy.position.set(x, -20, z);
+    } else {
+      dummy.position.set(x, 1.3, z);
+      dummy.rotation.y = rng() * Math.PI * 2;
+      dummy.scale.setScalar(0.7 + rng() * 0.55);
+    }
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
   }
+  mesh.userData.golfTree = true;
   mesh.instanceMatrix.needsUpdate = true;
   scene.add(mesh);
   void trunkGeo;
@@ -373,13 +387,13 @@ function addFairwayStripes(group: THREE.Group, teeX: number, teeZ: number) {
   const len = 11.5;
   const midX = teeX / 2;
   const matA = new THREE.MeshStandardMaterial({
-    color: 0x72f090,
+    color: 0x5cb878,
     roughness: 0.72,
     emissive: 0x286838,
     emissiveIntensity: 0.16,
   });
   const matB = new THREE.MeshStandardMaterial({
-    color: 0x58d872,
+    color: 0x4fa866,
     roughness: 0.76,
     emissive: 0x225c30,
     emissiveIntensity: 0.14,
@@ -515,26 +529,29 @@ function addScatteredTrees(group: THREE.Group, rng: () => number, chartStop: boo
     flatShading: true,
   });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4030, roughness: 1 });
-  const n = chartStop ? 3 : 5;
+  const n = chartStop ? 2 : 5;
   for (let t = 0; t < n; t++) {
-    let tx = -7 + rng() * 9;
-    let tz = (rng() - 0.5) * 12 + 3;
+    let tx: number;
+    let tz: number;
     if (chartStop) {
-      const d = Math.hypot(tx, tz);
-      if (d < CHART_CLEAR_R) {
-        const s = CHART_CLEAR_R / Math.max(d, 0.3);
-        tx *= s;
-        tz *= s;
-      }
+      const side = t === 0 ? -1 : 1;
+      tx = side * (8.5 + rng() * 2.5);
+      tz = -8.5 - rng() * 4;
+    } else {
+      tx = -7 + rng() * 9;
+      tz = (rng() - 0.5) * 12 + 3;
     }
     const tr = new THREE.Group();
     tr.position.set(tx, 0, tz);
+    tr.userData.golfTree = true;
     const sc = 0.65 + rng() * 0.45;
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1, 6), trunkMat);
     trunk.position.y = 0.5;
+    trunk.userData.golfTree = true;
     tr.add(trunk);
     const top = new THREE.Mesh(new THREE.ConeGeometry(0.75 * sc, 2 * sc, 7), leaf);
     top.position.y = 1.65 * sc;
+    top.userData.golfTree = true;
     tr.add(top);
     group.add(tr);
   }
@@ -546,7 +563,7 @@ function addFairwayConnectors(
   chartClears: THREE.Vector3[],
 ) {
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x58d872,
+    color: 0x4fa866,
     roughness: 0.84,
     emissive: 0x225c30,
     emissiveIntensity: 0.14,

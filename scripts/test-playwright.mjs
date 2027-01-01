@@ -44,7 +44,7 @@ async function pumpLayout(page, frames = 5) {
 async function waitForSlideSettle(page, vp, slideIndex) {
   const portrait = vp.name === "mobile-portrait";
   const landscape = vp.name === "mobile-landscape";
-  const initialWait = portrait || landscape ? 1400 : 400;
+  const initialWait = portrait || landscape ? 1200 : 400;
   for (let round = 0; round < 2; round++) {
     await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), slideIndex);
     await page.waitForTimeout(initialWait);

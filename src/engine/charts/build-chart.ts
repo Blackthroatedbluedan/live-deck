@@ -93,9 +93,21 @@ export function buildChart3D(
   const xInset = chartSideMargin01(viewport?.width ?? 1440);
   const narrow = (viewport?.width ?? 1440) < 420;
 
-  const growBar = (mesh: THREE.Mesh, axis: "y" | "z" = "y") => {
+  const growBar = (
+    mesh: THREE.Mesh,
+    axis: "y" | "z" = "y",
+    anchor?: { base: number; down?: boolean; up?: boolean },
+  ) => {
     if (axis === "y") {
       mesh.scale.y = 0.001;
+      if (anchor) {
+        mesh.userData.growAnchorBaseline = anchor.base;
+        mesh.userData.growDown = anchor.down;
+        mesh.userData.growUp = anchor.up;
+        const h = mesh.userData.barHeight as number;
+        if (anchor.down) mesh.position.y = anchor.base - (h * mesh.scale.y) / 2;
+        else if (anchor.up) mesh.position.y = anchor.base + (h * mesh.scale.y) / 2;
+      }
       animMeshes.push({ mesh, target: 1, axis: "y" });
     } else if (axis === "z") {
       mesh.scale.z = 0.001;
@@ -208,7 +220,13 @@ export function buildChart3D(
         mesh.position.set(x, cy, 0);
         root.add(mesh);
         tagCategoryIndex(mesh, i);
-        growBar(mesh);
+        if (hasNegative && v < 0) {
+          growBar(mesh, "y", { base: baseline, down: true });
+        } else if (hasNegative && v >= 0) {
+          growBar(mesh, "y", { base: baseline, up: true });
+        } else {
+          growBar(mesh);
+        }
         attachValueLabel(mesh, formatNumberFromValues(v, values));
         attachCategoryLabel(mesh, it.label, CHART_D);
       });
@@ -300,7 +318,13 @@ export function buildChart3D(
             mesh.renderOrder = 12;
             root.add(mesh);
             if (si === 0) tagCategoryIndex(mesh, c);
-            growBar(mesh);
+            if (hasNegative && v < 0) {
+              growBar(mesh, "y", { base: baseline, down: true });
+            } else if (hasNegative && v >= 0) {
+              growBar(mesh, "y", { base: baseline, up: true });
+            } else {
+              growBar(mesh);
+            }
             attachValueLabel(mesh, formatNumberFromValues(v, allVals), 0.1 + si * 0.2);
             if (si === 0 && !hasNegative) {
               attachCategoryLabel(mesh, cat, CHART_D * 0.9);
@@ -395,8 +419,8 @@ export function buildChart3D(
       const slices = slide.slices;
       const total = slices.reduce((a, s) => a + Math.abs(s.value), 0) || 1;
       const phonePie = narrow;
-      const R = PLOT * (phonePie ? 0.58 : 0.64);
-      const inner = slide.donut ? R * (phonePie ? 0.43 : 0.44) : 0;
+      const R = PLOT * (phonePie ? 0.66 : 0.64);
+      const inner = slide.donut ? R * (phonePie ? 0.42 : 0.44) : 0;
       const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.5 : 0.52);
       const lineMat = new THREE.LineBasicMaterial({
         color: 0xe2e8f0,
@@ -463,7 +487,7 @@ export function buildChart3D(
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const pad = 0.56;
+          const pad = 0.82;
           const slot = i % 4;
           if (slot === 0) {
             lx = ox;
@@ -570,15 +594,15 @@ export function buildChart3D(
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
-          const wl = make3dLabel(st.label, "category", 8);
-          wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
-          wl.center.set(0.5, 1);
-          wl.position.set(
-            x,
-            CHART_FLOOR_Y - (narrow ? 0.58 : 0.52),
-            narrow ? 0.55 + (i % 3) * 0.28 : 0.72,
-          );
-          root.add(wl);
+          if (narrow) {
+            attachCategoryLabelWrap(mesh, st.label, CHART_D);
+          } else {
+            const wl = make3dLabel(st.label, "category", 8);
+            wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
+            wl.center.set(0.5, 1);
+            wl.position.set(x, CHART_FLOOR_Y - 0.52, 0.72);
+            root.add(wl);
+          }
           prevX = x;
         }
       });
@@ -768,8 +792,19 @@ export function buildChart3D(
   const tickFn = (elapsedMs: number, arrival: number) => {
     const a = easeOut(arrival);
     for (const am of animMeshes) {
-      if (am.axis === "y") am.mesh.scale.y = Math.max(0.001, am.target * a);
-      else if (am.axis === "z") am.mesh.scale.z = Math.max(0.001, am.target * a);
+      if (am.axis === "y") {
+        am.mesh.scale.y = Math.max(0.001, am.target * a);
+        const base = am.mesh.userData.growAnchorBaseline as number | undefined;
+        const h = am.mesh.userData.barHeight as number | undefined;
+        if (base != null && h != null) {
+          const s = am.mesh.scale.y;
+          if (am.mesh.userData.growDown) {
+            am.mesh.position.y = base - (h * s) / 2;
+          } else if (am.mesh.userData.growUp) {
+            am.mesh.position.y = base + (h * s) / 2;
+          }
+        }
+      } else if (am.axis === "z") am.mesh.scale.z = Math.max(0.001, am.target * a);
       else am.mesh.scale.setScalar(Math.max(0.001, am.target * a));
     }
     void elapsedMs;

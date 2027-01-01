@@ -5,7 +5,7 @@ export function attachStopMounts(
   group: THREE.Group,
   orientation: THREE.Quaternion,
   chartScale = 0.48,
-  opts?: { panelBackdropOpacity?: number },
+  opts?: { panelBackdropOpacity?: number; skipPanelBackdrop?: boolean },
 ): { panelMount: THREE.Group; chartMount: THREE.Group } {
   const panelMount = new THREE.Group();
   group.add(panelMount);
@@ -17,17 +17,19 @@ export function attachStopMounts(
   chartMount.quaternion.copy(orientation).invert();
   group.add(chartMount);
 
-  const backdrop = new THREE.Mesh(
-    new THREE.CircleGeometry(1.32, 40),
-    new THREE.MeshBasicMaterial({
-      color: 0x050508,
-      transparent: true,
-      opacity: opts?.panelBackdropOpacity ?? 0.58,
-      depthWrite: false,
-    }),
-  );
-  backdrop.position.set(0, 0, -0.42);
-  panelMount.add(backdrop);
+  if (!opts?.skipPanelBackdrop) {
+    const backdrop = new THREE.Mesh(
+      new THREE.CircleGeometry(1.32, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0x050508,
+        transparent: true,
+        opacity: opts?.panelBackdropOpacity ?? 0.58,
+        depthWrite: false,
+      }),
+    );
+    backdrop.position.set(0, 0, -0.42);
+    panelMount.add(backdrop);
+  }
 
   return { panelMount, chartMount };
 }

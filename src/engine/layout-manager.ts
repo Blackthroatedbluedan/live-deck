@@ -45,14 +45,12 @@ export class LayoutManager {
     viewportW: number,
     viewportH: number,
     reservedPanel: DOMRect | null,
-    opts?: { safeSlack?: number },
   ): LayoutMeasureResult {
-    const slack = opts?.safeSlack ?? 0;
     const safe = {
-      left: this.margins.left - slack,
-      top: this.margins.top - slack,
-      right: viewportW - this.margins.right + slack,
-      bottom: viewportH - this.margins.bottom + slack,
+      left: this.margins.left,
+      top: this.margins.top,
+      right: viewportW - this.margins.right,
+      bottom: viewportH - this.margins.bottom,
     };
 
     if (reservedPanel) {

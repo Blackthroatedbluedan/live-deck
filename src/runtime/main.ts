@@ -256,6 +256,8 @@ function boot() {
     if (isChartSlide(slide)) return holo.getPanelCssPx();
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const shortWide = h < 460 && w > h * 1.05;
+    holo.element.classList.toggle("holo-compact-landscape", shortWide);
     const maxW = getPanelWidthMax(w, h);
     const limits = getPanelHeightLimits(w, h);
     return holo.fitContent(maxW, limits.min, limits.max);
@@ -1242,7 +1244,7 @@ function boot() {
     _terrainRaycaster.far = dist - 0.2;
     const hits = _terrainRaycaster.intersectObjects(scene.children, true);
     for (const h of hits) {
-      if (h.object.userData.golfTerrain) return false;
+      if (h.object.userData.golfTerrain || h.object.userData.golfTree) return false;
     }
     return true;
   }
@@ -1597,15 +1599,9 @@ function boot() {
       };
     }
     registerPanelLayoutRects();
-    const shortWidePanel =
-      window.innerHeight < 460 && window.innerWidth > window.innerHeight * 1.05;
-    const m = layoutManager.measure(pw, ph, null, {
-      safeSlack: shortWidePanel ? 18 : 0,
-    });
-    const panelOverflowSlack = shortWidePanel ? 20 : 4;
+    const m = layoutManager.measure(pw, ph, null);
     const innerOverflow =
-      holo.inner.scrollWidth > pw + panelOverflowSlack ||
-      holo.inner.scrollHeight > ph + panelOverflowSlack;
+      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4;
 
     return {
       slideId: slideId(slide, slideIndex),

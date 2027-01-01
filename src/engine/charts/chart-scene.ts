@@ -81,11 +81,11 @@ export function createChartStage(
 
   const backdropOpacity = opts?.backdropOpacity ?? 0.9;
   const backdrop = new THREE.Mesh(
-    new THREE.CircleGeometry(STAGE_W * 0.54, 64),
+    new THREE.CircleGeometry(STAGE_W * 0.56, 64),
     new THREE.MeshBasicMaterial({
       color: 0x02040e,
       transparent: true,
-      opacity: backdropOpacity,
+      opacity: Math.min(0.94, backdropOpacity + 0.02),
       depthWrite: true,
     }),
   );
