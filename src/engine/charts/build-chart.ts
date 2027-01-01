@@ -262,8 +262,8 @@ export function buildChart3D(
         const maxPos = Math.max(...allVals.map((v) => (v > 0 ? v : 0)), 0.001);
         const maxNeg = Math.max(...allVals.map((v) => (v < 0 ? -v : 0)), 0.001);
         const baseline = CHART_FLOOR_Y + PLOT * (narrow ? 0.44 : 0.38);
-        const posSpan = PLOT * (narrow ? 0.24 : 0.34);
-        const negSpan = PLOT * (narrow ? 0.12 : 0.28);
+        const posSpan = PLOT * (narrow ? 0.26 : 0.36);
+        const negSpan = PLOT * (narrow ? 0.16 : 0.32);
         if (hasNegative) {
           const baseLine = makeBarMesh(plotSpan * 0.96, 0.06, 0.12, 0x94a3b8);
           baseLine.position.set(0, baseline, 0.02);
@@ -288,7 +288,7 @@ export function buildChart3D(
                 h = (-v / maxNeg) * negSpan;
                 cy = baseline - h / 2;
               }
-              h = Math.max(h, 0.08);
+              h = Math.max(h, 0.12);
             } else {
               h = (v / max) * (PLOT * 0.78);
               cy = CHART_FLOOR_Y + h / 2;
@@ -297,6 +297,7 @@ export function buildChart3D(
               flatBottom: hasNegative && v < 0,
             });
             mesh.position.set(x, cy, si * 0.06);
+            mesh.renderOrder = 12;
             root.add(mesh);
             if (si === 0) tagCategoryIndex(mesh, c);
             growBar(mesh);

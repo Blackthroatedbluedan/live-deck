@@ -116,6 +116,18 @@ for (const vp of viewports) {
       );
     }
     const slide = deck.slides[i];
+    const chartTypes = new Set(["bar", "pie", "waterfall", "bar-race", "comparison"]);
+    if (chartTypes.has(slide.type)) {
+      const gates = await page.evaluate(() => window.__LIVE_DECK__.measureGolfChartGates());
+      if (gates.chartWidthFrac < 0.55) {
+        failures.push(
+          `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < 55%`,
+        );
+      }
+      if (!gates.terrainOcclusionOk) {
+        failures.push(`${vp.name} slide ${i + 1} (${slide.id}): terrain blocks chart`);
+      }
+    }
     const shot = path.join(
       dir,
       `slide-${String(i + 1).padStart(2, "0")}-${slide.id ?? slide.type}.png`,

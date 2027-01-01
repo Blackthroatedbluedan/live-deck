@@ -87,6 +87,11 @@ export interface LiveDeckApi {
   next: () => void;
   prev: () => void;
   measureSlide: () => MeasureReport;
+  measureGolfChartGates: () => {
+    chartWidthFrac: number;
+    terrainOcclusionOk: boolean;
+    chartCenter: { x: number; y: number } | null;
+  };
   setFlightScrubPaused: (paused: boolean) => void;
   scrubFlight: (progress: number) => void;
   sampleTransitionFrame: () => TransitionFrameSample;
@@ -108,6 +113,8 @@ export interface MeasureReport {
   chartInsideFrac?: number;
   chartAvailableAreaFrac?: number;
   chartContrastOk?: boolean;
+  chartWidthFrac?: number;
+  terrainOcclusionOk?: boolean;
   minFontPx: number;
   has3d: boolean;
   _screen?: {
@@ -254,11 +261,9 @@ function boot() {
     return holo.fitContent(maxW, limits.min, limits.max);
   }
 
-  function applyChartMountScale(vp: ReturnType<typeof getViewportInfo>) {
-    const portrait = vp.width / Math.max(vp.height, 1) < 0.85;
-    const scale = 0.48 * (portrait ? 1.72 : 1.38);
+  function applyChartMountScale(_vp: ReturnType<typeof getViewportInfo>) {
     for (const stop of stops) {
-      stop.chartMount?.scale.setScalar(scale);
+      stop.chartMount?.scale.setScalar(0.48);
     }
   }
 
@@ -428,11 +433,15 @@ function boot() {
         fitChartContentInFrame();
         if (slide.type === "bar-race") fitChartContentInFrame();
       }
+      if (deck.meta.world === "golf") golfDollyChartWider();
       labelRenderer.render(scene, camera);
       const cq = measureChartQuality();
-      if (cq.chartOk && cq.labelsOk) break;
+      const golfWidthOk =
+        deck.meta.world !== "golf" || chartMeshWidthFrac() >= 0.55;
+      if (cq.chartOk && cq.labelsOk && golfWidthOk) break;
     }
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
+    if (deck.meta.world === "golf") golfDollyChartWider();
   }
 
   function finishFlightLanding() {
@@ -963,6 +972,9 @@ function boot() {
 
   const _chartPanFwd = new THREE.Vector3();
   const _chartPanUp = new THREE.Vector3();
+  const _chartRayCenter = new THREE.Vector3();
+  const _chartRayDir = new THREE.Vector3();
+  const _terrainRaycaster = new THREE.Raycaster();
 
   function chartMeshScreenBounds(): ReturnType<typeof projectBoxBounds> | null {
     const vw = window.innerWidth;
@@ -1116,9 +1128,16 @@ function boot() {
     }
   }
 
-  function resetChartPoseFromLayout(index = slideIndex) {
+  function resetChartPoseFromLayout(
+    index = slideIndex,
+    opts?: { chartScale?: number },
+  ) {
     const vp = getViewportInfo(window.innerWidth, window.innerHeight, window.devicePixelRatio);
-    applyChartMountScale(vp);
+    if (opts?.chartScale != null) {
+      stops[index]?.chartMount?.scale.setScalar(opts.chartScale);
+    } else {
+      applyChartMountScale(vp);
+    }
     const slide = deck.slides[index]!;
     const stop = stops[index];
     if (
@@ -1208,6 +1227,79 @@ function boot() {
     });
     const bg = 0.04;
     return n > 0 && lum / n - bg >= 0.2;
+  }
+
+  function chartTerrainOcclusionOk(): boolean {
+    const stop = stops[slideIndex];
+    if (!stop?.chartMount) return true;
+    scene.updateMatrixWorld(true);
+    _chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld);
+    _chartRayDir.copy(_chartRayCenter).sub(camera.position);
+    const dist = _chartRayDir.length();
+    if (dist < 0.4) return true;
+    _chartRayDir.multiplyScalar(1 / dist);
+    _terrainRaycaster.set(camera.position, _chartRayDir);
+    _terrainRaycaster.far = dist - 0.2;
+    const hits = _terrainRaycaster.intersectObjects(scene.children, true);
+    for (const h of hits) {
+      if (h.object.userData.golfTerrain) return false;
+    }
+    return true;
+  }
+
+  function chartMeshWidthFrac(): number {
+    const mesh = chartMeshScreenBounds();
+    const vw = window.innerWidth;
+    if (!mesh || vw <= 0) return 0;
+    return mesh.width / vw;
+  }
+
+  function golfDollyChartWider() {
+    if (deck.meta.world !== "golf") return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const shortWide = vh < 460 && vw > vh * 1.05;
+    if (shortWide) return;
+    let pose = poses[slideIndex];
+    if (!pose) return;
+    for (let i = 0; i < 14; i++) {
+      applyCameraPose(camera, pose);
+      scene.updateMatrixWorld(true);
+      labelRenderer.render(scene, camera);
+      if (chartMeshWidthFrac() >= 0.55) break;
+      const dir = pose.position.clone().sub(pose.target);
+      const dist = dir.length();
+      if (dist < 0.28) break;
+      dir.normalize();
+      pose.position.copy(pose.target).addScaledVector(dir, dist * 0.91);
+      poses[slideIndex] = {
+        position: pose.position.clone(),
+        target: pose.target.clone(),
+        fov: pose.fov,
+        roll: pose.roll,
+      };
+    }
+  }
+
+  function measureGolfChartGates() {
+    scene.updateMatrixWorld(true);
+    const stop = stops[slideIndex];
+    const vw = window.innerWidth;
+    const chartWidthFrac = chartMeshWidthFrac();
+    let chartCenter: { x: number; y: number } | null = null;
+    if (stop?.chartMount) {
+      _chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld);
+      _chartRayCenter.project(camera);
+      chartCenter = {
+        x: (_chartRayCenter.x * 0.5 + 0.5) * vw,
+        y: (-_chartRayCenter.y * 0.5 + 0.5) * window.innerHeight,
+      };
+    }
+    return {
+      chartWidthFrac,
+      terrainOcclusionOk: chartTerrainOcclusionOk(),
+      chartCenter,
+    };
   }
 
   function chartHoloOcclusionOk(): boolean {
@@ -1309,6 +1401,10 @@ function boot() {
         frameTopOk =
           screen.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
+      } else if (deck.meta.world === "golf") {
+        frameTopOk =
+          edgeVert.top >= edgePad - edgeSlack &&
+          edgeVert.bottom <= vh - edgePad + edgeSlack;
       } else {
         const heroBottom = chartHeroBandBottom();
         const heroSlack = Math.max(edgeSlack, 6);
@@ -1342,13 +1438,17 @@ function boot() {
               : 0.97;
     const minChartArea =
       slideType === "bar-race" && shortWide ? 0.17 : slideType === "bar-race" ? 0.2 : 0.22;
+    const chartWidthFrac = chartMeshWidthFrac();
+    const terrainOcclusionOk =
+      deck.meta.world === "golf" ? chartTerrainOcclusionOk() : true;
     const chartOk =
       vis.onScreen &&
       frameEdgesOk &&
       chartInsideFrac >= minInside &&
       chartAvailableAreaFrac >= minAvail &&
       chartAreaFrac >= minChartArea &&
-      chartContrastOk;
+      chartContrastOk &&
+      terrainOcclusionOk;
 
 
     const labelSel =
@@ -1402,6 +1502,8 @@ function boot() {
       chartInsideFrac,
       chartAvailableAreaFrac,
       chartContrastOk,
+      chartWidthFrac,
+      terrainOcclusionOk,
       minFontPx,
       _screen: testMode
         ? {
@@ -1440,6 +1542,7 @@ function boot() {
     }
     if (onChart) {
       settleChartForLayout(slideIndex, { layoutMeasure: true });
+      if (deck.meta.world === "golf") golfDollyChartWider();
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
       const cq = measureChartQuality();
@@ -1458,6 +1561,8 @@ function boot() {
         chartInsideFrac: cq.chartInsideFrac,
         chartAvailableAreaFrac: cq.chartAvailableAreaFrac,
         chartContrastOk: cq.chartContrastOk,
+        chartWidthFrac: cq.chartWidthFrac,
+        terrainOcclusionOk: cq.terrainOcclusionOk,
         minFontPx: cq.minFontPx,
         has3d: true,
         _screen: cq._screen,
@@ -1585,6 +1690,7 @@ function boot() {
     next,
     prev,
     measureSlide: measureDom,
+    measureGolfChartGates,
     setFlightScrubPaused(paused: boolean) {
       flightScrubPaused = paused;
     },
