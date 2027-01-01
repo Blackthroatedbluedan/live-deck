@@ -92,9 +92,9 @@ export function buildBarRace(
     slot.mesh.position.x = LEFT_BASE + w / 2;
     if (narrow) {
       slot.nameLabel.center.set(0, 0.5);
-      slot.nameLabel.position.set(-w / 2 + 0.22, 0, 0.12);
+      slot.nameLabel.position.set(0.26, 0, 0.12);
       slot.valueLabel.center.set(1, 0.5);
-      slot.valueLabel.position.set(w / 2 - 0.1, 0, 0.14);
+      slot.valueLabel.position.set(-w / 2 - 0.42, 0, 0.14);
     } else {
       slot.nameLabel.center.set(0, 0.5);
       slot.nameLabel.position.set(0.32, 0, 0.12);

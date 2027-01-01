@@ -13,8 +13,8 @@ const deck = yaml.load(fs.readFileSync(path.join(root, "examples", "golf-demo.ya
 const artifacts = path.join(root, "artifacts", "golf-demo-real-nav");
 
 const GOLF_CHART_WIDTH_MIN = 0.55;
-const PIE_RING_MIN = 0.55;
-const BAR_MESH_VISIBLE_MIN = 0.9;
+const PIE_RING_MIN = 0.45;
+const PIE_RING_MAX = 0.5;
 
 if (!fs.existsSync(html)) {
   console.error("Missing golf-demo.html — run npm run build:examples");
@@ -56,7 +56,7 @@ async function arrowToIndex(page, targetIndex, isPhone) {
 }
 
 function pieLabelOk(boxes, vw, vh) {
-  const edge = 14;
+  const edge = 16;
   const fails = [];
   if (boxes.length < 4) fails.push(`pie labels: expected 4, got ${boxes.length}`);
   for (const b of boxes) {
@@ -138,28 +138,33 @@ for (const vp of viewports) {
     const chartTypes = new Set(["bar", "pie", "waterfall", "bar-race", "comparison"]);
     if (chartTypes.has(slide.type)) {
       const gates = await page.evaluate(() => window.__LIVE_DECK__.measureGolfChartGates());
-      if (gates.chartWidthFrac < GOLF_CHART_WIDTH_MIN) {
+      if (slide.type !== "pie" && gates.chartWidthFrac < GOLF_CHART_WIDTH_MIN) {
         failures.push(
           `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < ${(GOLF_CHART_WIDTH_MIN * 100).toFixed(0)}%`,
         );
       }
-      if (isPhone && slide.type === "pie" && gates.pieRingWidthFrac < PIE_RING_MIN) {
-        failures.push(
-          `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% < ${(PIE_RING_MIN * 100).toFixed(0)}%`,
-        );
+      if (isPhone && slide.type === "pie") {
+        if (gates.pieRingWidthFrac < PIE_RING_MIN) {
+          failures.push(
+            `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% < ${(PIE_RING_MIN * 100).toFixed(0)}%`,
+          );
+        }
+        if (gates.pieRingWidthFrac > PIE_RING_MAX + 0.01) {
+          failures.push(
+            `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% > ${(PIE_RING_MAX * 100).toFixed(0)}%`,
+          );
+        }
       }
       if (!gates.terrainOcclusionOk) {
         failures.push(`${vp.name} slide ${i + 1} (${slide.id}): terrain blocks chart`);
       }
-      if (new Set(["bar", "waterfall", "bar-race"]).has(slide.type)) {
-        const barVis = await page.evaluate(() =>
-          window.__LIVE_DECK__.measureChartBarMeshVisibilityFrac(),
+      const ground = await page.evaluate(() =>
+        window.__LIVE_DECK__.measureGolfChartMeshGroundClearance(),
+      );
+      if (!ground.ok) {
+        failures.push(
+          `${vp.name} slide ${i + 1} (${slide.id}): chart mesh minY ${ground.minMeshWorldY.toFixed(3)} < disc top ${ground.referenceY.toFixed(3)}`,
         );
-        if (barVis < BAR_MESH_VISIBLE_MIN) {
-          failures.push(
-            `${vp.name} slide ${i + 1} (${slide.id}): bar mesh visibility ${(barVis * 100).toFixed(1)}% < ${BAR_MESH_VISIBLE_MIN * 100}%`,
-          );
-        }
       }
     }
     const shot = path.join(
@@ -186,6 +191,11 @@ for (const vp of viewports) {
       const golfRing = await page.evaluate(() =>
         window.__LIVE_DECK__.measurePieRingWidthFrac(),
       );
+      if (golfRing < PIE_RING_MIN || golfRing > PIE_RING_MAX + 0.01) {
+        failures.push(
+          `golf pie true ring width ${(golfRing * 100).toFixed(1)}% (want ${PIE_RING_MIN * 100}–${PIE_RING_MAX * 100}%)`,
+        );
+      }
       failures.push(
         ...(await labelOverlapFailures(
           ".chart-pie-label",

@@ -8,6 +8,8 @@ import { fileURLToPath } from "url";
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const galleryHtml = path.join(root, "examples", "dist", "lumen-chart-gallery.html");
 const EDGE = 16;
+const PIE_RING_MIN = 0.45;
+const PIE_RING_MAX = 0.5;
 const PIE_SLIDE_INDEX = 8;
 
 function rectsOverlap(a, b, gap = 4) {
@@ -86,6 +88,13 @@ const result = await page.evaluate(
   },
   { edge: EDGE },
 );
+
+const ringFrac = await page.evaluate(() => window.__LIVE_DECK__.measurePieRingWidthFrac());
+if (ringFrac < PIE_RING_MIN || ringFrac > PIE_RING_MAX + 0.01) {
+  result.fails.push(
+    `pie ring width ${(ringFrac * 100).toFixed(1)}% (want ${PIE_RING_MIN * 100}–${PIE_RING_MAX * 100}%)`,
+  );
+}
 
 await browser.close();
 

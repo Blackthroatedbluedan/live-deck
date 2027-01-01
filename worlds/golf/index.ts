@@ -60,12 +60,11 @@ export const golfWorld: WorldModule = {
       const { panelMount, chartMount } = attachStopMounts(group, faceCam, 0.48, {
         skipPanelBackdrop: true,
       });
-      chartMount.position.set(0, -0.15, 0.5);
+      chartMount.position.set(0, 0.11, 0.5);
       panelMount.position.set(-2.6, 2.55, 5.4);
 
       const accent = PALETTE[i % PALETTE.length]!;
       if (isChart) {
-        addChartScoreboardBackdrop(chartMount);
         addFlag(group, accent, i, { x: 2.4, z: -2.8 });
       }
       buildHoleScene(group, accent, rng, isChart, i);
@@ -201,25 +200,8 @@ function createSunGlow(): THREE.Group {
   return root;
 }
 
-function addChartScoreboardBackdrop(chartMount: THREE.Group) {
-  const pad = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.85, 4.35),
-    new THREE.MeshBasicMaterial({
-      color: 0x0a1018,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-      depthTest: true,
-      side: THREE.DoubleSide,
-    }),
-  );
-  pad.name = "chart-scoreboard-backdrop";
-  pad.position.set(0, 1.02, -2.5);
-  pad.renderOrder = 0;
-  pad.userData.excludeBounds = true;
-  pad.userData.golfScoreboard = true;
-  chartMount.add(pad);
-}
+/** World Y of the raised grass disc top at chart stops (terrain-local caps). */
+export const GOLF_CHART_DISC_TOP_Y = 0.26;
 
 function nearChartClear(
   pos: THREE.Vector3,
@@ -265,6 +247,7 @@ function createRollingRough(
       }),
     );
     cap.position.set(c.x, 0.08, c.z);
+    cap.userData.golfChartDiscCap = true;
     root.add(cap);
   }
 

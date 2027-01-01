@@ -492,7 +492,7 @@ export function buildChart3D(
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const pad = 1.05;
+          const pad = 0.45;
           const slot = i % 4;
           if (slot === 0) {
             lx = ox;
@@ -524,7 +524,7 @@ export function buildChart3D(
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
         lb.center.set(0.5, 0.5);
-        const labelPush = phonePie ? 0.1 : 0.34;
+        const labelPush = phonePie ? 0.06 : 0.34;
         lb.position.set(
           lx + Math.cos(mid) * labelPush,
           0.22,
