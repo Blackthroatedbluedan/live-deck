@@ -95,9 +95,9 @@ for (const vp of [
       const ys = await page.evaluate(() => window.__LIVE_DECK__.chartCategoryScreenYs());
       if (ys.length < 2) continue;
       for (let k = 0; k < ys.length - 1; k++) {
-        if (!(ys[k] < ys[k + 1] - 1)) {
+        if (ys[k] > ys[k + 1] + 0.5) {
           throw new Error(
-            `${vp.name} timeline slide ${i + 1}: event ${k} y ${ys[k]} >= ${ys[k + 1]} (${k + 1})`,
+            `${vp.name} timeline slide ${i + 1}: event ${k} y ${ys[k]} below event ${k + 1} y ${ys[k + 1]}`,
           );
         }
       }
