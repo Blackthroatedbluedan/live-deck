@@ -464,6 +464,11 @@ body {
 }
 
 @media (max-width: 480px) {
+  .chart-waterfall-category {
+    max-width: 3.35rem;
+    -webkit-line-clamp: 2;
+  }
+
   .chart-timeline-event {
     max-width: 10.5rem;
   }

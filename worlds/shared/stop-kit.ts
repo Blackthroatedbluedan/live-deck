@@ -5,6 +5,7 @@ export function attachStopMounts(
   group: THREE.Group,
   orientation: THREE.Quaternion,
   chartScale = 0.48,
+  opts?: { panelBackdropOpacity?: number },
 ): { panelMount: THREE.Group; chartMount: THREE.Group } {
   const panelMount = new THREE.Group();
   group.add(panelMount);
@@ -21,7 +22,7 @@ export function attachStopMounts(
     new THREE.MeshBasicMaterial({
       color: 0x050508,
       transparent: true,
-      opacity: 0.58,
+      opacity: opts?.panelBackdropOpacity ?? 0.58,
       depthWrite: false,
     }),
   );

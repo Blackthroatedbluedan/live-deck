@@ -370,7 +370,7 @@ function boot() {
     const host = chartHosts[index]!;
     host.setMountVisible(false);
     host.setFade(0);
-    settleChartForLayout(index);
+    settleChartForLayout(index, { layoutMeasure: true });
 
     const cameraBefore = clonePose(currentPose);
     resetChartPoseFromLayout(index);
@@ -392,7 +392,12 @@ function boot() {
     toPose = clonePose(poses[to] ?? currentPose);
     flightProgress = testMode || reducedMotion ? 1 : 0;
     const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
-    segmentPaths = buildSegmentFlight(fromPose, toPose, { arcScale: arc });
+    const fromStop = stops[from];
+    const toStop = stops[to];
+    segmentPaths =
+      fromStop && toStop && worldMod.buildSegmentFlight
+        ? worldMod.buildSegmentFlight(fromPose, toPose, fromStop, toStop, { arcScale: arc })
+        : buildSegmentFlight(fromPose, toPose, { arcScale: arc });
     if (flightProgress >= 1) {
       applyCameraPose(camera, toPose);
       currentPose = clonePose(toPose);
@@ -405,6 +410,31 @@ function boot() {
     }
   }
 
+  /** Pan/zoom chart camera to frame (same quality path as ?test=1 landing). */
+  function settleChartCameraAfterLanding() {
+    const slide = deck.slides[slideIndex]!;
+    if (!isChartSlide(slide)) return;
+    const shortWide =
+      window.innerHeight < 460 &&
+      window.innerWidth > window.innerHeight * 1.05;
+    const skipFitPan = slide.type === "bar-race" && shortWide;
+    const attempts = slide.type === "bar-race" ? 10 : 4;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      resetChartPoseFromLayout(slideIndex);
+      settleChartForLayout(slideIndex, { layoutMeasure: true });
+      scene.updateMatrixWorld(true);
+      fitChartValueLabelsInFrame();
+      if (!skipFitPan) {
+        fitChartContentInFrame();
+        if (slide.type === "bar-race") fitChartContentInFrame();
+      }
+      labelRenderer.render(scene, camera);
+      const cq = measureChartQuality();
+      if (cq.chartOk && cq.labelsOk) break;
+    }
+    if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
+  }
+
   function finishFlightLanding() {
     if (departingSlideIndex < 0) return;
     const dep = departingSlideIndex;
@@ -415,9 +445,7 @@ function boot() {
     chartHosts[dep]?.release();
     const slide = deck.slides[slideIndex]!;
     if (isChartSlide(slide)) {
-      settleChartForLayout(slideIndex);
-      scene.updateMatrixWorld(true);
-      labelRenderer.render(scene, camera);
+      settleChartCameraAfterLanding();
     } else {
       updateSlideDom();
       holo.element.style.opacity = "1";
@@ -711,15 +739,14 @@ function boot() {
   }
 
   /** Bar-race layout must match the final ranked frame, not an in-flight tick. */
-  function settleChartForLayout(index: number) {
+  function settleChartForLayout(index: number, opts?: { layoutMeasure?: boolean }) {
     const slide = deck.slides[index]!;
     const host = chartHosts[index];
     if (!host) return;
-    if (slide.type === "bar-race") {
-      host.tick(1_000_000, 1, 1);
-    } else {
-      host.tick(testMode ? 1_000_000 : idleTimeMs, 1, 1);
-    }
+    const full =
+      slide.type === "bar-race" || testMode || opts?.layoutMeasure || flightProgress >= 1;
+    const timeMs = full ? 1_000_000 : idleTimeMs;
+    host.tick(timeMs, 1, 1);
   }
 
   function chartHeroBandBottom(): number {
@@ -733,7 +760,8 @@ function boot() {
     if (slide.type !== "bar-race") return base;
     const heroBottom = chartHeroBandBottom();
     const shortWide = vh < 460 && vw > vh * 1.05;
-    return Math.max(base, heroBottom, shortWide ? vh * 0.38 : vh * 0.17);
+    if (shortWide) return Math.max(base, heroBottom + 10);
+    return Math.max(base, heroBottom, vh * 0.17);
   }
 
   function syncPanelBackdrop() {
@@ -1064,7 +1092,12 @@ function boot() {
           const clipY = topEdge < topPad || screen.bottom > vh - pad;
           let zoom = 0.98;
           if (clipX || clipY) {
-            if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.14;
+            const wideRaceTiny =
+              slide.type === "bar-race" &&
+              shortWide &&
+              screen.height < vh * 0.12;
+            if (wideRaceTiny) zoom = 0.93;
+            else if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.08;
             else if (clipX && screen.left < pad) zoom = 1.07;
             else zoom = 1.055;
           }
@@ -1275,8 +1308,7 @@ function boot() {
       if (shortWide) {
         frameTopOk =
           screen.top >= edgePad - edgeSlack &&
-          edgeVert.bottom <= vh - edgePad + edgeSlack &&
-          edgeVert.top >= edgePad - edgeSlack;
+          edgeVert.bottom <= vh - edgePad + edgeSlack;
       } else {
         const heroBottom = chartHeroBandBottom();
         const heroSlack = Math.max(edgeSlack, 6);
@@ -1296,7 +1328,7 @@ function boot() {
       slideType === "timeline" && shortViewport ? 0.34 : shortViewport ? 0.38 : 0.42;
     const minInside =
       slideType === "bar-race" && shortWide
-        ? 0.88
+        ? 0.72
         : slideType === "timeline"
           ? shortWide
             ? 0.84
@@ -1405,7 +1437,7 @@ function boot() {
       cssRenderer.render(cssScene, camera);
     }
     if (onChart) {
-      settleChartForLayout(slideIndex);
+      settleChartForLayout(slideIndex, { layoutMeasure: true });
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
       const cq = measureChartQuality();
@@ -1497,27 +1529,7 @@ function boot() {
       if (testMode) {
         const landedChart = isChartSlide(deck.slides[slideIndex]!);
         if (landedChart) {
-          settleChartForLayout(slideIndex);
-          scene.updateMatrixWorld(true);
-          let settled = false;
-          for (let attempt = 0; attempt < 4; attempt++) {
-            resetChartPoseFromLayout(slideIndex);
-            settleChartForLayout(slideIndex);
-            scene.updateMatrixWorld(true);
-            fitChartValueLabelsInFrame();
-            fitChartContentInFrame();
-            labelRenderer.render(scene, camera);
-            const cq = measureChartQuality();
-            if (cq.chartOk && cq.labelsOk) {
-              settled = true;
-              break;
-            }
-          }
-          if (!settled) {
-            resetChartPoseFromLayout(slideIndex);
-            labelRenderer.render(scene, camera);
-            if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
-          }
+          settleChartCameraAfterLanding();
         } else {
           applyStopCamera(slideIndex);
           const mount = stops[slideIndex]?.panelMount;

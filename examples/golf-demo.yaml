@@ -50,28 +50,34 @@ slides:
   - type: bar-race
     id: brand-race
     title: Fictional bag brand buzz
-    subtitle: Illustrative social mention index
-    durationMs: 14000
+    subtitle: Values invented for this demo
+    durationMs: 16000
     autoplay: true
     frames:
       - time: Week 1
         entries:
-          - { label: PineCo, value: 38 }
-          - { label: Breeze, value: 42 }
-          - { label: Links+, value: 35 }
-          - { label: Dune, value: 29 }
+          - { label: PineCo, value: 42 }
+          - { label: Breeze, value: 38 }
+          - { label: LinksCo, value: 35 }
+          - { label: Dune, value: 30 }
       - time: Week 2
         entries:
-          - { label: PineCo, value: 44 }
-          - { label: Breeze, value: 46 }
-          - { label: Links+, value: 41 }
-          - { label: Dune, value: 33 }
+          - { label: PineCo, value: 48 }
+          - { label: Breeze, value: 44 }
+          - { label: LinksCo, value: 41 }
+          - { label: Dune, value: 36 }
       - time: Week 3
         entries:
-          - { label: PineCo, value: 51 }
-          - { label: Breeze, value: 48 }
-          - { label: Links+, value: 47 }
+          - { label: LinksCo, value: 55 }
+          - { label: Breeze, value: 52 }
+          - { label: PineCo, value: 49 }
           - { label: Dune, value: 40 }
+      - time: Week 4
+        entries:
+          - { label: LinksCo, value: 62 }
+          - { label: PineCo, value: 58 }
+          - { label: Breeze, value: 54 }
+          - { label: Dune, value: 46 }
 
   - type: closing
     id: close

@@ -28,7 +28,7 @@ export function chartHudMargins(
   if (options.barRace && shortWide) {
     return {
       left: 0.04,
-      top: 0.4,
+      top: 0.26,
       right: 0.36,
       bottom: 0.06,
     };
