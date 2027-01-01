@@ -26,6 +26,12 @@ import { formatNumberFromValues } from "./chart-number-format.js";
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
 
+function waterfallPhoneCategoryLabel(text: string): string {
+  const space = text.indexOf(" ");
+  if (space <= 0) return text;
+  return `${text.slice(0, space)}\n${text.slice(space + 1)}`;
+}
+
 function makeFunnelSlab(
   topW: number,
   botW: number,
@@ -486,7 +492,7 @@ export function buildChart3D(
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const pad = 0.82;
+          const pad = 1.05;
           const slot = i % 4;
           if (slot === 0) {
             lx = ox;
@@ -534,8 +540,8 @@ export function buildChart3D(
     case "waterfall": {
       const steps = slide.steps;
       const n = steps.length;
-      const barW = narrow ? 0.52 : 0.62;
-      const wfInset = narrow ? Math.max(xInset, 0.12) : xInset;
+      const barW = narrow ? 0.48 : 0.62;
+      const wfInset = narrow ? Math.max(xInset, 0.2) : xInset;
       let running = steps[0]?.subtotal ? steps[0]!.value : 0;
       let endTotal = running;
       steps.forEach((st, i) => {
@@ -564,10 +570,10 @@ export function buildChart3D(
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
           if (narrow) {
-            const wl = make3dLabel(st.label, "category", 8);
+            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
             wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.48, 0.72);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
             root.add(wl);
           } else attachCategoryLabel(mesh, st.label, CHART_D);
           prevX = x;
@@ -581,10 +587,10 @@ export function buildChart3D(
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
           if (narrow) {
-            const wl = make3dLabel(st.label, "category", 8);
+            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
             wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.48, 0.72);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
             root.add(wl);
           } else attachCategoryLabel(mesh, st.label, CHART_D);
         } else {
@@ -604,10 +610,10 @@ export function buildChart3D(
           growBar(mesh);
           attachValueLabel(mesh, `${delta >= 0 ? "+" : ""}${delta}`);
           if (narrow) {
-            const wl = make3dLabel(st.label, "category", 8);
+            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
             wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.48, 0.72);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
             root.add(wl);
           } else {
             const wl = make3dLabel(st.label, "category", 8);

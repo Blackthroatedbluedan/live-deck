@@ -214,9 +214,10 @@ function addChartScoreboardBackdrop(chartMount: THREE.Group) {
     }),
   );
   pad.name = "chart-scoreboard-backdrop";
-  pad.position.set(0, 1.02, -0.38);
-  pad.renderOrder = 4;
+  pad.position.set(0, 1.02, -2.5);
+  pad.renderOrder = 0;
   pad.userData.excludeBounds = true;
+  pad.userData.golfScoreboard = true;
   chartMount.add(pad);
 }
 

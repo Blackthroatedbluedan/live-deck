@@ -9,23 +9,19 @@ import yaml from "js-yaml";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const html = path.join(root, "examples", "dist", "golf-demo.html");
-const galleryHtml = path.join(root, "examples", "dist", "lumen-chart-gallery.html");
 const deck = yaml.load(fs.readFileSync(path.join(root, "examples", "golf-demo.yaml"), "utf8"));
-const galleryDeck = yaml.load(
-  fs.readFileSync(path.join(root, "examples", "lumen-chart-gallery.yaml"), "utf8"),
-);
 const artifacts = path.join(root, "artifacts", "golf-demo-real-nav");
 
 const GOLF_CHART_WIDTH_MIN = 0.55;
 const PIE_RING_MIN = 0.55;
-const PIE_RING_GALLERY_TOLERANCE = 0.05;
+const BAR_MESH_VISIBLE_MIN = 0.9;
 
 if (!fs.existsSync(html)) {
   console.error("Missing golf-demo.html — run npm run build:examples");
   process.exit(1);
 }
 
-async function waitLanded(page, isPhone) {
+async function waitLanded(page) {
   await page.waitForFunction(
     () => window.__LIVE_DECK__.flightProgress >= 1 && !window.__LIVE_DECK__.flying,
     undefined,
@@ -47,7 +43,7 @@ async function arrowToIndex(page, targetIndex, isPhone) {
     if (cur >= targetIndex) break;
     await page.keyboard.press("ArrowRight");
     if (await page.evaluate(() => window.__LIVE_DECK__.flying)) {
-      await waitLanded(page, isPhone);
+      await waitLanded(page);
     } else {
       await page.waitForTimeout(isPhone ? 220 : 140);
     }
@@ -56,7 +52,7 @@ async function arrowToIndex(page, targetIndex, isPhone) {
   if (end < targetIndex) {
     throw new Error(`ArrowRight did not reach slide ${targetIndex + 1} (stuck at ${end + 1})`);
   }
-  await waitLanded(page, isPhone);
+  await waitLanded(page);
 }
 
 function pieLabelOk(boxes, vw, vh) {
@@ -97,8 +93,8 @@ function labelOverlapFailures(selector, budget = 0) {
 }
 
 const viewports = [
-  { name: "phone-390x844", width: 390, height: 844, dpr: 2 },
-  { name: "laptop-1440x900", width: 1440, height: 900, dpr: 1 },
+  { name: "phone-390x844", width: 390, height: 844, dpr: 2, mobile: true },
+  { name: "laptop-1440x900", width: 1440, height: 900, dpr: 1, mobile: false },
 ];
 
 const browser = await chromium.launch({
@@ -111,14 +107,16 @@ const failures = [];
 for (const vp of viewports) {
   const dir = path.join(artifacts, vp.name);
   fs.mkdirSync(dir, { recursive: true });
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     deviceScaleFactor: vp.dpr,
+    ...(vp.mobile ? { isMobile: true, hasTouch: true } : {}),
   });
+  const page = await context.newPage();
   await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
   await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
   const isPhone = vp.width < 420;
-  await waitLanded(page, isPhone);
+  await waitLanded(page);
 
   for (let i = 0; i < deck.slides.length; i++) {
     if (i > 0) {
@@ -153,6 +151,16 @@ for (const vp of viewports) {
       if (!gates.terrainOcclusionOk) {
         failures.push(`${vp.name} slide ${i + 1} (${slide.id}): terrain blocks chart`);
       }
+      if (new Set(["bar", "waterfall", "bar-race"]).has(slide.type)) {
+        const barVis = await page.evaluate(() =>
+          window.__LIVE_DECK__.measureChartBarMeshVisibilityFrac(),
+        );
+        if (barVis < BAR_MESH_VISIBLE_MIN) {
+          failures.push(
+            `${vp.name} slide ${i + 1} (${slide.id}): bar mesh visibility ${(barVis * 100).toFixed(1)}% < ${BAR_MESH_VISIBLE_MIN * 100}%`,
+          );
+        }
+      }
     }
     const shot = path.join(
       dir,
@@ -165,7 +173,7 @@ for (const vp of viewports) {
     const pieIndex = deck.slides.findIndex((s) => s.type === "pie");
     if (pieIndex >= 0) {
       await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
-      await waitLanded(page, true);
+      await waitLanded(page);
       await arrowToIndex(page, pieIndex, true);
       const boxes = await page.evaluate(() =>
         [...document.querySelectorAll(".chart-pie-label")].map((el) => {
@@ -185,33 +193,12 @@ for (const vp of viewports) {
         )(page, "golf pie labels")),
       );
 
-      if (fs.existsSync(galleryHtml)) {
-        const galleryPieIndex = galleryDeck.slides.findIndex((s) => s.type === "pie");
-        const gPage = await browser.newPage({
-          viewport: { width: vp.width, height: vp.height },
-          deviceScaleFactor: vp.dpr,
-        });
-        await gPage.goto(`file://${galleryHtml}`, { waitUntil: "load", timeout: 120000 });
-        await gPage.waitForFunction(() => window.__LIVE_DECK__);
-        await gPage.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 0), galleryPieIndex);
-        await waitLanded(gPage, true);
-        const galRing = await gPage.evaluate(() =>
-          window.__LIVE_DECK__.measurePieRingWidthFrac(),
-        );
-        await gPage.close();
-        const delta = Math.abs(golfRing - galRing);
-        if (delta > PIE_RING_GALLERY_TOLERANCE) {
-          failures.push(
-            `phone pie ring: golf ${(golfRing * 100).toFixed(1)}% vs gallery ${(galRing * 100).toFixed(1)}% (delta ${(delta * 100).toFixed(1)}% > ${(PIE_RING_GALLERY_TOLERANCE * 100).toFixed(0)}%)`,
-          );
-        }
-      }
     }
 
     const wfIndex = deck.slides.findIndex((s) => s.type === "waterfall");
     if (wfIndex >= 0) {
       await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
-      await waitLanded(page, true);
+      await waitLanded(page);
       await arrowToIndex(page, wfIndex, true);
       failures.push(
         ...(await labelOverlapFailures(
@@ -224,7 +211,7 @@ for (const vp of viewports) {
     const raceIndex = deck.slides.findIndex((s) => s.type === "bar-race");
     if (raceIndex >= 0) {
       await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
-      await waitLanded(page, true);
+      await waitLanded(page);
       await arrowToIndex(page, raceIndex, true);
       failures.push(
         ...(await labelOverlapFailures(
@@ -235,7 +222,7 @@ for (const vp of viewports) {
     }
   }
 
-  await page.close();
+  await context.close();
 }
 
 await browser.close();

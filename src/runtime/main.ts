@@ -43,7 +43,6 @@ import {
   computeChartCameraForContent,
   projectionFitBox,
 } from "../engine/charts/chart-camera.js";
-import { CHART_PLOT_H } from "../engine/charts/chart-scene.js";
 import { chartHudLayoutFor, chartHudMargins } from "../engine/charts/chart-hud-layout.js";
 import { renderChartHudLayers } from "../engine/charts/chart-hud.js";
 import {
@@ -96,6 +95,7 @@ export interface LiveDeckApi {
   };
   measurePieRingWidthFrac: () => number;
   measureChartLabelOverlaps: (selectors: string) => number;
+  measureChartBarMeshVisibilityFrac: () => number;
   setFlightScrubPaused: (paused: boolean) => void;
   scrubFlight: (progress: number) => void;
   sampleTransitionFrame: () => TransitionFrameSample;
@@ -380,9 +380,41 @@ function boot() {
       });
       if (deck.meta.world === "golf") {
         const root = host.getRoot();
-        if (root) trimGolfChartStageFloor(root);
+        if (root) {
+          trimGolfChartStageFloor(root);
+          syncGolfScoreboardBackdrop(host, stop);
+        }
       }
     }
+  }
+
+  function syncGolfScoreboardBackdrop(host: ChartHost, stop: (typeof stops)[number]) {
+    const root = host.getRoot();
+    if (!root || !stop.chartMount) return;
+    const pad = stop.chartMount.getObjectByName("chart-scoreboard-backdrop");
+    if (!(pad instanceof THREE.Mesh)) return;
+    pad.removeFromParent();
+    const mat = pad.material;
+    if (!Array.isArray(mat) && mat instanceof THREE.MeshBasicMaterial) {
+      mat.depthTest = true;
+      mat.depthWrite = false;
+    }
+    pad.renderOrder = 0;
+    let backZ = 0.15;
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar) return;
+      const bp = new THREE.Vector3();
+      o.getWorldPosition(bp);
+      root.worldToLocal(bp);
+      backZ = Math.min(backZ, bp.z - 0.42);
+    });
+    pad.position.set(0, 0.95, backZ);
+    root.add(pad);
+    root.renderOrder = 6;
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.chartBar) o.renderOrder = 12;
+    });
   }
 
   /** Build destination chart and bake its camera pose before the camera flight starts. */
@@ -440,6 +472,11 @@ function boot() {
   function settleChartCameraAfterLanding() {
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
+    if (deck.meta.world === "golf") {
+      const host = chartHosts[slideIndex];
+      const stop = stops[slideIndex];
+      if (host && stop) syncGolfScoreboardBackdrop(host, stop);
+    }
     const shortWide =
       window.innerHeight < 460 &&
       window.innerWidth > window.innerHeight * 1.05;
@@ -459,7 +496,7 @@ function boot() {
       if (cq.chartOk && cq.labelsOk) break;
     }
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
-    golfEnsureChartWidthGate();
+    refineGolfChartCameraWidth();
   }
 
   function finishFlightLanding() {
@@ -1272,40 +1309,54 @@ function boot() {
     return mesh.width / vw;
   }
 
-  function chartPieRingWidthFrac(): number {
+  const _pieRingCenter = new THREE.Vector3();
+  const _pieRingAxisA = new THREE.Vector3();
+  const _pieRingAxisB = new THREE.Vector3();
+  const _pieRingPt = new THREE.Vector3();
+  const _pieRingPoints: THREE.Vector3[] = [];
+
+  /** Projected screen span of pie slice meshes only (outer ring diameter, not labels or backdrop). */
+  function chartPieRingMeshWidthFrac(): number {
     const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const slide = deck.slides[slideIndex]!;
     if (slide.type !== "pie") return chartMeshWidthFrac();
     const pie = chartHosts[slideIndex]?.getRoot()?.getObjectByName("pie-geometry");
-    if (!pie) return chartMeshWidthFrac();
+    if (!pie) return 0;
     scene.updateMatrixWorld(true);
-    const narrow = vw < 420;
-    const outerR = CHART_PLOT_H * (narrow ? 0.66 : 0.64) * 1.08;
-    const center = new THREE.Vector3();
-    pie.getWorldPosition(center);
-    _chartRayCenter.copy(center).project(camera);
-    const cx = (_chartRayCenter.x * 0.5 + 0.5) * vw;
-    let minX = cx;
-    let maxX = cx;
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      _chartRayDir.set(Math.cos(a) * outerR, 0, Math.sin(a) * outerR);
-      pie.localToWorld(_chartRayDir);
-      _chartRayDir.project(camera);
-      const sx = (_chartRayDir.x * 0.5 + 0.5) * vw;
-      minX = Math.min(minX, sx);
-      maxX = Math.max(maxX, sx);
+    pie.updateMatrixWorld(true);
+    pie.getWorldPosition(_pieRingCenter);
+    _pieRingAxisA.set(1, 0, 0).transformDirection(pie.matrixWorld).normalize();
+    _pieRingAxisB.set(0, 0, 1).transformDirection(pie.matrixWorld).normalize();
+    let maxR = 0;
+    pie.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const bs = o.geometry.boundingSphere!;
+      _pieRingPt.copy(bs.center).applyMatrix4(o.matrixWorld);
+      const dx = _pieRingPt.x - _pieRingCenter.x;
+      const dy = _pieRingPt.y - _pieRingCenter.y;
+      const dz = _pieRingPt.z - _pieRingCenter.z;
+      const r = Math.hypot(dx, dz, dy) + bs.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
+      maxR = Math.max(maxR, r);
+    });
+    if (maxR < 0.02) return 0;
+    _pieRingPoints.length = 0;
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      _pieRingPt
+        .copy(_pieRingCenter)
+        .addScaledVector(_pieRingAxisA, Math.cos(ang) * maxR)
+        .addScaledVector(_pieRingAxisB, Math.sin(ang) * maxR);
+      _pieRingPoints.push(_pieRingPt.clone());
     }
-    return (maxX - minX) / Math.max(vw, 1);
+    const proj = projectPointsBounds(_pieRingPoints, camera, { width: vw, height: vh });
+    return Math.max(proj.width, proj.height) / Math.max(vw, 1);
   }
 
   function chartWidthGateFrac(): number {
     const slide = deck.slides[slideIndex]!;
-    if (slide.type === "pie") {
-      const vw = window.innerWidth;
-      const compositeScale = vw < 420 ? 0.62 : 0.71;
-      return Math.max(chartPieRingWidthFrac(), chartMeshWidthFrac() * compositeScale);
-    }
+    if (slide.type === "pie") return chartPieRingMeshWidthFrac();
     return chartMeshWidthFrac();
   }
 
@@ -1313,63 +1364,55 @@ function boot() {
     return 0.55;
   }
 
-  /** After standard chart settle, nudge golf camera in until width gates pass without breaking chartOk. */
-  function golfEnsureChartWidthGate() {
+  /** Dolly golf chart cameras until mesh ring/content width gate passes (same settle as dark-space). */
+  function refineGolfChartCameraWidth() {
     if (deck.meta.world !== "golf") return;
-    const min = golfChartWidthGateMin();
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
+    const min = golfChartWidthGateMin();
+    const phonePortrait = window.innerWidth < 420;
+    const piePhone = slide.type === "pie" && phonePortrait;
+    const widthMax =
+      piePhone ? 0.6 : slide.type === "pie" ? 0.72 : phonePortrait ? 0.92 : 1.05;
     let pose = poses[slideIndex];
     if (!pose) return;
-
     applyCameraPose(camera, pose);
-    settleChartForLayout(slideIndex, { layoutMeasure: true });
-    scene.updateMatrixWorld(true);
-    labelRenderer.render(scene, camera);
-    if (chartWidthGateFrac() >= min && measureChartQuality().chartOk) return;
-
-  let bestPose = pose.position.clone();
-  let bestScore = chartWidthGateFrac();
-  let bestChartOk = measureChartQuality().chartOk;
-
-    for (let attempt = 0; attempt < 14; attempt++) {
-      const dir = pose.position.clone().sub(pose.target);
-      const dist = dir.length();
-      if (dist < 0.28) break;
-      dir.normalize();
-      const prevPos = pose.position.clone();
-      pose.position.copy(pose.target).addScaledVector(dir, dist * 0.92);
-      poses[slideIndex] = {
-        position: pose.position.clone(),
-        target: pose.target.clone(),
-        fov: pose.fov,
-        roll: pose.roll,
-      };
+    if (!phonePortrait && chartWidthGateFrac() >= min) return;
+    for (let i = 0; i < 28; i++) {
       applyCameraPose(camera, pose);
       settleChartForLayout(slideIndex, { layoutMeasure: true });
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
-      const w = chartWidthGateFrac();
-      const cq = measureChartQuality();
-      if (cq.chartOk && w >= bestScore) {
-        bestScore = w;
-        bestPose = pose.position.clone();
-        bestChartOk = true;
+      let widthFrac = chartWidthGateFrac();
+      let cq = measureChartQuality();
+      if (!cq.chartOk || !cq.labelsOk || widthFrac < min || widthFrac > widthMax) {
+        fitChartValueLabelsInFrame();
+        fitChartContentInFrame();
+        labelRenderer.render(scene, camera);
+        widthFrac = chartWidthGateFrac();
+        cq = measureChartQuality();
       }
-      if (w >= min && cq.chartOk) return;
-      if (!cq.chartOk) {
-        pose.position.copy(prevPos);
+      const widthOk =
+        Number.isFinite(widthFrac) && widthFrac >= min && widthFrac <= widthMax;
+      if (widthOk && cq.chartOk && cq.labelsOk) {
         poses[slideIndex] = {
           position: pose.position.clone(),
           target: pose.target.clone(),
           fov: pose.fov,
           roll: pose.roll,
         };
-        break;
+        return;
       }
-    }
-    if (bestChartOk && bestScore < min) {
-      pose.position.copy(bestPose);
+      const dir = pose.position.clone().sub(pose.target);
+      const dist = dir.length();
+      if (dist < 0.18) break;
+      dir.normalize();
+      const stepIn = slide.type === "pie" && window.innerWidth < 420 ? 0.9 : 0.93;
+      if (!Number.isFinite(widthFrac) || widthFrac > widthMax) {
+        pose.position.copy(pose.target).addScaledVector(dir, dist * 1.06);
+      } else if (widthFrac < min) {
+        pose.position.copy(pose.target).addScaledVector(dir, dist * stepIn);
+      }
       poses[slideIndex] = {
         position: pose.position.clone(),
         target: pose.target.clone(),
@@ -1380,14 +1423,50 @@ function boot() {
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
   }
 
+  function measureChartBarMeshVisibilityFrac(): number {
+    const root = chartHosts[slideIndex]?.getRoot();
+    const stop = stops[slideIndex];
+    if (!root || !stop?.chartMount) return 1;
+    scene.updateMatrixWorld(true);
+    const bars: THREE.Mesh[] = [];
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.chartBar) bars.push(o);
+    });
+    if (!bars.length) return 1;
+    let clear = 0;
+    const mountTargets = [root, stop.chartMount];
+    for (const bar of bars) {
+      const target = new THREE.Vector3();
+      bar.getWorldPosition(target);
+      const origin = camera.position.clone();
+      const dist = origin.distanceTo(target);
+      const dir = target.clone().sub(origin).normalize();
+      _terrainRaycaster.set(origin, dir);
+      _terrainRaycaster.far = dist + 0.15;
+      const hits = _terrainRaycaster.intersectObjects(mountTargets, true);
+      let ok = false;
+      for (const h of hits) {
+        if (h.object === bar) {
+          ok = true;
+          break;
+        }
+        if (h.object.name === "chart-scoreboard-backdrop") continue;
+        if (h.object.userData.excludeBounds) continue;
+        if (!(h.object instanceof THREE.Mesh)) continue;
+        if (h.object.userData.chartBar) continue;
+        break;
+      }
+      if (ok) clear++;
+    }
+    return clear / bars.length;
+  }
+
   function measureGolfChartGates() {
     scene.updateMatrixWorld(true);
     const stop = stops[slideIndex];
     const vw = window.innerWidth;
-    const slide = deck.slides[slideIndex]!;
     const chartWidthFrac = chartWidthGateFrac();
-    const pieRingWidthFrac =
-      slide.type === "pie" ? chartWidthGateFrac() : chartPieRingWidthFrac();
+    const pieRingWidthFrac = chartPieRingMeshWidthFrac();
     let chartCenter: { x: number; y: number } | null = null;
     if (stop?.chartMount) {
       _chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld);
@@ -1531,8 +1610,15 @@ function boot() {
       frameTopOk &&
       edgeVert.bottom <= vh - edgePad + edgeSlack;
     const slideType = slide.type;
-    const minAvail =
-      slideType === "timeline" && shortViewport ? 0.34 : shortViewport ? 0.38 : 0.42;
+    const golfPiePhone =
+      deck.meta.world === "golf" && slideType === "pie" && vw < 420;
+    const minAvail = golfPiePhone
+      ? 0.18
+      : slideType === "timeline" && shortViewport
+        ? 0.34
+        : shortViewport
+          ? 0.38
+          : 0.42;
     const minInside =
       slideType === "bar-race" && shortWide
         ? 0.72
@@ -1547,8 +1633,13 @@ function boot() {
             : shortViewport
               ? 0.94
               : 0.97;
-    const minChartArea =
-      slideType === "bar-race" && shortWide ? 0.17 : slideType === "bar-race" ? 0.2 : 0.22;
+    const minChartArea = golfPiePhone
+      ? 0.12
+      : slideType === "bar-race" && shortWide
+        ? 0.17
+        : slideType === "bar-race"
+          ? 0.2
+          : 0.22;
     const chartWidthFrac = chartWidthGateFrac();
     const terrainOcclusionOk =
       deck.meta.world === "golf" ? chartTerrainOcclusionOk() : true;
@@ -1801,8 +1892,9 @@ function boot() {
     prev,
     measureSlide: measureDom,
     measureGolfChartGates,
-    measurePieRingWidthFrac: () => chartPieRingWidthFrac(),
+    measurePieRingWidthFrac: () => chartPieRingMeshWidthFrac(),
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
+    measureChartBarMeshVisibilityFrac: () => measureChartBarMeshVisibilityFrac(),
     setFlightScrubPaused(paused: boolean) {
       flightScrubPaused = paused;
     },

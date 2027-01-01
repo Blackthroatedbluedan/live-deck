@@ -37,6 +37,8 @@ export function projectBoxBounds(
   let maxY = -Infinity;
 
   for (const c of corners) {
+    _corner.copy(c).applyMatrix4(camera.matrixWorldInverse);
+    if (_corner.z > 0) continue;
     _corner.copy(c).project(camera);
     if (!Number.isFinite(_corner.x) || !Number.isFinite(_corner.y)) continue;
     const sx = (_corner.x * 0.5 + 0.5) * viewport.width;
@@ -100,6 +102,8 @@ export function projectPointsBounds(
   let maxY = -Infinity;
 
   for (const c of points) {
+    _corner.copy(c).applyMatrix4(camera.matrixWorldInverse);
+    if (_corner.z > 0) continue;
     _corner.copy(c).project(camera);
     if (!Number.isFinite(_corner.x) || !Number.isFinite(_corner.y)) continue;
     const sx = (_corner.x * 0.5 + 0.5) * viewport.width;

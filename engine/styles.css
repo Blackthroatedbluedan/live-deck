@@ -494,7 +494,8 @@ body {
 
 @media (max-width: 480px) {
   .chart-waterfall-category {
-    max-width: 3.35rem;
+    max-width: 3.1rem;
+    white-space: pre-line;
     -webkit-line-clamp: 2;
   }
 
