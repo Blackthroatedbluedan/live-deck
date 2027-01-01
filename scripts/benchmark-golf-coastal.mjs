@@ -29,7 +29,7 @@ const page = await ctx.newPage();
 await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
 await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
-for (let i = 0; i < target; i++) {
+while ((await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) < target) {
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(
     () => window.__LIVE_DECK__.flightProgress >= 1 && !window.__LIVE_DECK__.flying,

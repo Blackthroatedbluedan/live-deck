@@ -1,8 +1,17 @@
-import { chromium, devices } from "playwright";
+/**
+ * Phone flyover of the golf demo as a 30 fps WebM.
+ * The deck runs its normal loop, but on a clock this script steps one video frame at a time,
+ * so slow software rendering does not drop frames. Needs ffmpeg on PATH.
+ */
+import { chromium } from "playwright";
+import { spawn } from "child_process";
+import { once } from "events";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+const FPS = 30;
+const DWELL_MS = 1100;
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const html = path.join(root, "examples", "dist", "golf-demo.html");
 const outDir = path.join(root, "artifacts", "golf-demo-real-nav");
@@ -17,38 +26,72 @@ const browser = await chromium.launch({
   headless: true,
   args: ["--use-gl=angle", "--use-angle=swiftshader"],
 });
-
-const iphone = devices["iPhone 14"];
 const context = await browser.newContext({
-  ...iphone,
-  recordVideo: { dir: outDir, size: { width: 390, height: 844 } },
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 1,
+  isMobile: true,
+  hasTouch: true,
 });
 const page = await context.newPage();
+page.setDefaultTimeout(180000);
+await page.addInitScript(() => {
+  const realRaf = window.requestAnimationFrame.bind(window);
+  let now = 0;
+  let stepped = false;
+  let queue = new Map();
+  let id = 0;
+  performance.now = () => now;
+  const run = () => {
+    const due = queue;
+    queue = new Map();
+    for (const cb of due.values()) cb(now);
+  };
+  window.requestAnimationFrame = (cb) => {
+    queue.set(++id, cb);
+    if (!stepped) realRaf(run);
+    return id;
+  };
+  window.cancelAnimationFrame = (handle) => queue.delete(handle);
+  window.__stepFrame = (ms) => {
+    stepped = true;
+    now += ms;
+    run();
+  };
+});
 await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
-await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
-
-const slideCount = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
-for (let i = 0; i < slideCount - 1; i++) {
-  await page.keyboard.press("ArrowRight");
-  await page.waitForFunction(
-    () => window.__LIVE_DECK__.flightProgress >= 1 && !window.__LIVE_DECK__.flying,
-    undefined,
-    { timeout: 120000 },
-  );
-  await page.waitForTimeout(900);
-}
-
-const videoPath = await page.video().path();
-await page.close();
-await context.close();
-await browser.close();
+await page.waitForFunction(() => window.__LIVE_DECK__);
 
 const dest = path.join(outDir, "golf-flight-phone-arrow.webm");
-if (fs.existsSync(videoPath)) {
-  fs.renameSync(videoPath, dest);
-  fs.copyFileSync(dest, "/opt/cursor/artifacts/golf-demo-real-nav/golf-flight-phone-arrow.webm");
-  console.log("Wrote", dest);
-} else {
-  console.error("No video captured");
-  process.exit(1);
+const ffmpeg = spawn(
+  "ffmpeg",
+  ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-",
+    "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "30", "-pix_fmt", "yuv420p", dest],
+  { stdio: ["pipe", "inherit", "inherit"] },
+);
+
+async function frame() {
+  await page.evaluate((ms) => window.__stepFrame(ms), 1000 / FPS);
+  const shot = await page.screenshot({ type: "jpeg", quality: 92, timeout: 180000 });
+  if (!ffmpeg.stdin.write(shot)) await once(ffmpeg.stdin, "drain");
 }
+
+async function dwell() {
+  for (let t = 0; t < DWELL_MS; t += 1000 / FPS) await frame();
+}
+
+await dwell();
+const slideCount = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
+for (let i = 1; i < slideCount; i++) {
+  while ((await page.evaluate(() => window.__LIVE_DECK__.currentIndex)) < i) {
+    await page.keyboard.press("ArrowRight");
+  }
+  do await frame();
+  while (await page.evaluate(() => window.__LIVE_DECK__.flying));
+  await dwell();
+}
+
+ffmpeg.stdin.end();
+const [code] = await once(ffmpeg, "close");
+await browser.close();
+if (code !== 0) process.exit(code ?? 1);
+console.log("Wrote", dest, `${Math.round(fs.statSync(dest).size / 1024)} KB`);
