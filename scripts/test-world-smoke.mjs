@@ -7,6 +7,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dist = path.join(root, "examples", "dist");
 const decks = [
   "golf-demo.html",
+  "assembly-demo.html",
   "lumen-world-golf.html",
   "lumen-world-assembly.html",
   "lumen-world-office.html",
