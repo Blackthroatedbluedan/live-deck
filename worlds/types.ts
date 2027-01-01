@@ -22,6 +22,8 @@ export interface WorldStop {
   chartMount?: THREE.Group;
   /** Accent color for this stop. */
   accent?: number;
+  /** Slide at this index is a WebGL chart (clear stage from decor / dim stars). */
+  chartStop?: boolean;
 }
 
 /** Camera pose for a stop at a given viewport. */
@@ -40,9 +42,9 @@ export interface WorldTickContext {
   flying: boolean;
   flightProgress: number;
   transition: "warp" | "fly";
-  /** Active slide is a data chart (freeze panel mount bob). */
-  chartSlide?: boolean;
   warp?: { progress: number; streak: number };
+  chartStageActive?: boolean;
+  scatterStageActive?: boolean;
 }
 
 /**
@@ -56,7 +58,7 @@ export interface WorldModule {
   build(
     scene: THREE.Scene,
     stopCount: number,
-    options?: { seed?: number },
+    options?: { seed?: number; chartStopMask?: boolean[] },
   ): WorldStop[];
 
   tick?(elapsed: number, stops: WorldStop[], ctx: WorldTickContext): void;

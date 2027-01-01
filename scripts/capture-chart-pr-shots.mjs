@@ -42,8 +42,7 @@ for (const vp of viewports) {
 
   for (const c of charts) {
     await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), c.slide);
-    const settleMs = c.id === "bar-race" ? 8000 : 3500;
-    await page.waitForTimeout(settleMs);
+    await page.waitForTimeout(3500);
     const file = `chart-${c.id}-${vp.suffix}.png`;
     await page.screenshot({ path: path.join(outDir, file) });
     console.log("wrote", file);

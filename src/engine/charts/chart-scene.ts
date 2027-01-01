@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { emissiveMat } from "./theme.js";
 
 /** Normalised chart stage — all geometry is authored inside this box (+ floor). */
@@ -9,14 +10,21 @@ export const CHART_W = 9;
 export const CHART_PLOT_H = 5.05;
 export const CHART_FLOOR_Y = 0.32;
 
+/** Inset from each plot edge (0–1 along span) — keeps phone bars off screen edges. */
+export function chartSideMargin01(viewportWidth = 1440): number {
+  return viewportWidth < 420 ? 0.2 : 0;
+}
+
 /** Screen-left → screen-right in t ∈ [0, 1] (chart mount faces the camera). */
-export function chartXSpan01(t: number): number {
-  return CHART_W / 2 - t * CHART_W;
+export function chartXSpan01(t: number, margin01 = 0): number {
+  const m = Math.max(0, Math.min(0.35, margin01));
+  const u = m + t * (1 - 2 * m);
+  return CHART_W / 2 - u * CHART_W;
 }
 
 /** Evenly spaced slot centers; index 0 is the leftmost column on screen. */
-export function chartSlotX(index: number, count: number): number {
-  return chartXSpan01((index + 0.5) / Math.max(count, 1));
+export function chartSlotX(index: number, count: number, margin01 = 0): number {
+  return chartXSpan01((index + 0.5) / Math.max(count, 1), margin01);
 }
 /** @deprecated use CHART_PLOT_H */
 export const CHART_H = CHART_PLOT_H;
@@ -49,7 +57,10 @@ export function stageBoxWorldCorners(chartMount: THREE.Object3D, out: THREE.Vect
   return out;
 }
 
-export function createChartStage(accent: number): THREE.Group {
+export function createChartStage(
+  accent: number,
+  opts?: { backdropOpacity?: number },
+): THREE.Group {
   const stage = new THREE.Group();
   stage.name = "chart-stage";
 
@@ -67,6 +78,21 @@ export function createChartStage(accent: number): THREE.Group {
   fill.position.set(-6, 4, 10);
   fill.userData.excludeBounds = true;
   stage.add(fill);
+
+  const backdropOpacity = opts?.backdropOpacity ?? 0.9;
+  const backdrop = new THREE.Mesh(
+    new THREE.CircleGeometry(STAGE_W * 0.54, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0x02040e,
+      transparent: true,
+      opacity: backdropOpacity,
+      depthWrite: true,
+    }),
+  );
+  backdrop.rotation.x = -Math.PI / 2;
+  backdrop.position.set(0, CHART_FLOOR_Y + 0.002, -0.02);
+  backdrop.userData.excludeBounds = true;
+  stage.add(backdrop);
 
   const grid = new THREE.GridHelper(STAGE_W + 0.4, 16, 0x4a7ab5, 0x1e3050);
   grid.position.set(0, CHART_FLOOR_Y + 0.004, 0);
@@ -94,17 +120,31 @@ export function barMaterials(baseColor: number): THREE.Material[] {
       color: c,
       emissive: c.clone(),
       emissiveIntensity,
-      metalness: 0.2,
-      roughness: 0.38,
+      metalness: 0.12,
+      roughness: 0.48,
+      flatShading: false,
     });
-  const mSide = mk(side, 1.05);
-  const mTop = mk(top, 1.35);
-  const mEdge = mk(edge, 0.85);
+  const mSide = mk(side, 0.88);
+  const mTop = mk(top, 1.05);
+  const mEdge = mk(edge, 0.72);
   return [mEdge, mEdge, mTop, mSide, mSide, mSide];
 }
 
-export function makeBarMesh(w: number, h: number, d: number, color: number): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(w, h, d);
+function barCornerRadius(w: number, h: number, d: number): number {
+  return Math.min(0.12, w * 0.1, h * 0.08, d * 0.14);
+}
+
+export function makeBarMesh(
+  w: number,
+  h: number,
+  d: number,
+  color: number,
+  opts?: { flatBottom?: boolean },
+): THREE.Mesh {
+  const geo =
+    opts?.flatBottom
+      ? new THREE.BoxGeometry(w, h, d)
+      : new RoundedBoxGeometry(w, h, d, 4, barCornerRadius(w, h, d));
   const mesh = new THREE.Mesh(geo, barMaterials(color));
   mesh.position.y = CHART_FLOOR_Y + h / 2;
   mesh.userData.barHeight = h;
@@ -132,9 +172,6 @@ export function make3dLabel(
   el.textContent = text;
   el.dataset.layoutId = `3d-${kind}-${text.slice(0, 12)}`;
   el.dataset.layoutPriority = String(priority);
-  if (kind === "value" || kind === "category") {
-    el.dataset.chartDataLabel = "1";
-  }
   const obj = new CSS2DObject(el);
   obj.center.set(0.5, kind === "value" ? 1 : 0);
   return obj;
@@ -155,4 +192,20 @@ export function attachCategoryLabel(mesh: THREE.Mesh, text: string, d: number) {
   const lb = make3dLabel(text, "category", 8);
   lb.position.set(0, -barHalfHeight(mesh) - 0.16, d / 2 + 0.1);
   mesh.add(lb);
+}
+
+export function attachCategoryLabelWrap(mesh: THREE.Mesh, text: string, d: number) {
+  const lb = make3dLabel(text, "category", 8);
+  lb.element.classList.add("chart-3d-label-wrap");
+  lb.center.set(0.5, 1);
+  lb.position.set(0, -barHalfHeight(mesh) - 0.06, d / 2 + 0.12);
+  mesh.add(lb);
+}
+
+export function tagCategoryIndex(obj: THREE.Object3D, index: number) {
+  obj.userData.chartCategoryIndex = index;
+}
+
+export function tagNumericAxisIndex(obj: THREE.Object3D, index: number) {
+  obj.userData.chartNumericAxisIndex = index;
 }

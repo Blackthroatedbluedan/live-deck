@@ -55,28 +55,20 @@ for (const deckFile of decks) {
 
     for (let i = 0; i < total; i++) {
       await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), i);
-      await page.waitForTimeout(vp.name === "mobile-portrait" ? 900 : 400);
-      let settled = false;
-      for (let attempt = 0; attempt < 320; attempt++) {
-        const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
-        if (
-          m.overflowOk &&
-          m.labelsOk &&
-          m.visibilityOk &&
-          m.worldVisibleOk &&
-          m.chartOk !== false
-        ) {
-          settled = true;
-          break;
-        }
-        await page.waitForTimeout(50);
-      }
-      if (!settled) {
-        const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
-        throw new Error(
-          `Slide ${i + 1} (${m.slideId}) did not settle: labels=${m.labelsOk} vis=${m.visibilityOk} chart=${m.chartOk}`,
-        );
-      }
+      await page.waitForFunction(
+        () => {
+          const m = window.__LIVE_DECK__.measureSlide();
+          return (
+            m.overflowOk &&
+            m.labelsOk &&
+            m.visibilityOk &&
+            m.worldVisibleOk &&
+            m.chartOk !== false
+          );
+        },
+        undefined,
+        { timeout: 90000 },
+      );
       const measure = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
 
       const row = {

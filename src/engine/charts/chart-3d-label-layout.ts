@@ -12,10 +12,15 @@ function minLabelPx(viewportWidth: number): number {
   return viewportWidth < 480 ? MIN_CHART_LABEL_PX_PHONE : MIN_CHART_LABEL_PX_LAPTOP;
 }
 
-function abbreviate(text: string, maxLen: number): string {
-  const t = text.trim();
-  if (t.length <= maxLen) return t;
-  return `${t.slice(0, Math.max(1, maxLen - 1))}…`;
+function applyCategoryWrap(el: HTMLElement): void {
+  el.style.whiteSpace = "normal";
+  el.style.overflowWrap = "break-word";
+  el.style.wordBreak = "normal";
+  el.style.display = "-webkit-box";
+  el.style.webkitLineClamp = "2";
+  el.style.webkitBoxOrient = "vertical";
+  el.style.overflow = "hidden";
+  el.style.textOverflow = "clip";
 }
 
 function rectsOverlap(a: DOMRect, b: DOMRect, gap = 3): boolean {
@@ -57,8 +62,12 @@ export function applyChart3dLabelLayout(viewportWidth: number): void {
       el.style.fontSize = `${minPx}px`;
     }
     if (!cardMode && el.classList.contains("chart-3d-label-category")) {
-      el.style.maxWidth = viewportWidth < 480 ? "6.5rem" : "8.5rem";
-      el.style.whiteSpace = "normal";
+      el.style.maxWidth = viewportWidth < 480 ? "5.75rem" : "8.5rem";
+      applyCategoryWrap(el);
+    }
+    if (!cardMode && el.classList.contains("chart-timeline-event")) {
+      el.style.maxWidth = viewportWidth < 480 ? "9.5rem" : "7.5rem";
+      applyCategoryWrap(el);
     }
   }
 
@@ -110,10 +119,10 @@ export function applyChart3dLabelLayout(viewportWidth: number): void {
       continue;
     }
 
-    const original = el.textContent ?? "";
-    if (el.classList.contains("chart-3d-label-category")) {
-      el.textContent = abbreviate(original, viewportWidth < 480 ? 10 : 14);
-      el.style.whiteSpace = "nowrap";
+    if (collides && el.classList.contains("chart-3d-label-category")) {
+      applyCategoryWrap(el);
+      const wider = viewportWidth < 480 ? "7.25rem" : "9rem";
+      el.style.maxWidth = wider;
       rect = el.getBoundingClientRect();
       collides = placed.some((p) => rectsOverlap(rect, p));
     }
@@ -122,6 +131,11 @@ export function applyChart3dLabelLayout(viewportWidth: number): void {
       el.style.transform = "rotate(-48deg)";
       rect = el.getBoundingClientRect();
       collides = placed.some((p) => rectsOverlap(rect, p));
+    }
+
+    if (collides && el.classList.contains("chart-timeline-event")) {
+      placed.push(rect);
+      continue;
     }
 
     if (collides) {
@@ -147,7 +161,7 @@ export function minChartLabelFontPx(): number {
 
 export function chartLabelEdgeClipCount(
   cardScreen: { left: number; top: number; right: number; bottom: number } | null,
-  padPx = 6,
+  padPx = 16,
 ): number {
   if (!cardScreen) return 0;
   let n = 0;

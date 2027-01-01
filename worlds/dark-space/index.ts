@@ -21,6 +21,8 @@ export const darkSpaceWorld: WorldModule = {
 
   build(scene, stopCount, options = {}) {
     const seed = options.seed ?? 42;
+    const chartStopMask = options.chartStopMask ?? [];
+    const CHART_STAGE_CLEAR_R = 5.4;
     const rng = mulberry32(seed);
     env = {};
 
@@ -76,6 +78,15 @@ export const darkSpaceWorld: WorldModule = {
       decor.name = "stop-decor";
       decor.position.set(2.6, -0.25, -0.85);
       decor.scale.setScalar(0.92);
+      if (chartStopMask[i]) {
+        const planar = Math.hypot(decor.position.x, decor.position.z);
+        if (planar < CHART_STAGE_CLEAR_R) {
+          const push = CHART_STAGE_CLEAR_R / Math.max(planar, 0.15);
+          decor.position.x *= push;
+          decor.position.z *= push;
+        }
+        decor.position.y = Math.min(decor.position.y, -0.85);
+      }
       group.add(decor);
       buildStopStructure(decor, kind, color, scale, rng);
 
@@ -92,6 +103,7 @@ export const darkSpaceWorld: WorldModule = {
         panelMount,
         chartMount,
         accent: color,
+        chartStop: chartStopMask[i],
       });
     }
 
@@ -133,6 +145,17 @@ export const darkSpaceWorld: WorldModule = {
       });
     }
 
+    const starDim = ctx.scatterStageActive && ctx.chartStageActive ? 0.42 : 1;
+    if (env.farStars?.material instanceof THREE.PointsMaterial) {
+      env.farStars.material.opacity = 0.22 * starDim;
+    }
+    if (env.nearStars?.material instanceof THREE.PointsMaterial) {
+      env.nearStars.material.opacity = 0.38 * starDim;
+    }
+    if (env.foreground?.material instanceof THREE.PointsMaterial) {
+      env.foreground.material.opacity = 0.55 * starDim;
+    }
+
     for (let i = 0; i < stops.length; i++) {
       const g = stops[i]?.group;
       if (!g) continue;
@@ -140,14 +163,15 @@ export const darkSpaceWorld: WorldModule = {
       const pulse = active ? 1 : 0.55;
       const decor = g.getObjectByName("stop-decor");
       const mount = stops[i]?.panelMount;
+      const chartStop = stops[i]?.chartStop;
       if (decor) {
-        decor.visible = active && !ctx.chartSlide;
+        decor.visible = !(active && chartStop);
       }
-      if (active && decor?.visible && !ctx.flying) {
+      if (active && decor && decor.visible && !ctx.flying) {
         decor.rotation.y = t * 0.14 + i * 0.9;
         decor.rotation.x = Math.sin(t * 0.45 + i) * 0.06;
       }
-      if (active && mount && !ctx.flying && !ctx.chartSlide) {
+      if (active && mount && !ctx.flying) {
         mount.position.y = Math.sin(t * 0.55 + i * 1.1) * 0.06;
         mount.position.x = Math.cos(t * 0.38 + i) * 0.04;
       } else if (mount) {
