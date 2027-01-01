@@ -53,12 +53,12 @@ import {
   visibleViewportFraction,
 } from "../engine/chart-screen-bounds.js";
 import { isChartSlide } from "../schema/chart-slides.js";
-import { getWorld } from "../engine/world-registry.js";
+import { resolveWorld } from "../engine/world-registry.js";
 import {
   CHART_GRASS_SEPARATION_MIN,
   chartSeriesSeparateFromGrass,
 } from "../engine/charts/chart-grass-contrast.js";
-import { GOLF_CHART_DISC_TOP_Y } from "../../worlds/golf/index.js";
+import { GOLF_CHART_DISC_TOP_Y } from "../../worlds/golf/constants.js";
 import type { CameraPose } from "../../worlds/types.js";
 
 declare global {
@@ -167,7 +167,7 @@ function applyCameraPose(camera: THREE.PerspectiveCamera, pose: CameraPose) {
 
 async function boot() {
   const deck = getDeck();
-  const worldMod = getWorld(deck.meta.world ?? "dark-space");
+  const worldMod = await resolveWorld(deck.meta.world ?? "dark-space");
   const testMode = new URLSearchParams(location.search).get("test") === "1";
   const reducedMotion = prefersReducedMotion();
   const presenter =
@@ -211,7 +211,12 @@ async function boot() {
   const layoutManager = new LayoutManager();
   layoutManager.setMargins({ top: 0, right: 0, bottom: 0, left: 0 });
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    powerPreference: "high-performance",
+    preserveDrawingBuffer: true,
+  });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = deck.meta.world === "golf" ? 1.22 : 1.15;
   worldMod.configureRenderer?.(renderer);

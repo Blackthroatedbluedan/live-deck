@@ -44,8 +44,7 @@ import type { OceanMesh } from "./coastal-assets.js";
 const WORLD_CHART_CLEAR_R = 32;
 const COAST_SPACING = 44;
 
-/** World Y of raised chart grass disc (terrain caps). */
-export const GOLF_CHART_DISC_TOP_Y = 0.28;
+export { GOLF_CHART_DISC_TOP_Y } from "./constants.js";
 
 type StopKind =
   | "bluff-intro"

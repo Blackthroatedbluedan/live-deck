@@ -144,7 +144,8 @@ for (const deckFile of decks) {
       await page.screenshot({ path: shot, fullPage: false });
     }
 
-    // Navigation smoke test
+    // Navigation smoke test (close slide page first — golf WebGL is heavy)
+    await page.close();
     const navPage = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     await navPage.goto(indexUrl, { waitUntil: "load", timeout: 120000 });
     await navPage.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
@@ -163,8 +164,6 @@ for (const deckFile of decks) {
       pass: (idx1 === 1 || total === 1) && idx0 === 0,
     });
     await navPage.close();
-
-    await page.close();
   }
 }
 
