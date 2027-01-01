@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { ChartSlide } from "../../schema/chart-slides.js";
-import { resolveChartPalette, type WorldChartPalette } from "./chart-palette.js";
+import {
+  chartMeshPaletteOpts,
+  resolveChartPalette,
+  type WorldChartPalette,
+} from "./chart-palette.js";
 import { colorAt, easeOut } from "./theme.js";
 import type { ChartBuildResult } from "./types.js";
 import { buildBarRace } from "./bar-race.js";
@@ -87,7 +91,7 @@ export function buildChart3D(
 ): ChartBuildResult {
   const chartPal = resolveChartPalette(palette);
   const wf = chartPal.waterfall!;
-  const barPal = { palette: chartPal };
+  const meshPal = chartMeshPaletteOpts(palette);
   if (slide.type === "bar-race") {
     return buildBarRace(slide, accent, testMode, viewport, chartPal);
   }
@@ -326,7 +330,7 @@ export function buildChart3D(
               hasNegative && v < 0 ? wf.down : colorAt(si, s.color, accent, chartPal);
             const mesh = makeBarMesh(w, h, CHART_D * 0.9, barColor, {
               flatBottom: hasNegative && v < 0,
-              palette: chartPal,
+              ...meshPal,
             });
             mesh.position.set(x, hasNegative ? baseline : cy, si * 0.06);
             mesh.renderOrder = 12;
@@ -489,7 +493,7 @@ export function buildChart3D(
 
         const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent, chartPal), {
           chartBar: true,
-          palette: chartPal,
+          ...meshPal,
         });
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(ox, 0, oz);
@@ -565,7 +569,7 @@ export function buildChart3D(
 
       const addConnector = (x0: number, x1: number, y: number) => {
         const w = Math.abs(x1 - x0);
-        const c = makeBarMesh(w, 0.05, 0.1, 0x94a3b8, barPal);
+        const c = makeBarMesh(w, 0.05, 0.1, 0x94a3b8, meshPal);
         c.position.set((x0 + x1) / 2, y, 0.05);
         c.userData.excludeBounds = true;
         root.add(c);
@@ -575,7 +579,7 @@ export function buildChart3D(
         const x = chartSlotX(i, n, wfInset);
         if (i === 0 && st.subtotal) {
           const h = (running / scaleMax) * scaleH;
-          const mesh = makeBarMesh(barW, h, CHART_D, wf.subtotal, barPal);
+          const mesh = makeBarMesh(barW, h, CHART_D, wf.subtotal, meshPal);
           mesh.position.x = x;
           mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
@@ -593,7 +597,7 @@ export function buildChart3D(
         } else if (i === n - 1 && st.subtotal) {
           addConnector(prevX, x, CHART_FLOOR_Y + (running / scaleMax) * scaleH);
           const h = (running / scaleMax) * scaleH;
-          const mesh = makeBarMesh(barW, h, CHART_D, wf.close ?? wf.subtotal, barPal);
+          const mesh = makeBarMesh(barW, h, CHART_D, wf.close ?? wf.subtotal, meshPal);
           mesh.position.x = x;
           mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
@@ -616,7 +620,7 @@ export function buildChart3D(
           addConnector(prevX, x, CHART_FLOOR_Y + y0);
           const col = delta < 0 ? wf.down : wf.up;
           const barH = Math.max(h, 0.14);
-          const mesh = makeBarMesh(barW, barH, CHART_D, col, barPal);
+          const mesh = makeBarMesh(barW, barH, CHART_D, col, meshPal);
           mesh.position.x = x;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
@@ -681,7 +685,7 @@ export function buildChart3D(
         const radius = 0.22 + z * 0.08;
         const m = makeSolidMesh(new THREE.SphereGeometry(radius, 16, 16), colorAt(i, undefined, accent, chartPal), {
           chartBar: true,
-          palette: chartPal,
+          ...meshPal,
         });
         m.position.set(x, y, z);
         m.scale.setScalar(0.001);
@@ -728,7 +732,7 @@ export function buildChart3D(
           segH,
           depth,
           colorAt(i, st.color, accent, chartPal),
-          chartPal,
+          meshPal?.palette,
         );
         mesh.position.set(0, centerY, 0);
         mesh.scale.y = 0.001;

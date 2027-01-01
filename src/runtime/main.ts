@@ -1263,7 +1263,8 @@ function boot() {
   }
 
   function chartBarContrastOk(chartRoot: THREE.Object3D): boolean {
-    const grass = worldMod.chartPalette?.grassBackground;
+    const grass =
+      deck.meta.world === "golf" ? worldMod.chartPalette?.grassBackground : undefined;
     if (grass !== undefined) {
       return chartSeriesSeparateFromGrass(chartRoot, grass).ok;
     }
@@ -1497,7 +1498,8 @@ function boot() {
   }
 
   function measureChartGrassColorSeparation() {
-    const grass = worldMod.chartPalette?.grassBackground;
+    const grass =
+      deck.meta.world === "golf" ? worldMod.chartPalette?.grassBackground : undefined;
     const root = chartHosts[slideIndex]?.getRoot();
     if (!grass || !root) {
       return { ok: true, worst: 1, minRequired: CHART_GRASS_SEPARATION_MIN };

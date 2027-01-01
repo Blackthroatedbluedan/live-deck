@@ -57,3 +57,11 @@ export function resolveChartPalette(palette?: WorldChartPalette): WorldChartPale
     series: palette.series.length ? palette.series : DEFAULT_CHART_PALETTE.series,
   };
 }
+
+/** Mesh material opts — only coastal/matte worlds; dark-space keeps emissive defaults. */
+export function chartMeshPaletteOpts(
+  palette?: WorldChartPalette,
+): { palette: WorldChartPalette } | undefined {
+  if (palette?.materialStyle !== "matte") return undefined;
+  return { palette: resolveChartPalette(palette) };
+}

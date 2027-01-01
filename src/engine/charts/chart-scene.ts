@@ -119,22 +119,32 @@ export function createChartStage(
   return stage;
 }
 
-export function barMaterials(baseColor: number, palette?: WorldChartPalette): THREE.Material[] {
+function matteBarMaterials(baseColor: number): THREE.Material[] {
   const side = new THREE.Color(baseColor);
   const top = side.clone().lerp(new THREE.Color(0xffffff), 0.38);
   const edge = side.clone().multiplyScalar(0.9);
-  const matte = (palette?.materialStyle ?? "emissive") === "matte";
-  const mk = (c: THREE.Color, emissiveIntensity: number) => {
-    if (matte) {
-      return new THREE.MeshStandardMaterial({
-        color: c,
-        roughness: 0.74,
-        metalness: 0.06,
-        emissive: new THREE.Color(0x000000),
-        emissiveIntensity: 0,
-      });
-    }
-    return new THREE.MeshStandardMaterial({
+  const mk = (c: THREE.Color) =>
+    new THREE.MeshStandardMaterial({
+      color: c,
+      roughness: 0.74,
+      metalness: 0.06,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
+    });
+  const mSide = mk(side);
+  const mTop = mk(top);
+  const mEdge = mk(edge);
+  return [mEdge, mEdge, mTop, mSide, mSide, mSide];
+}
+
+export function barMaterials(baseColor: number, palette?: WorldChartPalette): THREE.Material[] {
+  if (palette?.materialStyle === "matte") return matteBarMaterials(baseColor);
+
+  const side = new THREE.Color(baseColor);
+  const top = side.clone().lerp(new THREE.Color(0xffffff), 0.42);
+  const edge = side.clone().multiplyScalar(0.88);
+  const mk = (c: THREE.Color, emissiveIntensity: number) =>
+    new THREE.MeshStandardMaterial({
       color: c,
       emissive: c.clone(),
       emissiveIntensity,
@@ -142,9 +152,8 @@ export function barMaterials(baseColor: number, palette?: WorldChartPalette): TH
       roughness: 0.48,
       flatShading: false,
     });
-  };
   const mSide = mk(side, 0.88);
-  const mTop = mk(top, matte ? 0 : 1.05);
+  const mTop = mk(top, 1.05);
   const mEdge = mk(edge, 0.72);
   return [mEdge, mEdge, mTop, mSide, mSide, mSide];
 }
@@ -178,7 +187,9 @@ export function makeSolidMesh(
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(
     geometry,
-    opts?.palette ? chartSolidMaterial(color, opts.palette, 1.15) : emissiveMat(color, 1.15),
+    opts?.palette?.materialStyle === "matte"
+      ? chartSolidMaterial(color, opts.palette, 1.15)
+      : emissiveMat(color, 1.15),
   );
   if (opts?.chartBar) mesh.userData.chartBar = true;
   return mesh;

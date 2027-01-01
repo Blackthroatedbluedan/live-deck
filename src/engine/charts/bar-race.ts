@@ -3,7 +3,7 @@ import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { z } from "zod";
 import type { barRaceChartSchema } from "../../schema/chart-slides.js";
 import type { WorldChartPalette } from "./chart-palette.js";
-import { resolveChartPalette } from "./chart-palette.js";
+import { chartMeshPaletteOpts, resolveChartPalette } from "./chart-palette.js";
 import { colorAt, easeOut } from "./theme.js";
 import type { ChartBuildResult } from "./types.js";
 import {
@@ -43,7 +43,7 @@ export function buildBarRace(
   palette?: WorldChartPalette,
 ): ChartBuildResult {
   const chartPal = resolveChartPalette(palette);
-  const barPal = { palette: chartPal };
+  const meshPal = chartMeshPaletteOpts(palette);
   const narrow = (viewport?.width ?? 1440) < 420;
   const root = new THREE.Group();
   root.position.y = -0.55;
@@ -64,7 +64,7 @@ export function buildBarRace(
     let slot = slots.get(label);
     if (slot) return slot;
     const color = colorByLabel.get(label) ?? accent;
-    const bar = makeBarMesh(0.4, barH, barDepth, color, barPal);
+    const bar = makeBarMesh(0.4, barH, barDepth, color, meshPal);
     bar.position.set(LEFT_BASE + 0.2, RACE_BASE_Y + SLOT_H / 2, 0);
     root.add(bar);
     const nameLabel = make3dLabel(label, "category", 9);
