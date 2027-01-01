@@ -251,12 +251,20 @@ async function boot() {
   const holo = new HoloSlidePanel();
   cssScene.add(holo.object);
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.32, 0.78);
-  composer.addPass(bloom);
-  const fxaaPass = new ShaderPass(FXAAShader);
-  composer.addPass(fxaaPass);
+  const usePostFx = deck.meta.world !== "golf";
+  const composer = usePostFx ? new EffectComposer(renderer) : null;
+  const bloom = usePostFx ? new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.32, 0.78) : null;
+  if (composer && bloom) {
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(bloom);
+    composer.addPass(new ShaderPass(FXAAShader));
+  }
+  const fxaaPass = usePostFx ? (composer!.passes[2] as ShaderPass) : null;
+
+  function renderWebGL() {
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+  }
 
   const poses: CameraPose[] = [];
   const worldScales: number[] = [];
@@ -525,9 +533,11 @@ async function boot() {
 
     camera.aspect = w / Math.max(h, 1);
     camera.updateProjectionMatrix();
-    bloom.setSize(w * dpr, h * dpr);
-    composer.setSize(w, h);
-    fxaaPass.material.uniforms.resolution.value.set(1 / (w * dpr), 1 / (h * dpr));
+    if (bloom && composer && fxaaPass) {
+      bloom.setSize(w * dpr, h * dpr);
+      composer.setSize(w, h);
+      fxaaPass.material.uniforms.resolution.value.set(1 / (w * dpr), 1 / (h * dpr));
+    }
   }
 
   function applyResizeLayout() {
@@ -753,7 +763,7 @@ async function boot() {
       applyCameraPose(camera, pose);
       currentPose = clonePose(pose);
       tickChartHostsForFrame(1_000_000);
-      composer.render();
+      renderWebGL();
       cssRenderer.render(cssScene, camera);
       labelRenderer.render(scene, camera);
       return;
@@ -765,7 +775,7 @@ async function boot() {
     syncChartHudDom();
     tickChartHostsForFrame(1_000_000);
     scene.updateMatrixWorld(true);
-    composer.render();
+    renderWebGL();
     cssRenderer.render(cssScene, camera);
     labelRenderer.render(scene, camera);
   }
@@ -2059,12 +2069,12 @@ async function boot() {
       if (prevProgress < 1 && flightProgress >= 1) finishFlightLanding();
 
       const pose = cameraPoseAtFlightProgress(flightProgress);
-      if (flightMode === "warp") {
+      if (flightMode === "warp" && bloom) {
         const wfx = warpIntensity(flightProgress);
         bloom.strength = bloomBase.strength + wfx.bloomFlash * 0.95;
         renderer.toneMappingExposure = bloomBase.exposure + wfx.bloomFlash * 0.45;
       } else {
-        bloom.strength = bloomBase.strength;
+        if (bloom) bloom.strength = bloomBase.strength;
         renderer.toneMappingExposure = bloomBase.exposure;
       }
       applyCameraPose(camera, pose);
@@ -2072,7 +2082,7 @@ async function boot() {
       syncChartsForSlide();
       syncChartHudDom();
     } else {
-      bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
+      if (bloom) bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
       renderer.toneMappingExposure += (bloomBase.exposure - renderer.toneMappingExposure) * 0.12;
       if (resizeTween < 1 && resizeFromPose && poses[slideIndex]) {
         resizeTween = Math.min(1, resizeTween + deltaMs / RESIZE_TWEEN_MS);
@@ -2123,7 +2133,7 @@ async function boot() {
       syncChartHudDom();
     }
 
-    composer.render();
+    renderWebGL();
     cssRenderer.render(cssScene, camera);
     labelRenderer.setSize(window.innerWidth, window.innerHeight);
     labelRenderer.render(scene, camera);
