@@ -2,6 +2,6 @@
 
 ## Kenney (CC0)
 
-The **golf** world (`coastal-links`) embeds CC0 PBR textures and an HDRI from Poly Haven; see `worlds/golf/ASSETS.md`. **Assembly** and **office** worlds ship procedural Three.js geometry. No GLTF packs from [Kenney](https://kenney.nl/) are embedded yet.
+The **golf** world (`coastal-links`) embeds CC0 textures, a sky and a boulder scan from Poly Haven and ambientCG, plus the MIT water normal map from three.js; see `worlds/golf/ASSETS.md`. **Assembly** and **office** worlds ship procedural Three.js geometry. No GLTF packs from [Kenney](https://kenney.nl/) are embedded yet.
 
 If you later swap in Kenney CC0 models, attribute them here per asset pack and keep the single-file HTML build self-contained (inline or data URLs).

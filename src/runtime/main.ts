@@ -43,7 +43,7 @@ import {
   computeChartCameraForContent,
   projectionFitBox,
 } from "../engine/charts/chart-camera.js";
-import { chartHudLayoutFor, chartHudMargins } from "../engine/charts/chart-hud-layout.js";
+import { chartHudLayoutFor, chartHudMargins, largeLaptopPieActive } from "../engine/charts/chart-hud-layout.js";
 import { renderChartHudLayers } from "../engine/charts/chart-hud.js";
 import {
   projectedCoverage,
@@ -52,8 +52,8 @@ import {
   unionDomLabelBounds,
   visibleViewportFraction,
 } from "../engine/chart-screen-bounds.js";
-import { isChartSlide } from "../schema/chart-slides.js";
-import { resolveWorld } from "../engine/world-registry.js";
+import { isChartSlide, type ChartSlide } from "../schema/chart-slides.js";
+import { getWorld } from "../engine/world-registry.js";
 import {
   CHART_GRASS_SEPARATION_MIN,
   chartSeriesSeparateFromGrass,
@@ -99,6 +99,8 @@ export interface LiveDeckApi {
     chartCenter: { x: number; y: number } | null;
   };
   measurePieRingWidthFrac: () => number;
+  /** True when every pie leader line starts on the slice its label names. */
+  measurePieLeadersOnSlices: () => boolean;
   measureChartLabelOverlaps: (selectors: string) => number;
   measureGolfChartMeshGroundClearance: () => {
     minMeshWorldY: number;
@@ -167,7 +169,7 @@ function applyCameraPose(camera: THREE.PerspectiveCamera, pose: CameraPose) {
 
 async function boot() {
   const deck = getDeck();
-  const worldMod = await resolveWorld(deck.meta.world ?? "dark-space");
+  const worldMod = getWorld(deck.meta.world ?? "dark-space");
   const testMode = new URLSearchParams(location.search).get("test") === "1";
   const reducedMotion = prefersReducedMotion();
   const presenter =
@@ -202,10 +204,8 @@ async function boot() {
   let toPose: CameraPose | null = null;
   let flightMode: TransitionKind = "fly";
   const FLY_DURATION_MS = 2100;
-  const bloomBase =
-    deck.meta.world === "golf"
-      ? { strength: 0.1, exposure: 1.24 }
-      : { strength: 0.28, exposure: 1.05 };
+  const rendering = worldMod.rendering ?? {};
+  const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
   const camForward = new THREE.Vector3();
 
   const layoutManager = new LayoutManager();
@@ -215,11 +215,10 @@ async function boot() {
     antialias: true,
     alpha: true,
     powerPreference: "high-performance",
-    preserveDrawingBuffer: true,
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = deck.meta.world === "golf" ? 1.22 : 1.15;
-  worldMod.configureRenderer?.(renderer);
+  renderer.toneMappingExposure = rendering.exposure ?? 1.15;
+  await worldMod.load?.(renderer);
 
   const cssRenderer = new CSS3DRenderer();
   cssRenderer.domElement.className = "css3d-layer";
@@ -235,7 +234,7 @@ async function boot() {
 
   const scene = new THREE.Scene();
   const cssScene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
+  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, rendering.cameraFar ?? 500);
   const chartStopMask = deck.slides.map((s) => isChartSlide(s));
   const stops = worldMod.build(scene, deck.slides.length, {
     seed: hashSeed(deck.meta.title),
@@ -251,7 +250,7 @@ async function boot() {
   const holo = new HoloSlidePanel();
   cssScene.add(holo.object);
 
-  const usePostFx = deck.meta.world !== "golf";
+  const usePostFx = rendering.postFx ?? true;
   const composer = usePostFx ? new EffectComposer(renderer) : null;
   const bloom = usePostFx ? new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.32, 0.78) : null;
   if (composer && bloom) {
@@ -278,10 +277,10 @@ async function boot() {
     }
     const slide = deck.slides[index];
     if (slide && isChartSlide(slide) && stop.chartMount) {
-      return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide));
+      return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
     }
     const mount = stop.panelMount ?? stop.group!;
-    return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx());
+    return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx(), stop.panelView);
   }
 
   function fitHoloPanel() {
@@ -314,12 +313,12 @@ async function boot() {
       const stop = stops[i]!;
       const slide = deck.slides[i]!;
       if (isChartSlide(slide) && stop.chartMount) {
-        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide));
+        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
         worldScales.push(s);
         poses.push(pose);
       } else {
         const mount = stop.panelMount ?? stop.group!;
-        const { pose, worldScale: s } = computePanelCamera(mount, stop.group!, vp, panelPx);
+        const { pose, worldScale: s } = computePanelCamera(mount, stop.group!, vp, panelPx, stop.panelView);
         worldScales.push(s);
         poses.push(pose);
       }
@@ -395,6 +394,7 @@ async function boot() {
         o.visible = false;
       }
       if (o instanceof THREE.LineSegments) o.visible = false;
+      if (o instanceof THREE.Light && rendering.chartStageLights === false) o.visible = false;
     });
   }
 
@@ -413,12 +413,18 @@ async function boot() {
           height: window.innerHeight,
         },
         worldMod.chartPalette,
+        isChartSlide(slide) &&
+          largeLaptopPieActive(chartHudLayoutFor(slide, rendering.largeLaptopPie), {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          }),
       );
-      if (deck.meta.world === "golf") {
-        const root = host.getRoot();
-        if (root) {
-          trimGolfChartStageFloor(root);
-        }
+      const root = host.getRoot();
+      if (root && deck.meta.world === "golf") trimGolfChartStageFloor(root);
+      if (root && renderer.shadowMap.enabled) {
+        root.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.userData.chartBar) o.castShadow = true;
+        });
       }
     }
   }
@@ -523,7 +529,9 @@ async function boot() {
   function applyRendererResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const dpr = adaptivePixelRatio(w, window.devicePixelRatio);
+    const dpr = rendering.maxPixelRatio
+      ? Math.min(window.devicePixelRatio, rendering.maxPixelRatio)
+      : adaptivePixelRatio(w, window.devicePixelRatio);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     cssRenderer.setSize(w, h);
@@ -1047,9 +1055,23 @@ async function boot() {
   const _chartRayDir = new THREE.Vector3();
   const _terrainRaycaster = new THREE.Raycaster();
 
+  /** Laptop pies at the large size are framed by the real ring, not by the padded fit box. */
+  function usesTrueRingBounds(): boolean {
+    return (
+      deck.slides[slideIndex]?.type === "pie" &&
+      largeLaptopPieActive(chartHudLayoutFor(deck.slides[slideIndex] as ChartSlide, rendering.largeLaptopPie), {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      })
+    );
+  }
+
   function chartMeshScreenBounds(): ReturnType<typeof projectBoxBounds> | null {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    if (usesTrueRingBounds() && collectPieRingWorldVerts(_pieRingPoints)) {
+      return projectPointsBounds(_pieRingPoints, camera, { width: vw, height: vh });
+    }
     const chartRoot = chartHosts[slideIndex]?.getRoot();
     if (!chartRoot) return null;
     let worldBox = chartContentWorldBox(chartRoot);
@@ -1130,7 +1152,7 @@ async function boot() {
 
       const margins = chartHudMargins(
         getViewportInfo(vw, vh, window.devicePixelRatio),
-        chartHudLayoutFor(slide),
+        chartHudLayoutFor(slide, rendering.largeLaptopPie),
       );
       const cov = projectedCoverage(screen, { width: vw, height: vh }, margins);
       const edgesOk =
@@ -1228,7 +1250,7 @@ async function boot() {
         stop.chartMount,
         chartRoot,
         vp,
-        chartHudLayoutFor(slide),
+        chartHudLayoutFor(slide, rendering.largeLaptopPie),
       );
     }
     poses[index] = {
@@ -1471,6 +1493,57 @@ async function boot() {
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
   }
 
+  /** Highest course surface below the chart's bars, sampled on a grid over their footprint. */
+  function highestTerrainUnder(chartRoot: THREE.Object3D): number {
+    const terrain: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (o.userData.golfTerrain) terrain.push(o);
+    });
+    const footprint = new THREE.Box3();
+    chartRoot.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.chartBar === true) footprint.expandByObject(o);
+    });
+    let top = -Infinity;
+    if (footprint.isEmpty()) return top;
+    const steps = 4;
+    _chartRayDir.set(0, -1, 0);
+    _terrainRaycaster.far = Infinity;
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps; j++) {
+        _chartRayCenter.set(
+          THREE.MathUtils.lerp(footprint.min.x, footprint.max.x, i / steps),
+          50,
+          THREE.MathUtils.lerp(footprint.min.z, footprint.max.z, j / steps),
+        );
+        _terrainRaycaster.set(_chartRayCenter, _chartRayDir);
+        const hit = _terrainRaycaster.intersectObjects(terrain, false)[0];
+        if (hit) top = Math.max(top, hit.point.y);
+      }
+    }
+    return top;
+  }
+
+  function measurePieLeadersOnSlices(): boolean {
+    const pie = chartHosts[slideIndex]?.getRoot()?.getObjectByName("pie-geometry");
+    if (!pie) return false;
+    scene.updateMatrixWorld(true);
+    const slices = pie.children.filter((o) => o.userData.pieSlice !== undefined);
+    const leaders = pie.children.filter((o): o is THREE.Line => o.userData.pieLeader !== undefined);
+    _terrainRaycaster.far = Infinity;
+    return (
+      leaders.length === slices.length &&
+      leaders.every((leader) => {
+        _chartRayCenter
+          .fromBufferAttribute(leader.geometry.getAttribute("position") as THREE.BufferAttribute, 0)
+          .applyMatrix4(leader.matrixWorld);
+        _chartRayCenter.y += 20;
+        _terrainRaycaster.set(_chartRayCenter, _chartRayDir.set(0, -1, 0));
+        const hit = _terrainRaycaster.intersectObjects(slices, false)[0];
+        return hit?.object.userData.pieSlice === leader.userData.pieLeader;
+      })
+    );
+  }
+
   function measureGolfChartMeshGroundClearance() {
     const root = chartHosts[slideIndex]?.getRoot();
     const stop = stops[slideIndex];
@@ -1478,16 +1551,7 @@ async function boot() {
       return { minMeshWorldY: Infinity, referenceY: GOLF_CHART_DISC_TOP_Y, ok: true };
     }
     scene.updateMatrixWorld(true);
-    let discTop = GOLF_CHART_DISC_TOP_Y;
-    scene.traverse((o) => {
-      if (o.userData.golfChartDiscCap && o instanceof THREE.Mesh) {
-        const box = new THREE.Box3().setFromObject(o);
-        const stopPos = stop.group?.position;
-        if (stopPos && box.getCenter(_pieRingVert).distanceTo(stopPos) < 36) {
-          discTop = Math.max(discTop, box.max.y);
-        }
-      }
-    });
+    const groundTop = Math.max(GOLF_CHART_DISC_TOP_Y, highestTerrainUnder(root));
     const slide = deck.slides[slideIndex]!;
     let minY = Infinity;
     const groundMesh = (o: THREE.Object3D): o is THREE.Mesh =>
@@ -1506,13 +1570,13 @@ async function boot() {
       });
     }
     if (!Number.isFinite(minY)) {
-      return { minMeshWorldY: Infinity, referenceY: discTop, ok: true };
+      return { minMeshWorldY: Infinity, referenceY: groundTop, ok: true };
     }
     const slack = 0.04;
     return {
       minMeshWorldY: minY,
-      referenceY: discTop,
-      ok: minY >= discTop - slack,
+      referenceY: groundTop,
+      ok: minY >= groundTop - slack,
     };
   }
 
@@ -1677,7 +1741,7 @@ async function boot() {
     }
     const vis = visibleViewportFraction(screen, { width: vw, height: vh });
     const chartAreaFrac = vis.areaFrac;
-    const margins = chartHudMargins(getViewportInfo(vw, vh, window.devicePixelRatio), chartHudLayoutFor(slide));
+    const margins = chartHudMargins(getViewportInfo(vw, vh, window.devicePixelRatio), chartHudLayoutFor(slide, rendering.largeLaptopPie));
     const cov = projectedCoverage(screen, { width: vw, height: vh }, margins);
     const chartInsideFrac = cov.insideViewportFrac;
     const chartAvailableAreaFrac = cov.availableAreaFrac;
@@ -1996,6 +2060,7 @@ async function boot() {
     measureSlide: measureDom,
     measureGolfChartGates,
     measurePieRingWidthFrac: () => chartPieRingMeshWidthFrac(),
+    measurePieLeadersOnSlices,
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
     measureGolfChartMeshGroundClearance: () => measureGolfChartMeshGroundClearance(),
     measureChartGrassColorSeparation,
@@ -2139,9 +2204,6 @@ async function boot() {
     labelRenderer.render(scene, camera);
   }
 
-  if (worldMod.prepareScene) {
-    await worldMod.prepareScene(scene, renderer);
-  }
   recomputePoses();
   window.addEventListener("resize", resize);
   resize();

@@ -21,13 +21,17 @@ await esbuild.build({
   minify: true,
   target: ["es2020"],
   legalComments: "none",
-  loader: {
-    ".jpg": "dataurl",
-    ".jpeg": "dataurl",
-    ".png": "dataurl",
-    ".webp": "dataurl",
-    ".hdr": "dataurl",
-  },
+});
+
+// Golf textures live in their own script so only golf decks carry them (see src/build-html.ts).
+await esbuild.build({
+  entryPoints: [path.join(root, "worlds", "golf", "asset-bundle.ts")],
+  bundle: true,
+  format: "iife",
+  outfile: path.join(engineDir, "world-golf.js"),
+  minify: true,
+  target: ["es2020"],
+  loader: { ".jpg": "dataurl", ".png": "dataurl", ".hdr": "dataurl", ".bin": "dataurl" },
 });
 
 await esbuild.build({

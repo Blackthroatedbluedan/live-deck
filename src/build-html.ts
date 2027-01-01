@@ -5,6 +5,8 @@ import { loadDeckFile } from "./load-deck.js";
 export interface BuildHtmlOptions {
   bundleJs: string;
   stylesCss: string;
+  /** Extra script for worlds that ship textures. */
+  worldAssetsJs?: string;
 }
 
 function escapeHtml(s: string): string {
@@ -18,6 +20,7 @@ function escapeHtml(s: string): string {
 export function buildHtml(deckPath: string, options: BuildHtmlOptions): string {
   const deck = loadDeckFile(deckPath);
   const title = deck.meta.title;
+  const worldScript = options.worldAssetsJs ? `<script>${options.worldAssetsJs}</script>\n  ` : "";
   const deckJson = JSON.stringify(deck);
   const escapedJson = deckJson.replace(/</g, "\\u003c");
 
@@ -53,7 +56,7 @@ export function buildHtml(deckPath: string, options: BuildHtmlOptions): string {
   <script>
     globalThis.__LIVE_DECK_DATA__ = ${escapedJson};
   </script>
-  <script>${options.bundleJs}</script>
+  ${worldScript}<script>${options.bundleJs}</script>
 </body>
 </html>
 `;
@@ -66,7 +69,9 @@ export function writeDeckHtml(
 ): { sizeKb: number } {
   const bundleJs = fs.readFileSync(path.join(engineDir, "bundle.js"), "utf8");
   const stylesCss = fs.readFileSync(path.join(engineDir, "styles.css"), "utf8");
-  const html = buildHtml(deckPath, { bundleJs, stylesCss });
+  const worldAssets = path.join(engineDir, `world-${loadDeckFile(deckPath).meta.world}.js`);
+  const worldAssetsJs = fs.existsSync(worldAssets) ? fs.readFileSync(worldAssets, "utf8") : undefined;
+  const html = buildHtml(deckPath, { bundleJs, stylesCss, worldAssetsJs });
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, html);
   return { sizeKb: Math.round(html.length / 1024) };

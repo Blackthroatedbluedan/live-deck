@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CameraPose, ViewportInfo } from "../../worlds/types.js";
+import type { CameraPose, PanelView, ViewportInfo } from "../../worlds/types.js";
 
 const _mountPos = new THREE.Vector3();
 const _right = new THREE.Vector3();
@@ -20,8 +20,9 @@ export function computePanelCamera(
   stopGroup: THREE.Object3D,
   viewport: ViewportInfo,
   panelPx: { width: number; height: number },
-  fillFraction = 0.56,
+  view: PanelView = { lift: 0, roll: -0.055 },
 ): PanelCameraResult {
+  const fillFraction = view.fill ?? 0.56;
   stopGroup.updateWorldMatrix(true, false);
   panelMount.updateWorldMatrix(true, false);
   panelMount.getWorldPosition(_mountPos);
@@ -56,7 +57,7 @@ export function computePanelCamera(
     .clone()
     .add(_forward.multiplyScalar(dist))
     .add(_right.clone().multiplyScalar(1.05))
-    .add(_up.clone().multiplyScalar(0.42));
+    .add(_up.clone().multiplyScalar(0.42 + view.lift));
 
   return {
     worldScale: scale,
@@ -64,7 +65,7 @@ export function computePanelCamera(
       position,
       target,
       fov: fovDeg,
-      roll: -0.055,
+      roll: view.roll,
     },
   };
 }

@@ -22,6 +22,7 @@ export interface WorldStop {
   panelMount?: THREE.Group;
   /** WebGL chart geometry for data slides. */
   chartMount?: THREE.Group;
+  panelView?: PanelView;
   /** Accent color for this stop. */
   accent?: number;
   /** Slide at this index is a WebGL chart (clear stage from decor / dim stars). */
@@ -49,6 +50,31 @@ export interface WorldTickContext {
   scatterStageActive?: boolean;
 }
 
+/** How the engine should render a world. Anything omitted keeps the engine default. */
+export interface WorldRendering {
+  /** Tone-mapping exposure once the camera has landed. */
+  exposure?: number;
+  /** false renders straight to the multisampled canvas, without bloom. */
+  postFx?: boolean;
+  /** Replaces the engine's lower device-pixel-ratio cap on small screens. */
+  maxPixelRatio?: number;
+  cameraFar?: number;
+  /** false leaves charts lit by the world's own sun. */
+  chartStageLights?: boolean;
+  /** Fit laptop pies so the ring spans 45-50% of the width, as on phones. */
+  largeLaptopPie?: boolean;
+}
+
+/** Adjusts the text-panel camera for one stop. */
+export interface PanelView {
+  /** Extra camera height, in world units, so the view looks down over the scene. */
+  lift: number;
+  /** Camera roll in radians. */
+  roll: number;
+  /** Share of the viewport the panel fills along its limiting axis. Default 0.56. */
+  fill?: number;
+}
+
 /**
  * Swappable world module: lays out N stops, provides decor/lighting,
  * and computes camera poses that frame each stop for any aspect ratio.
@@ -61,10 +87,10 @@ export interface WorldModule {
   /** Theme id for demos/docs (no trademarked course names). */
   readonly themeId?: string;
 
-  /** Async setup (HDRI, etc.) before the first camera pose. */
-  prepareScene?: (scene: THREE.Scene, renderer: THREE.WebGLRenderer) => Promise<void>;
+  readonly rendering?: WorldRendering;
 
-  configureRenderer?: (renderer: THREE.WebGLRenderer) => void;
+  /** Load textures and set up the renderer. Resolves before `build` and the first frame. */
+  load?(renderer: THREE.WebGLRenderer): Promise<void>;
 
   build(
     scene: THREE.Scene,
