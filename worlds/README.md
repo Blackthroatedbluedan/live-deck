@@ -15,6 +15,6 @@ Registered worlds:
 | `dark-space` | Procedural starfield journey (default) |
 | `golf` | Coastal links in daylight: clifftop greens above open ocean, one hole per slide |
 | `assembly` | Factory floor with animated conveyor |
-| `office` | Cutaway building — one room per slide |
+| `office` | Glass tower in a sunny city with its front sliced off: one furnished floor per slide, with a pull-out to the whole building between floors |
 
 Example decks: `examples/lumen-world-*.yaml`. Art notes: `docs/THIRD_PARTY_ASSETS.md`.
