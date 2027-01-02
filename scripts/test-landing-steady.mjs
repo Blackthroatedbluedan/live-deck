@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 const MAX_LANDING_MOVE = 0.01;
 const MAX_LANDING_TURN = 0.002;
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const decks = ["golf-demo", "lumen-chart-gallery"];
+const decks = ["golf-demo", "office-demo", "lumen-chart-gallery"];
 const viewports = [
   { name: "phone", width: 390, height: 844 },
   { name: "laptop", width: 1440, height: 900 },
