@@ -1,5 +1,6 @@
 /**
- * Phone flyover of the golf demo as a 30 fps WebM.
+ * Phone flyover of an example deck as a 30 fps WebM. Defaults to the golf demo:
+ *   node scripts/record-golf-flight-phone.mjs [deck-name] [output.webm]
  * The deck runs its normal loop, but on a clock this script steps one video frame at a time,
  * so slow software rendering does not drop frames. Needs ffmpeg on PATH.
  */
@@ -13,12 +14,15 @@ import { fileURLToPath } from "url";
 const FPS = 30;
 const DWELL_MS = 1100;
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const html = path.join(root, "examples", "dist", "golf-demo.html");
-const outDir = path.join(root, "artifacts", "golf-demo-real-nav");
-fs.mkdirSync(outDir, { recursive: true });
+const deckName = process.argv[2] ?? "golf-demo";
+const html = path.join(root, "examples", "dist", `${deckName}.html`);
+const dest = path.resolve(
+  process.argv[3] ?? path.join(root, "artifacts", "golf-demo-real-nav", "golf-flight-phone-arrow.webm"),
+);
+fs.mkdirSync(path.dirname(dest), { recursive: true });
 
 if (!fs.existsSync(html)) {
-  console.error("Missing golf-demo.html — run npm run build:examples");
+  console.error(`Missing ${deckName}.html — run npm run build:examples`);
   process.exit(1);
 }
 
@@ -61,7 +65,6 @@ await page.addInitScript(() => {
 await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
 await page.waitForFunction(() => window.__LIVE_DECK__);
 
-const dest = path.join(outDir, "golf-flight-phone-arrow.webm");
 const ffmpeg = spawn(
   "ffmpeg",
   ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-",
