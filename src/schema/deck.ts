@@ -132,7 +132,10 @@ export const deckSchema = z.object({
     title: z.string(),
     subtitle: z.string().optional(),
     author: z.string().optional(),
-    world: z.string().default("dark-space"),
+    world: z
+      .string()
+      .default("dark-space")
+      .describe("World id: dark-space (default), golf, clean (clean-studio), assembly, office."),
   }),
   slides: z.array(slideSchema).min(1),
 });

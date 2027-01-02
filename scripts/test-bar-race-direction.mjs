@@ -19,7 +19,7 @@ const MID_ROW_RANGE = [0.44, 0.56];
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const gallery = yaml.load(fs.readFileSync(path.join(root, "examples", "lumen-chart-gallery.yaml"), "utf8"));
 const race = gallery.slides.find((s) => s.type === "bar-race");
-const worlds = ["dark-space", "golf", "assembly", "office"];
+const worlds = ["dark-space", "golf", "clean", "assembly", "office"];
 const viewports = [
   { name: "phone", width: 390, height: 844 },
   { name: "laptop", width: 1440, height: 900 },

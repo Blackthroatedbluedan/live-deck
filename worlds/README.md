@@ -14,7 +14,8 @@ Registered worlds:
 |----|-------------|
 | `dark-space` | Procedural starfield journey (default) |
 | `golf` | Coastal links in daylight: clifftop greens above open ocean, one hole per slide |
+| `clean` | Calm navy studio grid for distraction-free charts (`themeId`: `clean-studio`) |
 | `assembly` | Factory floor with animated conveyor |
 | `office` | Cutaway building — one room per slide |
 
-Example decks: `examples/lumen-world-*.yaml`. Art notes: `docs/THIRD_PARTY_ASSETS.md`.
+Example decks: `examples/lumen-world-*.yaml`, `examples/clean-demo.yaml` (`meta.world: clean`). Art notes: `docs/THIRD_PARTY_ASSETS.md`.

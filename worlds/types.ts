@@ -89,6 +89,11 @@ export interface WorldModule {
   /** Theme id for demos/docs (no trademarked course names). */
   readonly themeId?: string;
 
+  /** Adjacent-slide glide duration in ms (engine default 2100). */
+  readonly flyDurationMs?: number;
+  /** Never use warp; long jumps glide along `buildSegmentFlight`. */
+  readonly forceFlyTransitions?: boolean;
+
   readonly rendering?: WorldRendering;
 
   /** Load textures and set up the renderer. Resolves before `build` and the first frame. */

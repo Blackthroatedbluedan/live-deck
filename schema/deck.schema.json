@@ -23,7 +23,8 @@
             },
             "world": {
               "type": "string",
-              "default": "dark-space"
+              "default": "dark-space",
+              "description": "World id: dark-space (default), golf, clean (clean-studio), assembly, office."
             }
           },
           "required": [

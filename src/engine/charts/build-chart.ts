@@ -213,7 +213,13 @@ export function buildChart3D(
       numeric.forEach((col, i) => {
         const avg = col.nums.reduce((a, b) => a + b, 0) / col.nums.length;
         const barH = 0.45 + Math.min(PLOT * 0.72, (Math.abs(avg) / 40) * (PLOT * 0.55));
-        const mesh = makeBarMesh(cw * 0.72, barH, CHART_D, colorAt(i, undefined, accent, chartPal));
+        const mesh = makeBarMesh(
+          cw * 0.72,
+          barH,
+          CHART_D,
+          colorAt(i, undefined, accent, chartPal),
+          meshPal,
+        );
         mesh.position.x = chartSlotX(i, n, xInset);
         root.add(mesh);
         tagCategoryIndex(mesh, i);

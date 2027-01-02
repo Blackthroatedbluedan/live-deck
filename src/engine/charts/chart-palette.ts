@@ -16,6 +16,8 @@ export interface WorldChartPalette {
   };
   /** Fairway / chart-pad green — used for contrast QA on bright worlds. */
   grassBackground?: number;
+  /** Slightly brighter bar tops for studio/matte decks. */
+  studioBars?: boolean;
 }
 
 /** Dark-space default (neon emissive fills on black stage). */
@@ -31,6 +33,23 @@ export const DEFAULT_CHART_PALETTE: WorldChartPalette = {
     subtotal: 0x3b9dff,
     connector: 0x94a3b8,
     close: 0xffd54a,
+  },
+};
+
+/** Calm studio boardroom — matte extruded bars on a navy grid (no neon). */
+export const CLEAN_STUDIO_CHART_PALETTE: WorldChartPalette = {
+  series: [
+    0x3b6fe0, 0x8c9bb5, 0xe8742c, 0x4fb3e8, 0xf0b429, 0x3bae8c, 0xc9785c, 0x8b6fe0,
+  ],
+  accent: 0x3b6fe0,
+  materialStyle: "matte",
+  studioBars: true,
+  waterfall: {
+    up: 0x3b6fe0,
+    down: 0xe8742c,
+    subtotal: 0x1e3566,
+    connector: 0x8c9bb5,
+    close: 0x3b6fe0,
   },
 };
 

@@ -6,7 +6,7 @@ live-deck turns **one content file** (YAML or JSON) into **one offline HTML file
 
 1. Copy `examples/lumen-arc-overview.yaml` or read `schema/deck.schema.json`.
 2. Edit `meta.title` and add `slides[]`. Use **fictional** names and numbers only in public repos.
-3. Pick a world: `meta.world: dark-space` (default in PR 1).
+3. Pick a world: `meta.world: dark-space` (default), `golf`, `clean` (calm studio / no warp), `assembly`, or `office`.
 4. Build:
    ```bash
    npm install && npm run build

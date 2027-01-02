@@ -1,0 +1,116 @@
+meta:
+  title: Northline Metrics — studio demo
+  subtitle: Fictional quarterly review (numbers invented)
+  world: clean
+
+slides:
+  - type: title
+    id: intro
+    transition: fly
+    title: Northline Metrics
+    subtitle: Q4 narrative — all figures are made up for this demo
+    badge: STUDIO · DEMO
+
+  - type: bullets
+    id: agenda
+    transition: fly
+    title: Agenda
+    bullets:
+      - Revenue mix and regional momentum
+      - Operating bridge and retention
+      - Closing look at fictional run-rate KPIs
+
+  - type: bar
+    id: revenue-regions
+    transition: fly
+    title: Revenue by region
+    subtitle: USD millions · invented
+    variant: grouped
+    categories: [Americas, EMEA, APAC]
+    series:
+      - { name: Product, values: [42, 38, 31] }
+      - { name: Services, values: [28, 22, 19] }
+    yLabel: USD M
+
+  - type: bar-race
+    id: sector-race
+    transition: fly
+    title: Share of pipeline
+    subtitle: Monthly snapshot — fictional sectors
+    durationMs: 14000
+    autoplay: true
+    frames:
+      - time: Jan
+        entries:
+          - { label: Alpha, value: 22 }
+          - { label: Bravo, value: 19 }
+          - { label: Charlie, value: 17 }
+      - time: Feb
+        entries:
+          - { label: Bravo, value: 28 }
+          - { label: Alpha, value: 25 }
+          - { label: Charlie, value: 20 }
+      - time: Mar
+        entries:
+          - { label: Bravo, value: 34 }
+          - { label: Charlie, value: 29 }
+          - { label: Alpha, value: 27 }
+
+  - type: pie
+    id: mix-pie
+    transition: fly
+    title: Cost structure
+    donut: true
+    slices:
+      - { label: People, value: 44 }
+      - { label: Cloud, value: 26 }
+      - { label: G&A, value: 18 }
+      - { label: R&D, value: 12 }
+
+  - type: waterfall
+    id: bridge
+    transition: fly
+    title: Operating margin bridge
+    steps:
+      - { label: Start, value: 18, subtotal: true }
+      - { label: Volume, value: 6 }
+      - { label: Price, value: 3 }
+      - { label: FX, value: -2 }
+      - { label: End, value: 0, subtotal: true }
+
+  - type: line-area
+    id: run-rate
+    transition: fly
+    title: Net retention trend
+    fill: true
+    labels: [M1, M2, M3, M4, M5, M6]
+    series:
+      - { name: NRR %, values: [102, 104, 103, 106, 108, 110] }
+    yLabel: "%"
+
+  - type: kpi
+    id: headline-kpi
+    transition: fly
+    title: Run-rate ARR
+    value: "128"
+    unit: M
+    delta: "+12% YoY"
+    footnote: Illustrative only — not guidance
+
+  - type: table
+    id: cohort-table
+    transition: fly
+    title: Cohort snapshot
+    headers: [Cohort, Logos, NRR index]
+    rows:
+      - [North, 84, 108]
+      - [Coast, 61, 105]
+      - [Inland, 47, 111]
+
+  - type: closing
+    id: close
+    transition: fly
+    title: Thank you
+    subtitle: Rebuild this deck from `examples/clean-demo.yaml`
+    buttons:
+      - { text: Docs, href: / }
