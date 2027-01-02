@@ -440,12 +440,17 @@ export function buildChart3D(
     case "line-area": {
       const n = slide.labels.length;
       const max = Math.max(...slide.series.flatMap((s) => s.values), 1);
+      const several = slide.series.length > 1;
+      // The viewer is on the -z side: larger series stand at the back so their fill hides nothing.
+      const mean = (values: number[]) => values.reduce((a, v) => a + v, 0) / Math.max(values.length, 1);
+      const backToFront = [...slide.series].sort((a, b) => mean(b.values) - mean(a.values));
       slide.series.forEach((s, si) => {
+        const depth = backToFront.indexOf(s) * -0.24;
         const pts: THREE.Vector3[] = [];
         s.values.forEach((v, i) => {
           const x = chartXSpan01(i / Math.max(n - 1, 1), xInset);
           const y = CHART_FLOOR_Y + (v / max) * (PLOT * 0.78) + 0.12;
-          pts.push(new THREE.Vector3(x, y, si * 0.08));
+          pts.push(new THREE.Vector3(x, y, depth));
         });
         const curve = new THREE.CatmullRomCurve3(pts);
         const color = colorAt(si, s.color, accent, chartPal);
@@ -471,7 +476,7 @@ export function buildChart3D(
           vLabel.position.set(p.x, p.y + 0.2, p.z + 0.14);
           root.add(vLabel);
         });
-        if (slide.fill && si === 0) {
+        if (slide.fill) {
           const shape = new THREE.Shape();
           shape.moveTo(pts[0]!.x, pts[0]!.y);
           pts.forEach((p) => shape.lineTo(p.x, p.y));
@@ -482,11 +487,18 @@ export function buildChart3D(
             color,
             { chartBar: true },
           );
-          fill.position.z = -0.05;
+          fill.position.z = depth - 0.05;
           root.add(fill);
         }
         const leg = make3dLabel(s.name, "axis", 7);
-        leg.position.set(chartXSpan01(0.06, xInset) + si * 0.9, CHART_FLOOR_Y + PLOT * 0.76, 0);
+        const legendY = CHART_FLOOR_Y + PLOT * (0.76 - si * 0.11);
+        leg.position.set(chartXSpan01(0.06, xInset), legendY, 0);
+        if (several) {
+          leg.center.set(0, 0.5);
+          const key = makeSolidMesh(new THREE.SphereGeometry(0.11, 14, 14), color, { chartBar: true });
+          key.position.set(chartXSpan01(0.02, xInset), legendY, 0);
+          root.add(key);
+        }
         root.add(leg);
       });
       slide.labels.forEach((lb, i) => {
