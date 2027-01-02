@@ -33,7 +33,7 @@ for (const base of worlds) {
   for (const vp of viewports) {
     const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     await page.goto(url, { waitUntil: "load", timeout: 120000 });
-    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
     await page.waitForTimeout(2000);
     const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
     for (let i = 0; i < total; i++) {

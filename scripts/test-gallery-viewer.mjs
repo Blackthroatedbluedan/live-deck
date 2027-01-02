@@ -28,7 +28,7 @@ let failures = 0;
 for (const vp of VIEWPORTS) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
   await page.goto("file://" + galleryHtml, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
   const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
 

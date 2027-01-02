@@ -66,6 +66,7 @@ body {
 }
 
 .holo-panel-outer {
+  display: grid;
   pointer-events: auto;
   border-radius: 14px;
   padding: 2px;
@@ -506,6 +507,89 @@ body {
   .chart-3d-label-category {
     max-width: 6.75rem;
   }
+}
+
+/* Chart text over bright scenery: white, heavier, larger, with a dark outline. */
+.outlined-labels {
+  --label-outline:
+    1px 0 0 #0b1a14, -1px 0 0 #0b1a14, 0 1px 0 #0b1a14, 0 -1px 0 #0b1a14,
+    1px 1px 0 #0b1a14, -1px 1px 0 #0b1a14, 1px -1px 0 #0b1a14, -1px -1px 0 #0b1a14,
+    0 2px 6px rgba(4, 12, 9, 0.85);
+  --label-category: 16px;
+  --label-value: 18px;
+  --label-pie: 15px;
+  --label-title: 20px;
+  --label-sub: 15px;
+}
+
+@media (max-width: 480px) {
+  .outlined-labels .chart-hero {
+    max-width: 66%;
+  }
+}
+
+@media (min-width: 700px) {
+  .outlined-labels {
+    --label-category: 17px;
+    --label-pie: 17px;
+  }
+}
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  .outlined-labels {
+    --label-category: clamp(21px, 1.65vw, 34px);
+    --label-value: clamp(23px, 1.8vw, 38px);
+    --label-pie: clamp(21px, 1.65vw, 34px);
+    --label-title: clamp(26px, 2.1vw, 42px);
+    --label-sub: clamp(18px, 1.35vw, 28px);
+  }
+
+  .outlined-labels .chart-3d-label-category {
+    max-width: 10rem;
+  }
+
+  .outlined-labels .chart-hero {
+    max-width: 46%;
+  }
+}
+
+.outlined-labels .chart-3d-label {
+  color: #ffffff;
+  font-weight: 700;
+  text-shadow: var(--label-outline);
+}
+
+.outlined-labels .chart-3d-label-category,
+.outlined-labels .chart-3d-label-axis {
+  font-size: var(--label-category);
+  padding: 0 3px 2px;
+}
+
+.outlined-labels .chart-3d-label-value {
+  font-size: var(--label-value);
+  font-weight: 800;
+}
+
+.outlined-labels .chart-pie-label {
+  max-width: none;
+  font-size: var(--label-pie);
+}
+
+.outlined-labels .chart-hero-value,
+.outlined-labels .chart-hero-title,
+.outlined-labels .chart-hero-sub,
+.outlined-labels .chart-race-period {
+  text-shadow: var(--label-outline);
+}
+
+.outlined-labels .chart-hero-title {
+  font-size: var(--label-title);
+  font-weight: 700;
+}
+
+.outlined-labels .chart-hero-sub {
+  font-size: var(--label-sub);
+  font-weight: 600;
 }
 
 .chart-3d-label-axis {

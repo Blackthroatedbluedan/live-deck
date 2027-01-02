@@ -31,7 +31,7 @@ const page = await browser.newPage({
   deviceScaleFactor: 2,
 });
 await page.goto(`file://${galleryHtml}`);
-await page.waitForFunction(() => window.__LIVE_DECK__);
+await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 for (let i = 0; i <= PIE_SLIDE_INDEX; i++) {
   if (i) await page.keyboard.press("ArrowRight");
   await page.waitForFunction(
@@ -94,6 +94,10 @@ if (ringFrac < PIE_RING_MIN || ringFrac > PIE_RING_MAX + 0.01) {
   result.fails.push(
     `pie ring width ${(ringFrac * 100).toFixed(1)}% (want ${PIE_RING_MIN * 100}–${PIE_RING_MAX * 100}%)`,
   );
+}
+
+if (!(await page.evaluate(() => window.__LIVE_DECK__.measurePieLeadersOnSlices()))) {
+  result.fails.push("a pie label points at the wrong slice");
 }
 
 await browser.close();

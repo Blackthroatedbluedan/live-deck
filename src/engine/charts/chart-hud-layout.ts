@@ -6,15 +6,24 @@ export interface ChartHudLayoutOptions {
   barRace: boolean;
   elevationDeg?: number;
   pieChart?: boolean;
+  largeLaptopPie?: boolean;
 }
 
-export function chartHudLayoutFor(slide: ChartSlide): ChartHudLayoutOptions {
+export function chartHudLayoutFor(slide: ChartSlide, largeLaptopPie = false): ChartHudLayoutOptions {
   return {
     hasSidePanel: slide.type === "bar" || slide.type === "table" || slide.type === "bar-race",
     barRace: slide.type === "bar-race",
     elevationDeg: slide.type === "pie" ? 28 : undefined,
     pieChart: slide.type === "pie",
+    largeLaptopPie,
   };
+}
+
+export function largeLaptopPieActive(
+  layout: ChartHudLayoutOptions,
+  viewport: { width: number; height: number },
+): boolean {
+  return Boolean(layout.pieChart && layout.largeLaptopPie) && viewport.width >= 1024 && viewport.height >= 600;
 }
 
 /** Normalised viewport margins (0–1) reserved for DOM HUD — chart camera fits the remainder. */

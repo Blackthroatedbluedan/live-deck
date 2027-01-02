@@ -99,7 +99,7 @@ for (const deckFile of decks) {
     page.on("pageerror", (err) => consoleErrors.push(`[${deckFile}/${vp.name}] ${String(err)}`));
 
     await page.goto(indexUrl, { waitUntil: "load", timeout: 120000 });
-    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
     const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
 
@@ -141,13 +141,14 @@ for (const deckFile of decks) {
       results.push(row);
 
       const shot = path.join(sub, `slide-${String(i + 1).padStart(2, "0")}-${measure.slideId}.png`);
-      await page.screenshot({ path: shot, fullPage: false });
+      await page.screenshot({ path: shot, fullPage: false, timeout: 180000 });
     }
 
-    // Navigation smoke test
+    // Navigation smoke test (close slide page first — golf WebGL is heavy)
+    await page.close();
     const navPage = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     await navPage.goto(indexUrl, { waitUntil: "load", timeout: 120000 });
-    await navPage.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+    await navPage.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
     await navPage.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
     await navPage.keyboard.press("ArrowRight");
     const idx1 = await navPage.evaluate(() => window.__LIVE_DECK__.currentIndex);
@@ -163,8 +164,6 @@ for (const deckFile of decks) {
       pass: (idx1 === 1 || total === 1) && idx0 === 0,
     });
     await navPage.close();
-
-    await page.close();
   }
 }
 

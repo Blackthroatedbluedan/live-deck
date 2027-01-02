@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { ChartSlide } from "../../schema/chart-slides.js";
+import {
+  chartMeshPaletteOpts,
+  resolveChartPalette,
+  type WorldChartPalette,
+} from "./chart-palette.js";
 import { colorAt, easeOut } from "./theme.js";
 import type { ChartBuildResult } from "./types.js";
 import { buildBarRace } from "./bar-race.js";
@@ -25,6 +30,8 @@ import { formatNumberFromValues } from "./chart-number-format.js";
 
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
+/** Height of a pie slice's top face above the pie mount: extrusion depth plus bevel. */
+const PIE_TOP_Y = 0.6;
 
 function waterfallPhoneCategoryLabel(text: string): string {
   const space = text.indexOf(" ");
@@ -38,6 +45,7 @@ function makeFunnelSlab(
   h: number,
   depth: number,
   color: number,
+  palette?: WorldChartPalette,
 ): THREE.Mesh {
   const hh = h / 2;
   const shape = new THREE.Shape();
@@ -54,7 +62,7 @@ function makeFunnelSlab(
     bevelSegments: 2,
   });
   geo.translate(0, 0, -depth / 2);
-  return makeSolidMesh(geo, color, { chartBar: true });
+  return makeSolidMesh(geo, color, { chartBar: true, palette });
 }
 
 function disposeGroup(g: THREE.Group) {
@@ -76,14 +84,83 @@ function boundsOf(root: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(root);
 }
 
+/** White line with a dark edge. Scene lines are always 1px wide, so this is a pair of thin tubes. */
+function makeBoldLeader(from: THREE.Vector3, to: THREE.Vector3): THREE.Group {
+  const group = new THREE.Group();
+  const length = from.distanceTo(to);
+  const tube = (radius: number, color: number, side: THREE.Side) => {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, length, 10),
+      new THREE.MeshBasicMaterial({ color, side, toneMapped: false }),
+    );
+    mesh.userData.excludeBounds = true;
+    group.add(mesh);
+  };
+  tube(0.026, 0xffffff, THREE.FrontSide);
+  tube(0.044, 0x0b1a14, THREE.BackSide);
+  const dot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.075, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+  );
+  dot.userData.excludeBounds = true;
+  dot.position.y = -length / 2;
+  group.add(dot);
+  group.position.lerpVectors(from, to, 0.5);
+  group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+  return group;
+}
+
+/**
+ * Phone pie label anchors in ring radii, on the chart plan. A label is too wide to sit beside the
+ * ring on a phone, so the side anchors are diagonal, where the ring curves away.
+ */
+const PIE_LABEL_SLOTS = [
+  { x: 0, z: -1.5 },
+  { x: 0, z: 1.5 },
+  { x: 1.25, z: -1.2 },
+  { x: -1.25, z: -1.2 },
+  { x: 1.25, z: 1.2 },
+  { x: -1.25, z: 1.2 },
+] as const;
+
+/** Gives each slice its own anchor, choosing the assignment that points best at the slices. */
+function assignPieLabelSlots(mids: readonly number[]): number[] {
+  const facing = (mid: number, slot: number) => {
+    const s = PIE_LABEL_SLOTS[slot]!;
+    return (Math.cos(mid) * s.x - Math.sin(mid) * s.z) / Math.hypot(s.x, s.z);
+  };
+  let best: number[] = [];
+  let bestScore = -Infinity;
+  const visit = (chosen: number[], score: number) => {
+    if (chosen.length === Math.min(mids.length, PIE_LABEL_SLOTS.length)) {
+      if (score > bestScore) {
+        bestScore = score;
+        best = chosen;
+      }
+      return;
+    }
+    for (let slot = 0; slot < PIE_LABEL_SLOTS.length; slot++) {
+      if (!chosen.includes(slot)) visit([...chosen, slot], score + facing(mids[chosen.length]!, slot));
+    }
+  };
+  visit([], 0);
+  return mids.map((_, i) => best[i % PIE_LABEL_SLOTS.length]!);
+}
+
 export function buildChart3D(
   slide: ChartSlide,
   accent: number,
   testMode: boolean,
   viewport?: { width: number; height: number },
+  palette?: WorldChartPalette,
+  /** Keeps pie labels close to the ring, for framings where the ring itself is large. */
+  compactPieLabels = false,
 ): ChartBuildResult {
+  const chartPal = resolveChartPalette(palette);
+  const wf = chartPal.waterfall!;
+  const meshPal = chartMeshPaletteOpts(palette);
   if (slide.type === "bar-race") {
-    return buildBarRace(slide, accent, testMode, viewport);
+    return buildBarRace(slide, accent, testMode, viewport, chartPal);
   }
 
   const root = new THREE.Group();
@@ -136,7 +213,7 @@ export function buildChart3D(
       numeric.forEach((col, i) => {
         const avg = col.nums.reduce((a, b) => a + b, 0) / col.nums.length;
         const barH = 0.45 + Math.min(PLOT * 0.72, (Math.abs(avg) / 40) * (PLOT * 0.55));
-        const mesh = makeBarMesh(cw * 0.72, barH, CHART_D, colorAt(i, undefined, accent));
+        const mesh = makeBarMesh(cw * 0.72, barH, CHART_D, colorAt(i, undefined, accent, chartPal));
         mesh.position.x = chartSlotX(i, n, xInset);
         root.add(mesh);
         tagCategoryIndex(mesh, i);
@@ -166,7 +243,7 @@ export function buildChart3D(
       slide.steps.forEach((st, i) => {
         const x = chartXSpan01(i / Math.max(n - 1, 1), xInset);
         const h = PLOT * (0.5 + (i % 2) * 0.12);
-        const mesh = makeBarMesh(0.65, h, CHART_D, colorAt(i, undefined, accent));
+        const mesh = makeBarMesh(0.65, h, CHART_D, colorAt(i, undefined, accent, chartPal));
         mesh.position.x = x;
         mesh.position.z = 0;
         root.add(mesh);
@@ -219,7 +296,7 @@ export function buildChart3D(
           cy = CHART_FLOOR_Y + h / 2;
         }
         const x = chartSlotX(i, n, xInset);
-        const mesh = makeBarMesh(cmpBarW, h, CHART_D, colorAt(i, undefined, accent), {
+        const mesh = makeBarMesh(cmpBarW, h, CHART_D, colorAt(i, undefined, accent, chartPal), {
           flatBottom: hasNegative && v < 0,
         });
         mesh.position.set(x, hasNegative ? baseline : cy, 0);
@@ -257,7 +334,7 @@ export function buildChart3D(
           series.forEach((s, si) => {
             const v = s.values[c] ?? 0;
             const h = (Math.abs(v) / maxStackTotal) * (PLOT * 0.8);
-            const mesh = makeBarMesh(stackBarW, h, CHART_D, colorAt(si, s.color, accent), {
+            const mesh = makeBarMesh(stackBarW, h, CHART_D, colorAt(si, s.color, accent, chartPal), {
               flatBottom: stack === 0 && si === 0,
             });
             mesh.position.set(x, CHART_FLOOR_Y + stack + h / 2 + (stack === 0 && si === 0 ? 0.02 : 0), si * 0.028);
@@ -316,8 +393,11 @@ export function buildChart3D(
               h = (v / max) * (PLOT * 0.78);
               cy = CHART_FLOOR_Y + h / 2;
             }
-            const mesh = makeBarMesh(w, h, CHART_D * 0.9, colorAt(si, s.color, accent), {
+            const barColor =
+              hasNegative && v < 0 ? wf.down : colorAt(si, s.color, accent, chartPal);
+            const mesh = makeBarMesh(w, h, CHART_D * 0.9, barColor, {
               flatBottom: hasNegative && v < 0,
+              ...meshPal,
             });
             mesh.position.set(x, hasNegative ? baseline : cy, si * 0.06);
             mesh.renderOrder = 12;
@@ -368,7 +448,7 @@ export function buildChart3D(
           pts.push(new THREE.Vector3(x, y, si * 0.08));
         });
         const curve = new THREE.CatmullRomCurve3(pts);
-        const color = colorAt(si, s.color, accent);
+        const color = colorAt(si, s.color, accent, chartPal);
         const tube = makeSolidMesh(
           new THREE.TubeGeometry(curve, n * 5, 0.065, 12, false),
           color,
@@ -427,6 +507,7 @@ export function buildChart3D(
       const R = PLOT * (phonePie ? 0.66 : 0.64);
       const inner = slide.donut ? R * (phonePie ? 0.42 : 0.44) : 0;
       const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.5 : 0.52);
+      const bold = chartPal.boldPieLeaders === true;
       const lineMat = new THREE.LineBasicMaterial({
         color: 0xe2e8f0,
         transparent: true,
@@ -449,6 +530,18 @@ export function buildChart3D(
           maxIdx = i;
         }
       });
+
+      // Laying the slices flat maps shape +y to chart -z, so plan directions negate the sine.
+      let midAng = 0;
+      const phoneSlots = phonePie
+        ? assignPieLabelSlots(
+            sweeps.map((sweep) => {
+              const mid = midAng + sweep / 2;
+              midAng += sweep;
+              return mid;
+            }),
+          )
+        : [];
 
       let ang = 0;
       slices.forEach((sl, i) => {
@@ -476,60 +569,63 @@ export function buildChart3D(
         const mid = ang + sweep / 2;
         const explode = i === maxIdx ? (phonePie ? 0.08 : 0.22) : 0;
         const ox = Math.cos(mid) * explode;
-        const oz = Math.sin(mid) * explode;
+        const oz = -Math.sin(mid) * explode;
 
-        const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent), { chartBar: true });
+        const mesh = makeSolidMesh(ext, colorAt(i, sl.color, accent, chartPal), {
+          chartBar: true,
+          ...meshPal,
+        });
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(ox, 0, oz);
         mesh.scale.z = 0.001;
+        mesh.userData.pieSlice = i;
         animMeshes.push({ mesh, target: 1, axis: "z" });
         pieMount.add(mesh);
 
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
-        const innerR = R * 0.96;
+        const innerR = R * (bold ? 0.86 : 0.96);
         const sx = ox + Math.cos(mid) * innerR;
-        const sz = oz + Math.sin(mid) * innerR;
+        const sz = oz - Math.sin(mid) * innerR;
         let lx: number;
         let lz: number;
         if (phonePie) {
-          const slot = i % 4;
-          const pad = slot === 0 || slot === 2 ? 0.58 : 0.45;
-          if (slot === 0) {
-            lx = ox;
-            lz = oz - (R + pad);
-          } else if (slot === 1) {
-            lx = ox + (R + pad);
-            lz = oz;
-          } else if (slot === 2) {
-            lx = ox;
-            lz = oz + (R + pad);
-          } else {
-            lx = ox - (R + pad);
-            lz = oz;
-          }
+          const slot = PIE_LABEL_SLOTS[phoneSlots[i]!]!;
+          lx = ox + slot.x * R;
+          // Bold leaders need some length above and below the ring, or the label hides them.
+          const slotZ = bold && slot.x === 0 ? slot.z + Math.sign(slot.z) * 0.4 : slot.z;
+          lz = oz + slotZ * R;
         } else {
-          const outerR = R + 1.75 + (i % 2) * 0.16;
+          // The ring's front wall drops down the screen, so front labels go further out to land on grass.
+          const boldReach = 0.5 + 0.55 * Math.max(0, Math.sin(mid));
+          const outerR = R + (bold ? boldReach : (compactPieLabels ? 1.05 : 1.75) + (i % 2) * 0.16);
           lx = ox + Math.cos(mid) * outerR;
-          lz = oz + Math.sin(mid) * outerR;
+          lz = oz - Math.sin(mid) * outerR;
         }
-        const leader = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(sx, 0.1, sz),
-            new THREE.Vector3(lx, 0.14, lz),
-          ]),
-          lineMat,
-        );
+        const from = new THREE.Vector3(sx, bold ? PIE_TOP_Y + 0.06 : 0.1, sz);
+        const to = new THREE.Vector3(lx, bold ? PIE_TOP_Y + 0.05 : 0.14, lz);
+        const leader = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), lineMat);
+        if (bold) leader.add(makeBoldLeader(from, to));
         leader.userData.excludeBounds = true;
+        leader.userData.pieLeader = i;
         pieMount.add(leader);
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
         lb.center.set(0.5, 0.5);
-        const labelPush = phonePie ? 0.06 : 0.34;
-        lb.position.set(
-          lx + Math.cos(mid) * labelPush,
-          0.22,
-          lz + Math.sin(mid) * labelPush,
-        );
+        if (bold) {
+          // Hang the label off the end of its leader by the nearest edge, so the line never crosses it.
+          // Screen right is chart -x and screen down is chart -z.
+          const reach = Math.hypot(lx - ox, lz - oz);
+          const toward = (v: number) => 0.5 + 0.5 * THREE.MathUtils.clamp((v / reach) * 1.5, -1, 1);
+          lb.center.set(phonePie ? 0.5 : toward(lx - ox), toward(lz - oz));
+          lb.position.copy(to);
+        } else {
+          const labelPush = phonePie ? 0.06 : 0.34;
+          lb.position.set(
+            lx + Math.cos(mid) * labelPush,
+            0.22,
+            lz - Math.sin(mid) * labelPush,
+          );
+        }
         pieMount.add(lb);
 
         ang += sweep;
@@ -553,7 +649,7 @@ export function buildChart3D(
 
       const addConnector = (x0: number, x1: number, y: number) => {
         const w = Math.abs(x1 - x0);
-        const c = makeBarMesh(w, 0.05, 0.1, 0x94a3b8);
+        const c = makeBarMesh(w, 0.05, 0.1, 0x94a3b8, meshPal);
         c.position.set((x0 + x1) / 2, y, 0.05);
         c.userData.excludeBounds = true;
         root.add(c);
@@ -563,7 +659,7 @@ export function buildChart3D(
         const x = chartSlotX(i, n, wfInset);
         if (i === 0 && st.subtotal) {
           const h = (running / scaleMax) * scaleH;
-          const mesh = makeBarMesh(barW, h, CHART_D, colorAt(0, undefined, accent));
+          const mesh = makeBarMesh(barW, h, CHART_D, wf.subtotal, meshPal);
           mesh.position.x = x;
           mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
@@ -581,7 +677,7 @@ export function buildChart3D(
         } else if (i === n - 1 && st.subtotal) {
           addConnector(prevX, x, CHART_FLOOR_Y + (running / scaleMax) * scaleH);
           const h = (running / scaleMax) * scaleH;
-          const mesh = makeBarMesh(barW, h, CHART_D, 0xffd54a);
+          const mesh = makeBarMesh(barW, h, CHART_D, wf.close ?? wf.subtotal, meshPal);
           mesh.position.x = x;
           mesh.userData.waterfallSubtotal = true;
           root.add(mesh);
@@ -602,9 +698,9 @@ export function buildChart3D(
           const h = (Math.abs(delta) / scaleMax) * scaleH;
           const y0 = (base / scaleMax) * scaleH;
           addConnector(prevX, x, CHART_FLOOR_Y + y0);
-          const col = delta < 0 ? 0xff5c6a : 0x34d399;
+          const col = delta < 0 ? wf.down : wf.up;
           const barH = Math.max(h, 0.14);
-          const mesh = makeBarMesh(barW, barH, CHART_D, col);
+          const mesh = makeBarMesh(barW, barH, CHART_D, col, meshPal);
           mesh.position.x = x;
           root.add(mesh);
           tagCategoryIndex(mesh, i);
@@ -667,8 +763,9 @@ export function buildChart3D(
         const y = CHART_FLOOR_Y + 0.12 + ((p.y - minY) / Math.max(maxY - minY, 1)) * (PLOT * 0.76);
         const z = ((p.z ?? 0) / 4) * 0.28;
         const radius = 0.22 + z * 0.08;
-        const m = makeSolidMesh(new THREE.SphereGeometry(radius, 16, 16), colorAt(i, undefined, accent), {
+        const m = makeSolidMesh(new THREE.SphereGeometry(radius, 16, 16), colorAt(i, undefined, accent, chartPal), {
           chartBar: true,
+          ...meshPal,
         });
         m.position.set(x, y, z);
         m.scale.setScalar(0.001);
@@ -709,7 +806,14 @@ export function buildChart3D(
         const topW = (st.value / max) * CHART_W * widthScale;
         const botW = (nextVal / max) * CHART_W * widthScale;
         const centerY = yTop - segH / 2;
-        const mesh = makeFunnelSlab(topW, botW, segH, depth, colorAt(i, st.color, accent));
+        const mesh = makeFunnelSlab(
+          topW,
+          botW,
+          segH,
+          depth,
+          colorAt(i, st.color, accent, chartPal),
+          meshPal?.palette,
+        );
         mesh.position.set(0, centerY, 0);
         mesh.scale.y = 0.001;
         animMeshes.push({ mesh, target: 1, axis: "y" });
@@ -780,7 +884,7 @@ export function buildChart3D(
 
       const valueArc = makeSolidMesh(
         new THREE.TorusGeometry(R, 0.26, 28, 96, sweep * t),
-        colorAt(0, undefined, accent),
+        colorAt(0, undefined, accent, chartPal),
         { chartBar: true },
       );
       opaqueGaugeCharge(valueArc);

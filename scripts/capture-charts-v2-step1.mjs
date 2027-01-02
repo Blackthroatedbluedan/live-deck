@@ -39,7 +39,7 @@ async function captureFinalFrames(subdir) {
       deviceScaleFactor: vp.deviceScaleFactor,
     });
     await page.goto(deckUrl, { waitUntil: "load", timeout: 120000 });
-    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
     for (const idx of SLIDES_1_6) {
       await page.evaluate((i) => window.__LIVE_DECK__.goTo(i, 99), idx);
       await waitSettled(page);
@@ -82,7 +82,7 @@ async function recordTransitions() {
       },
     });
     await page.goto(deckUrl, { waitUntil: "load", timeout: 120000 });
-    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
     await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 99));
     await waitSettled(page);
 

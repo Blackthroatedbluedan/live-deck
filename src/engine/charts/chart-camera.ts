@@ -1,44 +1,55 @@
 import * as THREE from "three";
 import type { ViewportInfo } from "../../../worlds/types.js";
 import type { PanelCameraResult } from "../panel-camera.js";
-import { chartHudMargins, type ChartHudLayoutOptions } from "./chart-hud-layout.js";
+import { chartHudMargins, largeLaptopPieActive, type ChartHudLayoutOptions } from "./chart-hud-layout.js";
 import {
-  CHART_FLOOR_Y,
-  CHART_PLOT_H,
-  STAGE_CONTENT_BOX,
   stageBoxWorldCorners,
 } from "./chart-scene.js";
 import { projectedCoverage, projectPointsBounds } from "../chart-screen-bounds.js";
 
-const _target = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _back = new THREE.Vector3();
 const _pos = new THREE.Vector3();
 const _corners: THREE.Vector3[] = [];
-const _boxCorner = new THREE.Vector3();
+const _meshBox = new THREE.Box3();
+const _toFrame = new THREE.Matrix4();
 
 const ELEV_DEG = 11;
 const FOV_DEG = 40;
 const FIT_CAMERA = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.05, 280);
 
-export function chartContentWorldBox(chartRoot: THREE.Object3D): THREE.Box3 {
-  const box = new THREE.Box3();
-  chartRoot.updateWorldMatrix(true, true);
-  chartRoot.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    if (o.userData.excludeBounds) return;
-    box.expandByObject(o);
+function expandInFrame(box: THREE.Box3, object: THREE.Object3D, toFrame: THREE.Matrix4): void {
+  object.traverse((o) => {
+    const geometry = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    if (!geometry) return;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    _meshBox.copy(geometry.boundingBox!).applyMatrix4(_toFrame.multiplyMatrices(toFrame, o.matrixWorld));
+    box.union(_meshBox);
   });
-  if (!box.isEmpty()) {
-    box.expandByScalar(0.12);
-    return box;
-  }
-  return new THREE.Box3();
+}
+
+/**
+ * Corners of the chart's fit box. The box is aligned to the chart rather than the world, so a chart
+ * is framed the same whichever way its stop faces. Empty when the chart has no geometry yet.
+ */
+export function chartFitCorners(chartMount: THREE.Object3D, chartRoot: THREE.Object3D): THREE.Vector3[] {
+  chartMount.updateWorldMatrix(true, false);
+  chartRoot.updateWorldMatrix(true, true);
+  const turn = chartMount.getWorldQuaternion(new THREE.Quaternion());
+  const toFrame = new THREE.Matrix4().makeRotationFromQuaternion(turn.clone().invert());
+  const box = new THREE.Box3();
+  chartRoot.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o.userData.excludeBounds) return;
+    expandInFrame(box, o, toFrame);
+  });
+  if (box.isEmpty()) return [];
+  box.expandByScalar(0.12);
+  return boxCorners(projectionFitBox(box)).map((corner) => corner.applyQuaternion(turn));
 }
 
 /** Front-face-heavy bounds so elevation does not inflate projected AABB as much. */
-export function projectionFitBox(worldBox: THREE.Box3): THREE.Box3 {
+function projectionFitBox(worldBox: THREE.Box3): THREE.Box3 {
   const center = worldBox.getCenter(new THREE.Vector3());
   const size = worldBox.getSize(new THREE.Vector3());
   const footprint = Math.max(size.x, size.y, size.z * 2.2);
@@ -49,24 +60,17 @@ export function projectionFitBox(worldBox: THREE.Box3): THREE.Box3 {
   );
 }
 
-function worldBoxCorners(box: THREE.Box3, out: THREE.Vector3[]): THREE.Vector3[] {
-  out.length = 0;
-  const { min, max } = box;
-  const pts = [
-    [min.x, min.y, min.z],
-    [max.x, min.y, min.z],
-    [max.x, max.y, min.z],
-    [min.x, max.y, min.z],
-    [min.x, min.y, max.z],
-    [max.x, min.y, max.z],
-    [max.x, max.y, max.z],
-    [min.x, max.y, max.z],
-  ] as const;
-  for (const [x, y, z] of pts) {
-    _boxCorner.set(x, y, z);
-    out.push(_boxCorner.clone());
-  }
-  return out;
+function boxCorners({ min, max }: THREE.Box3): THREE.Vector3[] {
+  return [
+    new THREE.Vector3(min.x, min.y, min.z),
+    new THREE.Vector3(max.x, min.y, min.z),
+    new THREE.Vector3(max.x, max.y, min.z),
+    new THREE.Vector3(min.x, max.y, min.z),
+    new THREE.Vector3(min.x, min.y, max.z),
+    new THREE.Vector3(max.x, min.y, max.z),
+    new THREE.Vector3(max.x, max.y, max.z),
+    new THREE.Vector3(min.x, max.y, max.z),
+  ];
 }
 
 function poseFromMount(
@@ -86,11 +90,6 @@ function poseFromMount(
   _pos.addScaledVector(_up, Math.sin(elevRad) * dist);
 
   return { position: _pos.clone(), target: targetWorld.clone() };
-}
-
-function defaultTargetWorld(chartMount: THREE.Object3D): THREE.Vector3 {
-  chartMount.updateWorldMatrix(true, false);
-  return _target.set(0, CHART_FLOOR_Y + CHART_PLOT_H * 0.48, 0).applyMatrix4(chartMount.matrixWorld);
 }
 
 function elevationRad(layout: ChartHudLayoutOptions): number {
@@ -128,7 +127,6 @@ function scoreFitWorld(
 function fitCameraDistance(
   chartMount: THREE.Object3D,
   corners: THREE.Vector3[],
-  worldBox: THREE.Box3,
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
   targetWorld: THREE.Vector3,
@@ -136,10 +134,8 @@ function fitCameraDistance(
   const margins = chartHudMargins(viewport, layout);
   const elevRad = elevationRad(layout);
 
-  const radius = worldBox.isEmpty()
-    ? STAGE_CONTENT_BOX.getBoundingSphere(new THREE.Sphere()).radius *
-      chartMount.getWorldScale(new THREE.Vector3()).x
-    : worldBox.getBoundingSphere(new THREE.Sphere()).radius;
+  // Opposite corners of the box.
+  const radius = corners[0]!.distanceTo(corners[6]!) / 2;
 
   const fovRad = (FOV_DEG * Math.PI) / 180;
   const availW = 1 - margins.left - margins.right;
@@ -171,7 +167,7 @@ function fitCameraDistance(
   }
 
   if (layout.pieChart) {
-    dist *= viewport.width < 420 ? 0.8 : 0.66;
+    dist *= viewport.width < 420 ? 0.8 : largeLaptopPieActive(layout, viewport) ? 0.4 : 0.66;
   }
 
   return dist;
@@ -180,14 +176,11 @@ function fitCameraDistance(
 function buildPose(
   chartMount: THREE.Object3D,
   corners: THREE.Vector3[],
-  worldBox: THREE.Box3,
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
 ): PanelCameraResult {
   const elevRad = elevationRad(layout);
-  let targetWorld = worldBox.isEmpty()
-    ? defaultTargetWorld(chartMount)
-    : worldBox.getCenter(new THREE.Vector3());
+  const targetWorld = corners[0]!.clone().lerp(corners[6]!, 0.5);
   const margins = chartHudMargins(viewport, layout);
   const vw = viewport.width;
   const vh = viewport.height;
@@ -196,11 +189,10 @@ function buildPose(
   chartMount.updateWorldMatrix(true, false);
   _up.set(0, 1, 0).transformDirection(chartMount.matrixWorld).normalize();
   _forward.set(1, 0, 0).transformDirection(chartMount.matrixWorld).normalize();
-  targetWorld = targetWorld.clone();
   const panScale = vh < 520 ? 0.0024 : 0.0011;
   targetWorld.addScaledVector(_up, (availCy - vh / 2) * panScale);
   targetWorld.addScaledVector(_forward, (availCx - vw / 2) * panScale);
-  const bestDist = fitCameraDistance(chartMount, corners, worldBox, viewport, layout, targetWorld);
+  const bestDist = fitCameraDistance(chartMount, corners, viewport, layout, targetWorld);
   const { position, target } = poseFromMount(chartMount, bestDist, elevRad, targetWorld);
   return {
     worldScale: 0.001,
@@ -220,8 +212,7 @@ export function computeChartCamera(
   layout: ChartHudLayoutOptions,
 ): PanelCameraResult {
   stageBoxWorldCorners(chartMount, _corners);
-  const worldBox = new THREE.Box3().setFromPoints(_corners);
-  return buildPose(chartMount, _corners, worldBox, viewport, layout);
+  return buildPose(chartMount, _corners, viewport, layout);
 }
 
 /** Re-fit once chart geometry exists — uses mesh world bounds. */
@@ -236,11 +227,7 @@ export function computeChartCameraForContent(
     const pieOnly = chartRoot.getObjectByName("pie-geometry");
     if (pieOnly) boundsRoot = pieOnly;
   }
-  const worldBox = chartContentWorldBox(boundsRoot);
-  if (worldBox.isEmpty()) {
-    return computeChartCamera(chartMount, viewport, layout);
-  }
-  const fitBox = projectionFitBox(worldBox);
-  worldBoxCorners(fitBox, _corners);
-  return buildPose(chartMount, _corners, fitBox, viewport, layout);
+  const corners = chartFitCorners(chartMount, boundsRoot);
+  if (!corners.length) return computeChartCamera(chartMount, viewport, layout);
+  return buildPose(chartMount, corners, viewport, layout);
 }

@@ -5,7 +5,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Deck } from "../schema/deck.js";
 import { buildSegmentFlight, sampleSegmentFlight } from "../engine/camera-flight.js";
 import { easeInOutCubic, lerpCamera } from "../engine/camera-fit.js";
@@ -38,12 +38,11 @@ import {
   syncChartHostsForFlight,
 } from "../engine/charts/chart-flight.js";
 import {
-  chartContentWorldBox,
+  chartFitCorners,
   computeChartCamera,
   computeChartCameraForContent,
-  projectionFitBox,
 } from "../engine/charts/chart-camera.js";
-import { chartHudLayoutFor, chartHudMargins } from "../engine/charts/chart-hud-layout.js";
+import { chartHudLayoutFor, chartHudMargins, largeLaptopPieActive } from "../engine/charts/chart-hud-layout.js";
 import { renderChartHudLayers } from "../engine/charts/chart-hud.js";
 import {
   projectedCoverage,
@@ -52,9 +51,13 @@ import {
   unionDomLabelBounds,
   visibleViewportFraction,
 } from "../engine/chart-screen-bounds.js";
-import { isChartSlide } from "../schema/chart-slides.js";
+import { isChartSlide, type ChartSlide } from "../schema/chart-slides.js";
 import { getWorld } from "../engine/world-registry.js";
-import { GOLF_CHART_DISC_TOP_Y } from "../../worlds/golf/index.js";
+import {
+  CHART_GRASS_SEPARATION_MIN,
+  chartSeriesSeparateFromGrass,
+} from "../engine/charts/chart-grass-contrast.js";
+import { GOLF_CHART_DISC_TOP_Y } from "../../worlds/golf/constants.js";
 import type { CameraPose } from "../../worlds/types.js";
 
 declare global {
@@ -79,6 +82,15 @@ export interface TransitionFrameSample {
   hudLayersAbove30: number;
 }
 
+export interface RaceBarReport {
+  label: string;
+  top: number;
+  left: number;
+  right: number;
+  name: { left: number; right: number; text: string };
+  value: { left: number; right: number; text: string };
+}
+
 export interface LiveDeckApi {
   totalSlides: number;
   currentIndex: number;
@@ -88,6 +100,10 @@ export interface LiveDeckApi {
   next: () => void;
   prev: () => void;
   measureSlide: () => MeasureReport;
+  /** Race bars top to bottom, in CSS pixels; empty on other slides. */
+  measureRaceBars: () => RaceBarReport[];
+  /** Live camera pose, for checking that landings do not move the camera. */
+  cameraPose: () => { position: number[]; quaternion: number[]; fov: number };
   measureGolfChartGates: () => {
     chartWidthFrac: number;
     pieRingWidthFrac: number;
@@ -95,12 +111,17 @@ export interface LiveDeckApi {
     chartCenter: { x: number; y: number } | null;
   };
   measurePieRingWidthFrac: () => number;
+  /** True when every pie leader line starts on the slice its label names. */
+  measurePieLeadersOnSlices: () => boolean;
   measureChartLabelOverlaps: (selectors: string) => number;
   measureGolfChartMeshGroundClearance: () => {
     minMeshWorldY: number;
     referenceY: number;
     ok: boolean;
   };
+  measureChartGrassColorSeparation: () => { ok: boolean; worst: number; minRequired: number };
+  measureRendererStats: () => { drawCalls: number; triangles: number };
+  measureFrameFps: (sampleMs?: number) => Promise<number>;
   setFlightScrubPaused: (paused: boolean) => void;
   scrubFlight: (progress: number) => void;
   sampleTransitionFrame: () => TransitionFrameSample;
@@ -158,7 +179,7 @@ function applyCameraPose(camera: THREE.PerspectiveCamera, pose: CameraPose) {
   }
 }
 
-function boot() {
+async function boot() {
   const deck = getDeck();
   const worldMod = getWorld(deck.meta.world ?? "dark-space");
   const testMode = new URLSearchParams(location.search).get("test") === "1";
@@ -195,15 +216,22 @@ function boot() {
   let toPose: CameraPose | null = null;
   let flightMode: TransitionKind = "fly";
   const FLY_DURATION_MS = 2100;
-  const bloomBase = { strength: 0.28, exposure: 1.05 };
+  const rendering = worldMod.rendering ?? {};
+  document.body.classList.toggle("outlined-labels", rendering.outlinedLabels === true);
+  const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
   const camForward = new THREE.Vector3();
 
   const layoutManager = new LayoutManager();
   layoutManager.setMargins({ top: 0, right: 0, bottom: 0, left: 0 });
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    powerPreference: "high-performance",
+  });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = rendering.exposure ?? 1.15;
+  await worldMod.load?.(renderer);
 
   const cssRenderer = new CSS3DRenderer();
   cssRenderer.domElement.className = "css3d-layer";
@@ -219,7 +247,7 @@ function boot() {
 
   const scene = new THREE.Scene();
   const cssScene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
+  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, rendering.cameraFar ?? 500);
   const chartStopMask = deck.slides.map((s) => isChartSlide(s));
   const stops = worldMod.build(scene, deck.slides.length, {
     seed: hashSeed(deck.meta.title),
@@ -235,12 +263,20 @@ function boot() {
   const holo = new HoloSlidePanel();
   cssScene.add(holo.object);
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.32, 0.78);
-  composer.addPass(bloom);
-  const fxaaPass = new ShaderPass(FXAAShader);
-  composer.addPass(fxaaPass);
+  const usePostFx = rendering.postFx ?? true;
+  const composer = usePostFx ? new EffectComposer(renderer) : null;
+  const bloom = usePostFx ? new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.32, 0.78) : null;
+  if (composer && bloom) {
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(bloom);
+    composer.addPass(new ShaderPass(FXAAShader));
+  }
+  const fxaaPass = usePostFx ? (composer!.passes[2] as ShaderPass) : null;
+
+  function renderWebGL() {
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+  }
 
   const poses: CameraPose[] = [];
   const worldScales: number[] = [];
@@ -254,10 +290,10 @@ function boot() {
     }
     const slide = deck.slides[index];
     if (slide && isChartSlide(slide) && stop.chartMount) {
-      return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide));
+      return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
     }
     const mount = stop.panelMount ?? stop.group!;
-    return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx());
+    return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx(), stop.panelView);
   }
 
   function fitHoloPanel() {
@@ -290,12 +326,12 @@ function boot() {
       const stop = stops[i]!;
       const slide = deck.slides[i]!;
       if (isChartSlide(slide) && stop.chartMount) {
-        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide));
+        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
         worldScales.push(s);
         poses.push(pose);
       } else {
         const mount = stop.panelMount ?? stop.group!;
-        const { pose, worldScale: s } = computePanelCamera(mount, stop.group!, vp, panelPx);
+        const { pose, worldScale: s } = computePanelCamera(mount, stop.group!, vp, panelPx, stop.panelView);
         worldScales.push(s);
         poses.push(pose);
       }
@@ -304,7 +340,9 @@ function boot() {
     holo.setWorldScale(activeScale);
   }
 
+  const clock = new THREE.Clock();
   let idleTimeMs = 0;
+  let landedAtMs = 0;
 
   function applyStopCamera(index: number, timeMs = idleTimeMs) {
     const slide = deck.slides[index]!;
@@ -341,9 +379,12 @@ function boot() {
         Math.cos(t * 0.27) * 0.12,
         Math.sin(t * 0.22) * 0.08,
       );
+      // The drift grows from nothing, so the camera does not jump when a flight ends.
+      const ease = THREE.MathUtils.smoothstep(timeMs - landedAtMs, 0, 2500);
+      drift.multiplyScalar(ease);
       applied.position.add(drift);
-      applied.target.x += Math.sin(t * 0.25) * 0.04;
-      applied.target.y += Math.cos(t * 0.33) * 0.03;
+      applied.target.x += Math.sin(t * 0.25) * 0.04 * ease;
+      applied.target.y += Math.cos(t * 0.33) * 0.03 * ease;
     }
     applyCameraPose(camera, applied);
     currentPose = applied;
@@ -371,6 +412,7 @@ function boot() {
         o.visible = false;
       }
       if (o instanceof THREE.LineSegments) o.visible = false;
+      if (o instanceof THREE.Light && rendering.chartStageLights === false) o.visible = false;
     });
   }
 
@@ -380,42 +422,84 @@ function boot() {
     const host = chartHosts[index];
     if (!host || !stop?.chartMount || !isChartSlide(slide)) return;
     if (!host.getRoot()) {
-      host.setSlide(slide, stop.accent ?? 0x6ee7ff, testMode || reducedMotion, {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      });
-      if (deck.meta.world === "golf") {
-        const root = host.getRoot();
-        if (root) {
-          trimGolfChartStageFloor(root);
-        }
+      host.setSlide(
+        slide,
+        stop.accent ?? worldMod.chartPalette?.accent ?? 0x6ee7ff,
+        testMode || reducedMotion,
+        {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        },
+        worldMod.chartPalette,
+        isChartSlide(slide) &&
+          largeLaptopPieActive(chartHudLayoutFor(slide, rendering.largeLaptopPie), {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          }),
+      );
+      const root = host.getRoot();
+      if (root && deck.meta.world === "golf") trimGolfChartStageFloor(root);
+      if (root && renderer.shadowMap.enabled) {
+        root.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.userData.chartBar) o.castShadow = true;
+        });
       }
     }
   }
 
-  /** Build destination chart and bake its camera pose before the camera flight starts. */
+  /** Takes other charts' labels out of the page; the label renderer puts them back when they next show. */
+  function detachOtherChartLabels(index: number) {
+    chartHosts.forEach((host, i) => {
+      if (i === index) return;
+      host.setMountVisible(false);
+      host.getRoot()?.traverse((o) => {
+        if (o instanceof CSS2DObject) o.element.remove();
+      });
+    });
+  }
+
+  /**
+   * Build the chart at a stop and work out its final camera pose, framed as if already landed, so a
+   * flight ends exactly on it. The caller must sync the slide DOM afterwards.
+   */
   function bakeChartPoseForStop(index: number) {
     const slide = deck.slides[index]!;
     const stop = stops[index];
     if (!isChartSlide(slide) || !stop?.chartMount) {
       return;
     }
+    const before = { slideIndex, departingSlideIndex, flightProgress, pose: clonePose(currentPose) };
+    slideIndex = index;
+    departingSlideIndex = -1;
+    flightProgress = 1;
     ensureChartBuilt(index);
     const host = chartHosts[index]!;
+    detachOtherChartLabels(index);
+    host.setMountVisible(true);
+    host.setFade(1);
+    syncChartHudDom();
+    settleChartCamera();
+
+    ({ slideIndex, departingSlideIndex, flightProgress } = before);
+    applyCameraPose(camera, before.pose);
+    currentPose = before.pose;
     host.setMountVisible(false);
     host.setFade(0);
-    settleChartForLayout(index, { layoutMeasure: true });
+  }
 
-    const cameraBefore = clonePose(currentPose);
-    resetChartPoseFromLayout(index);
-    scene.updateMatrixWorld(true);
-    labelRenderer.render(scene, camera);
-    applyCameraPose(camera, cameraBefore);
-    currentPose = cameraBefore;
-    host.setMountVisible(false);
+  function buildFlightPath() {
+    if (!fromPose || !toPose) return;
+    const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
+    const fromStop = stops[flightFrom];
+    const toStop = stops[flightTo];
+    segmentPaths =
+      fromStop && toStop && worldMod.buildSegmentFlight
+        ? worldMod.buildSegmentFlight(fromPose, toPose, fromStop, toStop, { arcScale: arc })
+        : buildSegmentFlight(fromPose, toPose, { arcScale: arc });
   }
 
   function startFlight(from: number, to: number) {
+    resizeTween = 1;
     flightFrom = from;
     flightTo = to;
     flightMode = resolveTransition(deck, from, to);
@@ -425,13 +509,7 @@ function boot() {
     bakeChartPoseForStop(to);
     toPose = clonePose(poses[to] ?? currentPose);
     flightProgress = testMode || reducedMotion ? 1 : 0;
-    const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
-    const fromStop = stops[from];
-    const toStop = stops[to];
-    segmentPaths =
-      fromStop && toStop && worldMod.buildSegmentFlight
-        ? worldMod.buildSegmentFlight(fromPose, toPose, fromStop, toStop, { arcScale: arc })
-        : buildSegmentFlight(fromPose, toPose, { arcScale: arc });
+    buildFlightPath();
     if (flightProgress >= 1) {
       applyCameraPose(camera, toPose);
       currentPose = clonePose(toPose);
@@ -444,8 +522,8 @@ function boot() {
     }
   }
 
-  /** Pan/zoom chart camera to frame (same quality path as ?test=1 landing). */
-  function settleChartCameraAfterLanding() {
+  /** Pan/zoom the current chart's camera until the chart and its labels are framed. */
+  function settleChartCamera() {
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
     const shortWide =
@@ -454,8 +532,9 @@ function boot() {
     const skipFitPan = slide.type === "bar-race" && shortWide;
     const attempts = slide.type === "bar-race" ? 10 : 4;
     for (let attempt = 0; attempt < attempts; attempt++) {
-      resetChartPoseFromLayout(slideIndex);
+      // Snap first: a race that has not ticked yet has all its bars stacked in one row.
       settleChartForLayout(slideIndex, { layoutMeasure: true });
+      resetChartPoseFromLayout(slideIndex);
       scene.updateMatrixWorld(true);
       fitChartValueLabelsInFrame();
       if (!skipFitPan) {
@@ -480,9 +559,8 @@ function boot() {
     chartHosts[slideIndex]?.setFade(1);
     chartHosts[dep]?.release();
     const slide = deck.slides[slideIndex]!;
-    if (isChartSlide(slide)) {
-      settleChartCameraAfterLanding();
-    } else {
+    landedAtMs = idleTimeMs;
+    if (!isChartSlide(slide)) {
       updateSlideDom();
       holo.element.style.opacity = "1";
       holo.setReveal(1, false, reducedMotion || testMode);
@@ -493,7 +571,9 @@ function boot() {
   function applyRendererResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const dpr = adaptivePixelRatio(w, window.devicePixelRatio);
+    const dpr = rendering.maxPixelRatio
+      ? Math.min(window.devicePixelRatio, rendering.maxPixelRatio)
+      : adaptivePixelRatio(w, window.devicePixelRatio);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     cssRenderer.setSize(w, h);
@@ -503,9 +583,11 @@ function boot() {
 
     camera.aspect = w / Math.max(h, 1);
     camera.updateProjectionMatrix();
-    bloom.setSize(w * dpr, h * dpr);
-    composer.setSize(w, h);
-    fxaaPass.material.uniforms.resolution.value.set(1 / (w * dpr), 1 / (h * dpr));
+    if (bloom && composer && fxaaPass) {
+      bloom.setSize(w * dpr, h * dpr);
+      composer.setSize(w, h);
+      fxaaPass.material.uniforms.resolution.value.set(1 / (w * dpr), 1 / (h * dpr));
+    }
   }
 
   function applyResizeLayout() {
@@ -514,7 +596,10 @@ function boot() {
     const slide = deck.slides[slideIndex]!;
     if (isChartSlide(slide)) {
       bakeChartPoseForStop(slideIndex);
-      if (!flying()) {
+      if (flying()) {
+        toPose = clonePose(poses[slideIndex]!);
+        buildFlightPath();
+      } else {
         applyCameraPose(camera, poses[slideIndex]!);
         currentPose = clonePose(poses[slideIndex]!);
         resizeFromPose = clonePose(currentPose);
@@ -551,7 +636,7 @@ function boot() {
       return pose;
     }
     if (segmentPaths) {
-      return sampleSegmentFlight(segmentPaths, progress, fromPose.fov, toPose.fov);
+      return sampleSegmentFlight(segmentPaths, progress, fromPose, toPose);
     }
     return lerpCamera(fromPose, toPose, progress);
   }
@@ -731,7 +816,7 @@ function boot() {
       applyCameraPose(camera, pose);
       currentPose = clonePose(pose);
       tickChartHostsForFrame(1_000_000);
-      composer.render();
+      renderWebGL();
       cssRenderer.render(cssScene, camera);
       labelRenderer.render(scene, camera);
       return;
@@ -743,7 +828,7 @@ function boot() {
     syncChartHudDom();
     tickChartHostsForFrame(1_000_000);
     scene.updateMatrixWorld(true);
-    composer.render();
+    renderWebGL();
     cssRenderer.render(cssScene, camera);
     labelRenderer.render(scene, camera);
   }
@@ -1015,34 +1100,28 @@ function boot() {
   const _chartRayDir = new THREE.Vector3();
   const _terrainRaycaster = new THREE.Raycaster();
 
+  /** Laptop pies at the large size are framed by the real ring, not by the padded fit box. */
+  function usesTrueRingBounds(): boolean {
+    return (
+      deck.slides[slideIndex]?.type === "pie" &&
+      largeLaptopPieActive(chartHudLayoutFor(deck.slides[slideIndex] as ChartSlide, rendering.largeLaptopPie), {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      })
+    );
+  }
+
   function chartMeshScreenBounds(): ReturnType<typeof projectBoxBounds> | null {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    if (usesTrueRingBounds() && collectPieRingWorldVerts(_pieRingPoints)) {
+      return projectPointsBounds(_pieRingPoints, camera, { width: vw, height: vh });
+    }
     const chartRoot = chartHosts[slideIndex]?.getRoot();
     if (!chartRoot) return null;
-    let worldBox = chartContentWorldBox(chartRoot);
-    if (!worldBox.isEmpty()) worldBox = projectionFitBox(worldBox);
-    if (worldBox.isEmpty()) {
-      const box = new THREE.Box3();
-      chartRoot.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        if (o.userData.excludeBounds) return;
-        box.expandByObject(o);
-      });
-      if (box.isEmpty()) return null;
-      return projectBoxBounds(box, camera, { width: vw, height: vh });
-    }
-    const pts = [
-      new THREE.Vector3(worldBox.min.x, worldBox.min.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.min.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.max.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.min.x, worldBox.max.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.min.x, worldBox.min.y, worldBox.max.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.min.y, worldBox.max.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.max.y, worldBox.max.z),
-      new THREE.Vector3(worldBox.min.x, worldBox.max.y, worldBox.max.z),
-    ];
-    return projectPointsBounds(pts, camera, { width: vw, height: vh });
+    const mount = stops[slideIndex]?.chartMount;
+    const corners = mount ? chartFitCorners(mount, chartRoot) : [];
+    return corners.length ? projectPointsBounds(corners, camera, { width: vw, height: vh }) : null;
   }
 
   function chartCompositeScreenBounds() {
@@ -1098,7 +1177,7 @@ function boot() {
 
       const margins = chartHudMargins(
         getViewportInfo(vw, vh, window.devicePixelRatio),
-        chartHudLayoutFor(slide),
+        chartHudLayoutFor(slide, rendering.largeLaptopPie),
       );
       const cov = projectedCoverage(screen, { width: vw, height: vh }, margins);
       const edgesOk =
@@ -1196,7 +1275,7 @@ function boot() {
         stop.chartMount,
         chartRoot,
         vp,
-        chartHudLayoutFor(slide),
+        chartHudLayoutFor(slide, rendering.largeLaptopPie),
       );
     }
     poses[index] = {
@@ -1250,6 +1329,11 @@ function boot() {
   }
 
   function chartBarContrastOk(chartRoot: THREE.Object3D): boolean {
+    const grass =
+      deck.meta.world === "golf" ? worldMod.chartPalette?.grassBackground : undefined;
+    if (grass !== undefined) {
+      return chartSeriesSeparateFromGrass(chartRoot, grass).ok;
+    }
     let lum = 0;
     let n = 0;
     chartRoot.traverse((o) => {
@@ -1299,11 +1383,14 @@ function boot() {
 
   function collectPieRingWorldVerts(out: THREE.Vector3[]): number {
     const pie = chartHosts[slideIndex]?.getRoot()?.getObjectByName("pie-geometry");
-    if (!pie) return 0;
+    return pie ? collectBarWorldVerts(pie, out) : 0;
+  }
+
+  function collectBarWorldVerts(root: THREE.Object3D, out: THREE.Vector3[]): number {
     scene.updateMatrixWorld(true);
-    pie.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
     out.length = 0;
-    pie.traverse((o) => {
+    root.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh) || !o.userData.chartBar) return;
       const pos = o.geometry.getAttribute("position");
       if (!pos) return;
@@ -1326,9 +1413,43 @@ function boot() {
     return proj.width / Math.max(vw, 1);
   }
 
+  /** Screen extents of each visible race bar and its labels, at the final standings. */
+  function measureRaceBars(): RaceBarReport[] {
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!root || deck.slides[slideIndex]!.type !== "bar-race") return [];
+    settleChartForLayout(slideIndex, { layoutMeasure: true });
+    scene.updateMatrixWorld(true);
+    labelRenderer.render(scene, camera);
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const bars: RaceBarReport[] = [];
+    const points: THREE.Vector3[] = [];
+    root.traverseVisible((o) => {
+      if (typeof o.userData.raceBar !== "string") return;
+      collectBarWorldVerts(o, points);
+      const bar = projectPointsBounds(points, camera, viewport);
+      const span = (kind: "category" | "value") => {
+        const label = o.children.find(
+          (c): c is CSS2DObject => c instanceof CSS2DObject && c.element.classList.contains(`chart-3d-label-${kind}`),
+        );
+        const r = label?.element.getBoundingClientRect();
+        return { left: r?.left ?? NaN, right: r?.right ?? NaN, text: label?.element.textContent ?? "" };
+      };
+      bars.push({ label: o.userData.raceBar, top: bar.top, left: bar.left, right: bar.right, name: span("category"), value: span("value") });
+    });
+    return bars.sort((a, b) => a.top - b.top);
+  }
+
+  /** True width of the race bars themselves, without the padded fit box. */
+  function raceBarsWidthFrac(): number {
+    const bars = measureRaceBars();
+    if (!bars.length) return 0;
+    return (Math.max(...bars.map((b) => b.right)) - Math.min(...bars.map((b) => b.left))) / window.innerWidth;
+  }
+
   function chartWidthGateFrac(): number {
     const slide = deck.slides[slideIndex]!;
     if (slide.type === "pie") return chartPieRingMeshWidthFrac();
+    if (slide.type === "bar-race") return raceBarsWidthFrac();
     return chartMeshWidthFrac();
   }
 
@@ -1408,7 +1529,7 @@ function boot() {
       applyCameraPose(camera, pose);
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
-      const widthFrac = chartMeshWidthFrac();
+      const widthFrac = chartWidthGateFrac();
       const cq = measureChartQuality();
       if (widthFrac >= min && cq.chartOk && cq.labelsOk) {
         poses[slideIndex] = {
@@ -1434,6 +1555,57 @@ function boot() {
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
   }
 
+  /** Highest course surface below the chart's bars, sampled on a grid over their footprint. */
+  function highestTerrainUnder(chartRoot: THREE.Object3D): number {
+    const terrain: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (o.userData.golfTerrain) terrain.push(o);
+    });
+    const footprint = new THREE.Box3();
+    chartRoot.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.chartBar === true) footprint.expandByObject(o);
+    });
+    let top = -Infinity;
+    if (footprint.isEmpty()) return top;
+    const steps = 4;
+    _chartRayDir.set(0, -1, 0);
+    _terrainRaycaster.far = Infinity;
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps; j++) {
+        _chartRayCenter.set(
+          THREE.MathUtils.lerp(footprint.min.x, footprint.max.x, i / steps),
+          50,
+          THREE.MathUtils.lerp(footprint.min.z, footprint.max.z, j / steps),
+        );
+        _terrainRaycaster.set(_chartRayCenter, _chartRayDir);
+        const hit = _terrainRaycaster.intersectObjects(terrain, false)[0];
+        if (hit) top = Math.max(top, hit.point.y);
+      }
+    }
+    return top;
+  }
+
+  function measurePieLeadersOnSlices(): boolean {
+    const pie = chartHosts[slideIndex]?.getRoot()?.getObjectByName("pie-geometry");
+    if (!pie) return false;
+    scene.updateMatrixWorld(true);
+    const slices = pie.children.filter((o) => o.userData.pieSlice !== undefined);
+    const leaders = pie.children.filter((o): o is THREE.Line => o.userData.pieLeader !== undefined);
+    _terrainRaycaster.far = Infinity;
+    return (
+      leaders.length === slices.length &&
+      leaders.every((leader) => {
+        _chartRayCenter
+          .fromBufferAttribute(leader.geometry.getAttribute("position") as THREE.BufferAttribute, 0)
+          .applyMatrix4(leader.matrixWorld);
+        _chartRayCenter.y += 20;
+        _terrainRaycaster.set(_chartRayCenter, _chartRayDir.set(0, -1, 0));
+        const hit = _terrainRaycaster.intersectObjects(slices, false)[0];
+        return hit?.object.userData.pieSlice === leader.userData.pieLeader;
+      })
+    );
+  }
+
   function measureGolfChartMeshGroundClearance() {
     const root = chartHosts[slideIndex]?.getRoot();
     const stop = stops[slideIndex];
@@ -1441,16 +1613,7 @@ function boot() {
       return { minMeshWorldY: Infinity, referenceY: GOLF_CHART_DISC_TOP_Y, ok: true };
     }
     scene.updateMatrixWorld(true);
-    let discTop = GOLF_CHART_DISC_TOP_Y;
-    scene.traverse((o) => {
-      if (o.userData.golfChartDiscCap && o instanceof THREE.Mesh) {
-        const box = new THREE.Box3().setFromObject(o);
-        const stopPos = stop.group?.position;
-        if (stopPos && box.getCenter(_pieRingVert).distanceTo(stopPos) < 36) {
-          discTop = Math.max(discTop, box.max.y);
-        }
-      }
-    });
+    const groundTop = Math.max(GOLF_CHART_DISC_TOP_Y, highestTerrainUnder(root));
     const slide = deck.slides[slideIndex]!;
     let minY = Infinity;
     const groundMesh = (o: THREE.Object3D): o is THREE.Mesh =>
@@ -1469,14 +1632,51 @@ function boot() {
       });
     }
     if (!Number.isFinite(minY)) {
-      return { minMeshWorldY: Infinity, referenceY: discTop, ok: true };
+      return { minMeshWorldY: Infinity, referenceY: groundTop, ok: true };
     }
     const slack = 0.04;
     return {
       minMeshWorldY: minY,
-      referenceY: discTop,
-      ok: minY >= discTop - slack,
+      referenceY: groundTop,
+      ok: minY >= groundTop - slack,
     };
+  }
+
+  function measureChartGrassColorSeparation() {
+    const grass =
+      deck.meta.world === "golf" ? worldMod.chartPalette?.grassBackground : undefined;
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!grass || !root) {
+      return { ok: true, worst: 1, minRequired: CHART_GRASS_SEPARATION_MIN };
+    }
+    const result = chartSeriesSeparateFromGrass(root, grass);
+    return { ...result, minRequired: CHART_GRASS_SEPARATION_MIN };
+  }
+
+  function measureRendererStats() {
+    scene.updateMatrixWorld(true);
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+    return {
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    };
+  }
+
+  function measureFrameFps(sampleMs = 2500): Promise<number> {
+    return new Promise((resolve) => {
+      const t0 = performance.now();
+      let frames = 0;
+      const step = () => {
+        frames++;
+        if (performance.now() - t0 >= sampleMs) {
+          resolve((frames * 1000) / (performance.now() - t0));
+          return;
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   function measureGolfChartGates() {
@@ -1603,7 +1803,7 @@ function boot() {
     }
     const vis = visibleViewportFraction(screen, { width: vw, height: vh });
     const chartAreaFrac = vis.areaFrac;
-    const margins = chartHudMargins(getViewportInfo(vw, vh, window.devicePixelRatio), chartHudLayoutFor(slide));
+    const margins = chartHudMargins(getViewportInfo(vw, vh, window.devicePixelRatio), chartHudLayoutFor(slide, rendering.largeLaptopPie));
     const cov = projectedCoverage(screen, { width: vw, height: vh }, margins);
     const chartInsideFrac = cov.insideViewportFrac;
     const chartAvailableAreaFrac = cov.availableAreaFrac;
@@ -1864,16 +2064,15 @@ function boot() {
       slideIndex = clamped;
       updateSlideDom();
       if (testMode) {
-        const landedChart = isChartSlide(deck.slides[slideIndex]!);
-        if (landedChart) {
-          settleChartCameraAfterLanding();
-        } else {
-          applyStopCamera(slideIndex);
+        applyStopCamera(slideIndex);
+        if (!isChartSlide(deck.slides[slideIndex]!)) {
           const mount = stops[slideIndex]?.panelMount;
           if (mount) holo.updateOrientation(camera, mount, 1, false);
           cssRenderer.render(cssScene, camera);
         }
       }
+      // Framing the chart takes time; leave it out of the flight's first step.
+      clock.getDelta();
     } else {
       fragmentStep = Math.min(frag, maxFragmentSteps(deck.slides[slideIndex]!));
       updateSlideDom();
@@ -1921,9 +2120,19 @@ function boot() {
     prev,
     measureSlide: measureDom,
     measureGolfChartGates,
+    measureRaceBars,
+    cameraPose: () => ({
+      position: camera.position.toArray(),
+      quaternion: camera.quaternion.toArray(),
+      fov: camera.fov,
+    }),
     measurePieRingWidthFrac: () => chartPieRingMeshWidthFrac(),
+    measurePieLeadersOnSlices,
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
     measureGolfChartMeshGroundClearance: () => measureGolfChartMeshGroundClearance(),
+    measureChartGrassColorSeparation,
+    measureRendererStats,
+    measureFrameFps,
     setFlightScrubPaused(paused: boolean) {
       flightScrubPaused = paused;
     },
@@ -1973,7 +2182,6 @@ function boot() {
     presenterPanel.classList.toggle("visible");
   });
 
-  const clock = new THREE.Clock();
 
   function animate() {
     requestAnimationFrame(animate);
@@ -1992,12 +2200,12 @@ function boot() {
       if (prevProgress < 1 && flightProgress >= 1) finishFlightLanding();
 
       const pose = cameraPoseAtFlightProgress(flightProgress);
-      if (flightMode === "warp") {
+      if (flightMode === "warp" && bloom) {
         const wfx = warpIntensity(flightProgress);
         bloom.strength = bloomBase.strength + wfx.bloomFlash * 0.95;
         renderer.toneMappingExposure = bloomBase.exposure + wfx.bloomFlash * 0.45;
       } else {
-        bloom.strength = bloomBase.strength;
+        if (bloom) bloom.strength = bloomBase.strength;
         renderer.toneMappingExposure = bloomBase.exposure;
       }
       applyCameraPose(camera, pose);
@@ -2005,7 +2213,7 @@ function boot() {
       syncChartsForSlide();
       syncChartHudDom();
     } else {
-      bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
+      if (bloom) bloom.strength += (bloomBase.strength - bloom.strength) * 0.12;
       renderer.toneMappingExposure += (bloomBase.exposure - renderer.toneMappingExposure) * 0.12;
       if (resizeTween < 1 && resizeFromPose && poses[slideIndex]) {
         resizeTween = Math.min(1, resizeTween + deltaMs / RESIZE_TWEEN_MS);
@@ -2056,7 +2264,7 @@ function boot() {
       syncChartHudDom();
     }
 
-    composer.render();
+    renderWebGL();
     cssRenderer.render(cssScene, camera);
     labelRenderer.setSize(window.innerWidth, window.innerHeight);
     labelRenderer.render(scene, camera);
@@ -2085,7 +2293,7 @@ function hashSeed(s: string): number {
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", boot);
+  document.addEventListener("DOMContentLoaded", () => void boot());
 } else {
-  boot();
+  void boot();
 }

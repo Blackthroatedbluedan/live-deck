@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { emissiveMat } from "./theme.js";
+import type { WorldChartPalette } from "./chart-palette.js";
+import { chartSolidMaterial, emissiveMat } from "./theme.js";
 
 /** Normalised chart stage — all geometry is authored inside this box (+ floor). */
 export const STAGE_W = 10;
@@ -118,7 +119,27 @@ export function createChartStage(
   return stage;
 }
 
-export function barMaterials(baseColor: number): THREE.Material[] {
+function matteBarMaterials(baseColor: number): THREE.Material[] {
+  const side = new THREE.Color(baseColor);
+  const top = side.clone().lerp(new THREE.Color(0xffffff), 0.38);
+  const edge = side.clone().multiplyScalar(0.9);
+  const mk = (c: THREE.Color) =>
+    new THREE.MeshStandardMaterial({
+      color: c,
+      roughness: 0.48,
+      metalness: 0.1,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
+    });
+  const mSide = mk(side);
+  const mTop = mk(top);
+  const mEdge = mk(edge);
+  return [mEdge, mEdge, mTop, mSide, mSide, mSide];
+}
+
+export function barMaterials(baseColor: number, palette?: WorldChartPalette): THREE.Material[] {
+  if (palette?.materialStyle === "matte") return matteBarMaterials(baseColor);
+
   const side = new THREE.Color(baseColor);
   const top = side.clone().lerp(new THREE.Color(0xffffff), 0.42);
   const edge = side.clone().multiplyScalar(0.88);
@@ -146,13 +167,13 @@ export function makeBarMesh(
   h: number,
   d: number,
   color: number,
-  opts?: { flatBottom?: boolean },
+  opts?: { flatBottom?: boolean; palette?: WorldChartPalette },
 ): THREE.Mesh {
   const geo =
     opts?.flatBottom
       ? new THREE.BoxGeometry(w, h, d)
       : new RoundedBoxGeometry(w, h, d, 4, barCornerRadius(w, h, d));
-  const mesh = new THREE.Mesh(geo, barMaterials(color));
+  const mesh = new THREE.Mesh(geo, barMaterials(color, opts?.palette));
   mesh.position.y = CHART_FLOOR_Y + h / 2;
   mesh.userData.barHeight = h;
   mesh.userData.chartBar = true;
@@ -162,9 +183,14 @@ export function makeBarMesh(
 export function makeSolidMesh(
   geometry: THREE.BufferGeometry,
   color: number,
-  opts?: { chartBar?: boolean },
+  opts?: { chartBar?: boolean; palette?: WorldChartPalette },
 ): THREE.Mesh {
-  const mesh = new THREE.Mesh(geometry, emissiveMat(color, 1.15));
+  const mesh = new THREE.Mesh(
+    geometry,
+    opts?.palette?.materialStyle === "matte"
+      ? chartSolidMaterial(color, opts.palette, 1.15)
+      : emissiveMat(color, 1.15),
+  );
   if (opts?.chartBar) mesh.userData.chartBar = true;
   return mesh;
 }

@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { SegmentFlightPaths } from "../src/engine/camera-flight.js";
+import type { WorldChartPalette } from "../src/engine/charts/chart-palette.js";
 
 /** Viewport metrics shared by world layout and camera fitting. */
 export interface ViewportInfo {
@@ -21,6 +22,7 @@ export interface WorldStop {
   panelMount?: THREE.Group;
   /** WebGL chart geometry for data slides. */
   chartMount?: THREE.Group;
+  panelView?: PanelView;
   /** Accent color for this stop. */
   accent?: number;
   /** Slide at this index is a WebGL chart (clear stage from decor / dim stars). */
@@ -48,6 +50,33 @@ export interface WorldTickContext {
   scatterStageActive?: boolean;
 }
 
+/** How the engine should render a world. Anything omitted keeps the engine default. */
+export interface WorldRendering {
+  /** Tone-mapping exposure once the camera has landed. */
+  exposure?: number;
+  /** false renders straight to the multisampled canvas, without bloom. */
+  postFx?: boolean;
+  /** Replaces the engine's lower device-pixel-ratio cap on small screens. */
+  maxPixelRatio?: number;
+  cameraFar?: number;
+  /** false leaves charts lit by the world's own sun. */
+  chartStageLights?: boolean;
+  /** Larger chart text with a dark outline, for bright backgrounds. */
+  outlinedLabels?: boolean;
+  /** Fit laptop pies so the ring spans 45-50% of the width, as on phones. */
+  largeLaptopPie?: boolean;
+}
+
+/** Adjusts the text-panel camera for one stop. */
+export interface PanelView {
+  /** Extra camera height, in world units, so the view looks down over the scene. */
+  lift: number;
+  /** Camera roll in radians. */
+  roll: number;
+  /** Share of the viewport the panel fills along its limiting axis. Default 0.56. */
+  fill?: number;
+}
+
 /**
  * Swappable world module: lays out N stops, provides decor/lighting,
  * and computes camera poses that frame each stop for any aspect ratio.
@@ -55,6 +84,15 @@ export interface WorldTickContext {
 export interface WorldModule {
   readonly id: string;
   readonly displayName: string;
+  /** Optional 3D chart colour theme; dark-space omits this and uses engine defaults. */
+  readonly chartPalette?: WorldChartPalette;
+  /** Theme id for demos/docs (no trademarked course names). */
+  readonly themeId?: string;
+
+  readonly rendering?: WorldRendering;
+
+  /** Load textures and set up the renderer. Resolves before `build` and the first frame. */
+  load?(renderer: THREE.WebGLRenderer): Promise<void>;
 
   build(
     scene: THREE.Scene,

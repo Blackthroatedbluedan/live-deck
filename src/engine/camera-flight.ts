@@ -55,8 +55,8 @@ export function buildSegmentFlight(
 export function sampleSegmentFlight(
   paths: Omit<FlightPathSet, "fromIndex" | "toIndex">,
   progress: number,
-  fromFov: number,
-  toFov: number,
+  from: CameraPose,
+  to: CameraPose,
 ): CameraPose {
   const e = easeInOutCubic(Math.max(0, Math.min(1, progress)));
   const position = paths.segment.getPoint(e);
@@ -68,13 +68,13 @@ export function sampleSegmentFlight(
   const tangent = p1.clone().sub(p0).normalize();
   const worldUp = new THREE.Vector3(0, 1, 0);
   const right = new THREE.Vector3().crossVectors(tangent, worldUp).normalize();
-  const roll = Math.atan2(right.y, right.length()) * 0.55 * Math.sin(e * Math.PI);
+  const bank = Math.atan2(right.y, right.length()) * 0.55 * Math.sin(e * Math.PI);
 
   return {
     position,
     target,
-    fov: fromFov + (toFov - fromFov) * e,
-    roll,
+    fov: THREE.MathUtils.lerp(from.fov, to.fov, e),
+    roll: THREE.MathUtils.lerp(from.roll ?? 0, to.roll ?? 0, e) + bank,
   };
 }
 

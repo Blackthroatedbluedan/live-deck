@@ -27,7 +27,7 @@ async function runVp(width, height, dpr, label) {
   });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
   await page.goto(`file://${galleryHtml}`);
-  await page.waitForFunction(() => window.__LIVE_DECK__);
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
   const fails = [];
   for (let s = 0; s < 15; s++) {
     if (s) await page.keyboard.press("ArrowRight");

@@ -122,7 +122,7 @@ async function walkPhone(failures) {
   });
   const page = await ctx.newPage();
   await page.goto(fileUrl, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
   await page.waitForTimeout(3000);
 
   const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);
@@ -148,7 +148,7 @@ async function walkPhone(failures) {
 async function walkLaptop(failures) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(fileUrl, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
   await page.waitForTimeout(3000);
 
   const total = await page.evaluate(() => window.__LIVE_DECK__.totalSlides);

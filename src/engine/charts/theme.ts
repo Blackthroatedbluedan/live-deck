@@ -1,14 +1,23 @@
 import * as THREE from "three";
+import {
+  type WorldChartPalette,
+  DEFAULT_CHART_PALETTE,
+  resolveChartPalette,
+} from "./chart-palette.js";
 
-/** Saturated fills — blue, orange, teal, slate, gold, magenta (readable on black). */
-export const CHART_COLORS = [
-  0x3b9dff, 0xff8c42, 0x2ee6c5, 0x8fa3bf, 0xffd54a, 0xe879f9, 0x5b8def, 0xf97316,
-];
+/** @deprecated Use DEFAULT_CHART_PALETTE.series */
+export const CHART_COLORS = DEFAULT_CHART_PALETTE.series;
 
-export function colorAt(i: number, override?: string, accent = 0x6ee7ff): number {
+export function colorAt(
+  i: number,
+  override: string | undefined,
+  accent: number,
+  palette?: WorldChartPalette,
+): number {
   if (override?.startsWith("#")) return Number.parseInt(override.slice(1), 16);
   if (override?.startsWith("0x")) return Number.parseInt(override.slice(2), 16);
-  return CHART_COLORS[i % CHART_COLORS.length] ?? accent;
+  const p = resolveChartPalette(palette);
+  return p.series[i % p.series.length] ?? accent;
 }
 
 export function emissiveMat(color: number, intensity = 1.35): THREE.MeshStandardMaterial {
@@ -21,6 +30,27 @@ export function emissiveMat(color: number, intensity = 1.35): THREE.MeshStandard
     roughness: 0.46,
     flatShading: false,
   });
+}
+
+export function matteMat(color: number): THREE.MeshStandardMaterial {
+  const c = new THREE.Color(color);
+  return new THREE.MeshStandardMaterial({
+    color: c,
+    roughness: 0.48,
+    metalness: 0.1,
+    emissive: new THREE.Color(0x000000),
+    emissiveIntensity: 0,
+    flatShading: false,
+  });
+}
+
+export function chartSolidMaterial(
+  color: number,
+  palette?: WorldChartPalette,
+  emissiveIntensity = 1.15,
+): THREE.MeshStandardMaterial {
+  const style = resolveChartPalette(palette).materialStyle ?? "emissive";
+  return style === "matte" ? matteMat(color) : emissiveMat(color, emissiveIntensity);
 }
 
 export function easeOut(t: number): number {

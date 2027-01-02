@@ -38,7 +38,7 @@ const browser = await chromium.launch({
 for (const vp of viewports) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
   await page.goto("file://" + deck, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
   for (const c of charts) {
     await page.evaluate((idx) => window.__LIVE_DECK__.goTo(idx, 99), c.slide);

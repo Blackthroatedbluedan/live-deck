@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Slide } from "../../schema/deck.js";
 import { isChartSlide } from "../../schema/chart-slides.js";
+import type { WorldChartPalette } from "./chart-palette.js";
 import { buildChart3D } from "./build-chart.js";
 
 export class ChartHost {
@@ -22,6 +23,8 @@ export class ChartHost {
     accent: number,
     testMode: boolean,
     viewport?: { width: number; height: number },
+    palette?: WorldChartPalette,
+    compactPieLabels = false,
   ) {
     this.clear();
     if (!this.mount) return;
@@ -29,7 +32,7 @@ export class ChartHost {
       this.visible = false;
       return;
     }
-    this.built = buildChart3D(slide, accent, testMode, viewport);
+    this.built = buildChart3D(slide, accent, testMode, viewport, palette, compactPieLabels);
     if (this.built) {
       this.mount.add(this.built.root);
       this.visible = true;

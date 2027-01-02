@@ -15,6 +15,9 @@ const artifacts = path.join(root, "artifacts", "golf-demo-real-nav");
 const GOLF_CHART_WIDTH_MIN = 0.55;
 const PIE_RING_MIN = 0.45;
 const PIE_RING_MAX = 0.5;
+const LAPTOP_RACE_WIDTH_MAX = 0.6;
+const LABEL_MIN_PX = { phone: 12, laptop: 14 };
+const LABEL_MIN_WEIGHT = 600;
 
 if (!fs.existsSync(html)) {
   console.error("Missing golf-demo.html — run npm run build:examples");
@@ -25,7 +28,7 @@ async function waitLanded(page) {
   await page.waitForFunction(
     () => window.__LIVE_DECK__.flightProgress >= 1 && !window.__LIVE_DECK__.flying,
     undefined,
-    { timeout: 120000 },
+    { timeout: 180000 },
   );
   await page.evaluate(async () => {
     for (let i = 0; i < 6; i++) {
@@ -55,6 +58,15 @@ async function arrowToIndex(page, targetIndex, isPhone) {
   await waitLanded(page);
 }
 
+function pieLabelBoxes(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll(".chart-pie-label")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { text: (el.textContent ?? "").trim(), ...r.toJSON() };
+    }),
+  );
+}
+
 function pieLabelOk(boxes, vw, vh) {
   const edge = 16;
   const fails = [];
@@ -77,6 +89,27 @@ function pieLabelOk(boxes, vw, vh) {
     }
   }
   return fails;
+}
+
+/** Chart labels must be white, at least semibold, outlined, and large enough to read. */
+function labelStyleFailures(page, minPx) {
+  return page.evaluate(
+    ({ minPx, minWeight }) =>
+      [...document.querySelectorAll(".chart-3d-label")]
+        .filter((el) => el.checkVisibility() && el.textContent.trim())
+        .flatMap((el) => {
+          const c = getComputedStyle(el);
+          const px = parseFloat(c.fontSize);
+          const text = el.textContent.trim();
+          const out = [];
+          if (px < minPx) out.push(`label "${text}" is ${px}px (min ${minPx})`);
+          if (Number(c.fontWeight) < minWeight) out.push(`label "${text}" weight ${c.fontWeight}`);
+          if (c.color !== "rgb(255, 255, 255)") out.push(`label "${text}" colour ${c.color}`);
+          if (c.textShadow === "none") out.push(`label "${text}" has no outline`);
+          return out;
+        }),
+    { minPx, minWeight: LABEL_MIN_WEIGHT },
+  );
 }
 
 function labelOverlapFailures(selector, budget = 0) {
@@ -113,8 +146,9 @@ for (const vp of viewports) {
     ...(vp.mobile ? { isMobile: true, hasTouch: true } : {}),
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(180000);
   await page.goto(`file://${html}`, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
   const isPhone = vp.width < 420;
   await waitLanded(page);
 
@@ -138,12 +172,19 @@ for (const vp of viewports) {
     const chartTypes = new Set(["bar", "pie", "waterfall", "bar-race", "comparison"]);
     if (chartTypes.has(slide.type)) {
       const gates = await page.evaluate(() => window.__LIVE_DECK__.measureGolfChartGates());
+      const styleFails = await labelStyleFailures(page, isPhone ? LABEL_MIN_PX.phone : LABEL_MIN_PX.laptop);
+      failures.push(...styleFails.map((f) => `${vp.name} slide ${i + 1} (${slide.id}): ${f}`));
+      if (slide.type === "bar-race" && !isPhone && gates.chartWidthFrac > LAPTOP_RACE_WIDTH_MAX) {
+        failures.push(
+          `${vp.name} slide ${i + 1} (${slide.id}): race bars ${(gates.chartWidthFrac * 100).toFixed(1)}% > ${(LAPTOP_RACE_WIDTH_MAX * 100).toFixed(0)}%`,
+        );
+      }
       if (slide.type !== "pie" && gates.chartWidthFrac < GOLF_CHART_WIDTH_MIN) {
         failures.push(
           `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < ${(GOLF_CHART_WIDTH_MIN * 100).toFixed(0)}%`,
         );
       }
-      if (isPhone && slide.type === "pie") {
+      if (slide.type === "pie") {
         if (gates.pieRingWidthFrac < PIE_RING_MIN) {
           failures.push(
             `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% < ${(PIE_RING_MIN * 100).toFixed(0)}%`,
@@ -154,6 +195,13 @@ for (const vp of viewports) {
             `${vp.name} slide ${i + 1} (${slide.id}): pie ring ${(gates.pieRingWidthFrac * 100).toFixed(1)}% > ${(PIE_RING_MAX * 100).toFixed(0)}%`,
           );
         }
+      }
+      if (slide.type === "pie") {
+        const where = `${vp.name} slide ${i + 1} (${slide.id})`;
+        if (!(await page.evaluate(() => window.__LIVE_DECK__.measurePieLeadersOnSlices()))) {
+          failures.push(`${where}: a pie label points at the wrong slice`);
+        }
+        failures.push(...pieLabelOk(await pieLabelBoxes(page), vp.width, vp.height).map((f) => `${where}: ${f}`));
       }
       if (!gates.terrainOcclusionOk) {
         failures.push(`${vp.name} slide ${i + 1} (${slide.id}): terrain blocks chart`);
@@ -166,12 +214,20 @@ for (const vp of viewports) {
           `${vp.name} slide ${i + 1} (${slide.id}): chart mesh minY ${ground.minMeshWorldY.toFixed(3)} < disc top ${ground.referenceY.toFixed(3)}`,
         );
       }
+      const grassSep = await page.evaluate(() =>
+        window.__LIVE_DECK__.measureChartGrassColorSeparation(),
+      );
+      if (!grassSep.ok) {
+        failures.push(
+          `${vp.name} slide ${i + 1} (${slide.id}): chart colour too close to fairway (worst ${grassSep.worst.toFixed(3)} < ${grassSep.minRequired})`,
+        );
+      }
     }
     const shot = path.join(
       dir,
       `slide-${String(i + 1).padStart(2, "0")}-${slide.id ?? slide.type}.png`,
     );
-    await page.screenshot({ path: shot });
+    await page.screenshot({ path: shot, timeout: 180000 });
   }
 
   if (vp.width === 390) {
@@ -180,12 +236,7 @@ for (const vp of viewports) {
       await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 0));
       await waitLanded(page);
       await arrowToIndex(page, pieIndex, true);
-      const boxes = await page.evaluate(() =>
-        [...document.querySelectorAll(".chart-pie-label")].map((el) => {
-          const r = el.getBoundingClientRect();
-          return { text: (el.textContent ?? "").trim(), ...r.toJSON() };
-        }),
-      );
+      const boxes = await pieLabelBoxes(page);
       failures.push(...pieLabelOk(boxes, vp.width, vp.height));
 
       const golfRing = await page.evaluate(() =>

@@ -1,22 +1,22 @@
 meta:
-  title: Fairway Demo
-  subtitle: Fictional course analytics
+  title: Coastal links demo
+  subtitle: Sunny cliff-top fairways — invented analytics
   world: golf
 
 slides:
   - type: title
     id: intro
-    title: Fairway Demo
+    title: Coastal links demo
     subtitle: Charts on the green — all figures invented
-    badge: GOLF · DEMO
+    badge: COASTAL · DEMO
 
   - type: bullets
     id: agenda
-    title: Front nine narrative
+    title: Along the bluff
     bullets:
-      - Pace and pin positions by hole sector
-      - Water and bunker risk in dollars per round
-      - Closing race across fictional club brands
+      - Wind and pace by ocean sector
+      - Bunker and carry risk in invented units
+      - Closing race across fictional bag brands
 
   - type: bar
     id: bar-grouped
@@ -24,8 +24,8 @@ slides:
     variant: grouped
     categories: [Tee, Fairway, Rough]
     series:
-      - { name: AM, values: [2.1, 0.8, -0.4], color: "#6ee7ff" }
-      - { name: PM, values: [1.9, 1.0, -0.2], color: "#a78bfa" }
+      - { name: AM, values: [2.1, 0.8, -0.4] }
+      - { name: PM, values: [1.9, 1.0, -0.2] }
 
   - type: pie
     id: pie-mix
@@ -81,5 +81,5 @@ slides:
 
   - type: closing
     id: close
-    title: Thanks for walking the course
+    title: Thanks for the coastal walk
     subtitle: Rebuild with your own YAML — data stays local

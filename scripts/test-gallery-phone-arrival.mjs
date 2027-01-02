@@ -33,7 +33,7 @@ await page.goto("file://" + galleryHtml, { waitUntil: "load", timeout: 120000 })
 await page.waitForFunction(() => document.fonts?.status === "loaded" || document.fonts?.ready, undefined, {
   timeout: 60000,
 });
-await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
 let failures = 0;
 

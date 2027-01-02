@@ -13,7 +13,7 @@ Registered worlds:
 | id | Description |
 |----|-------------|
 | `dark-space` | Procedural starfield journey (default) |
-| `golf` | Dusk fairway — one hole per slide |
+| `golf` | Coastal links in daylight: clifftop greens above open ocean, one hole per slide |
 | `assembly` | Factory floor with animated conveyor |
 | `office` | Cutaway building — one room per slide |
 

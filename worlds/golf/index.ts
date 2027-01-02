@@ -1,550 +1,207 @@
 import * as THREE from "three";
-import type { WorldModule, WorldStop, WorldTickContext } from "../types.js";
+import { COASTAL_LINKS_CHART_PALETTE } from "../../src/engine/charts/chart-palette.js";
 import { computePanelCamera } from "../../src/engine/panel-camera.js";
-import type { SegmentFlightPaths } from "../../src/engine/camera-flight.js";
-import { attachStopMounts, mulberry32 } from "../shared/stop-kit.js";
+import { attachStopMounts } from "../shared/stop-kit.js";
+import type { WorldModule, WorldStop } from "../types.js";
+import { loadGolfAssets, type GolfAssets } from "./asset-store.js";
+import { CourseLayout } from "./course-layout.js";
+import { createOcean, type Ocean } from "./ocean.js";
+import { createCypresses, createFescue, createFlags, createGroves, createShoreRocks, type Flags } from "./props.js";
+import { createSky, type Sky } from "./sky.js";
+import { coastalHazeColor } from "./sky-colors.js";
+import { createCliffs, createTurf } from "./terrain.js";
 
-const HOLE_SPACING = 34;
-const PALETTE = [0xfbbf24, 0x38bdf8, 0xf97316, 0xe879f9, 0x4ade80, 0xa78bfa];
-const WORLD_CHART_CLEAR_R = 30;
+const ACCENTS = [0xf2c14e, 0x1e88e5, 0xe53935, 0x4dd0e1, 0xf5f1e6];
+const SUN_DIRECTION = new THREE.Vector3(0.5, 0.66, -0.56).normalize();
+const SUN_DISTANCE = 70;
 
-let skyMesh: THREE.Mesh | null = null;
-let flagCloths: THREE.Mesh[] = [];
+interface CourseScene {
+  /** Sky bounce from the camera side, so chart faces stay close to their palette colour. */
+  bounce: THREE.DirectionalLight;
+  /** View direction at each stop, in plan. */
+  looks: THREE.Vector3[];
+  ocean: Ocean;
+  sky: Sky;
+  flags: Flags;
+  sun: THREE.DirectionalLight;
+}
+
+let assets: GolfAssets | null = null;
+let course: CourseScene | null = null;
+let lastTick = 0;
+
+/** Signed shortest turn from one heading to another. */
+function turnBetween(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/** Where the bounce light sits and how strong it is for a view direction. Charts facing away from the sun need more. */
+function bounceFor(look: THREE.Vector3): { position: THREE.Vector3; intensity: number } {
+  const away = Math.max(0, look.x * SUN_DIRECTION.x + look.z * SUN_DIRECTION.z);
+  return { position: new THREE.Vector3(0.15, 0.12, 0).sub(look), intensity: 1.15 + away * 2.2 };
+}
+
+function createSun(): THREE.DirectionalLight {
+  const sun = new THREE.DirectionalLight(0xfff3dc, 3.3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 5;
+  sun.shadow.camera.far = 150;
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -27;
+  sun.shadow.camera.right = sun.shadow.camera.top = 27;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.05;
+  return sun;
+}
 
 export const golfWorld: WorldModule = {
   id: "golf",
-  displayName: "Golf course",
+  displayName: "Coastal links",
+  themeId: "coastal-links",
+  chartPalette: COASTAL_LINKS_CHART_PALETTE,
+  rendering: { exposure: 1, postFx: false, maxPixelRatio: 2, cameraFar: 3200, chartStageLights: false, largeLaptopPie: true, outlinedLabels: true },
+
+  async load(renderer) {
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    assets = await loadGolfAssets(renderer);
+  },
 
   build(scene, stopCount, options = {}) {
-    const rng = mulberry32(options.seed ?? 71);
+    if (!assets) throw new Error("golf: load() must finish before build()");
     const chartStopMask = options.chartStopMask ?? [];
-    flagCloths = [];
+    const layout = new CourseLayout(Math.max(1, stopCount));
 
-    scene.background = null;
-    scene.fog = new THREE.Fog(0xf0dcc8, 70, 320);
+    scene.background = coastalHazeColor();
+    scene.fog = new THREE.Fog(coastalHazeColor(), 130, 900);
+    scene.environment = assets.environment;
+    scene.environmentIntensity = 0.85;
 
-    skyMesh = createDuskSky();
-    scene.add(skyMesh);
-    skyMesh.add(createSunGlow());
+    const sun = createSun();
+    const bounce = new THREE.DirectionalLight(0xeaf4ff);
+    scene.add(sun, sun.target, bounce);
+    const sky = createSky(assets);
+    const { group: rocks, footprints } = createShoreRocks(layout, assets);
+    const ocean = createOcean(layout, assets, footprints);
+    const flags = createFlags(layout);
+    scene.add(
+      createTurf(layout, assets),
+      createCliffs(layout, assets),
+      rocks,
+      ocean.mesh,
+      sky.group,
+      createCypresses(layout, assets),
+      createGroves(layout, assets),
+      createFescue(layout, assets),
+      flags.group,
+    );
+    const looks = layout.plans.map((plan, i) => {
+      const [x, z] = chartStopMask[i] ? plan.chartLook ?? [0, 1] : plan.panel.look;
+      return new THREE.Vector3(x, 0, z).normalize();
+    });
+    course = { ocean, sky, flags, sun, bounce, looks };
+    lastTick = 0;
 
-    scene.add(new THREE.HemisphereLight(0xfff4d6, 0x4caf6a, 0.72));
-    const sun = new THREE.DirectionalLight(0xffd080, 0.95);
-    sun.position.set(-50, 58, 42);
-    scene.add(sun);
-    const fill = new THREE.DirectionalLight(0xc8e8ff, 0.42);
-    fill.position.set(38, 32, -36);
-    scene.add(fill);
-    scene.add(new THREE.AmbientLight(0xffeed8, 0.38));
-
-    const courseLen = HOLE_SPACING * stopCount + 55;
-    const chartClearWorld: THREE.Vector3[] = [];
     const stops: WorldStop[] = [];
-    const spine: THREE.Vector3[] = [];
-
     for (let i = 0; i < stopCount; i++) {
-      const x = i * HOLE_SPACING;
-      const z = Math.sin(i * 0.72) * 9 + Math.cos(i * 0.35) * 5 + (rng() - 0.5) * 2;
-      const point = new THREE.Vector3(x, 0, z);
-      spine.push(point.clone());
-
-      const isChart = chartStopMask[i] ?? false;
-      if (isChart) chartClearWorld.push(point.clone());
-
+      const { panel, chartLook = [0, 1] } = layout.plans[i]!;
       const group = new THREE.Group();
-      group.position.copy(point);
-      const faceCam = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(0, -Math.PI / 2 + i * 0.04, 0),
+      group.position.set(layout.stopX(i), 0, 0);
+      // The panel camera sits on the group's +z side, so +z points away from the view.
+      const facing = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        Math.atan2(-panel.look[0], -panel.look[1]),
       );
-      group.quaternion.copy(faceCam);
-
-      const { panelMount, chartMount } = attachStopMounts(group, faceCam, 0.48, {
-        skipPanelBackdrop: true,
-      });
-      chartMount.position.set(0, 0.11, 0.5);
-      panelMount.position.set(-2.6, 2.55, 5.4);
-
-      const accent = PALETTE[i % PALETTE.length]!;
-      if (isChart) {
-        addFlag(group, accent, i, { x: 2.4, z: -2.8 });
-      }
-      buildHoleScene(group, accent, rng, isChart, i);
-
-      const decor = new THREE.Group();
-      decor.name = "stop-decor";
-      group.add(decor);
-
+      group.quaternion.copy(facing);
+      const { panelMount, chartMount } = attachStopMounts(group, facing, 0.48, { skipPanelBackdrop: true });
+      const chartTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(chartLook[0], chartLook[1]));
+      chartMount.position.set(0, 0.13, 0.52).applyQuaternion(facing.clone().invert());
+      chartMount.quaternion.multiply(chartTurn);
+      panelMount.position.set(...panel.mount).applyQuaternion(facing.clone().invert());
       scene.add(group);
+
+      const centre = new THREE.Vector3(layout.stopX(i), 1.2, 2);
       stops.push({
         index: i,
-        id: `hole-${i + 1}`,
-        focus: point.clone().add(new THREE.Vector3(-4, 0.35, 6)),
-        bounds: new THREE.Box3().setFromCenterAndSize(point, new THREE.Vector3(20, 12, 20)),
+        id: `coast-${i + 1}`,
+        focus: centre,
+        bounds: new THREE.Box3().setFromCenterAndSize(centre, new THREE.Vector3(24, 14, 24)),
         group,
         panelMount,
         chartMount,
-        accent,
-        chartStop: isChart,
+        panelView: { lift: panel.lift, roll: 0, fill: 0.61 },
+        accent: ACCENTS[i % ACCENTS.length]!,
+        chartStop: chartStopMask[i] ?? false,
       });
     }
-
-    scene.add(createRollingRough(courseLen, stopCount, rng, chartClearWorld));
-    createTreeLine(scene, stopCount, rng, chartClearWorld);
-    addFairwayConnectors(scene, spine, chartClearWorld);
-
     return stops;
   },
 
-  buildSegmentFlight(from, to, fromStop, toStop): SegmentFlightPaths {
-    const greenA = fromStop.group!.position;
-    const greenB = toStop.group!.position;
-    const along = greenB.clone().sub(greenA);
-    const dist = along.length() || 1;
-    along.normalize();
-    const up = new THREE.Vector3(0, 1, 0);
-    const side = new THREE.Vector3().crossVectors(along, up).normalize();
-
-    const lowH = 2.4 + Math.min(dist * 0.04, 2.5);
-    const teeA = greenA.clone().add(along.clone().multiplyScalar(-10));
-    teeA.y = lowH;
-    const approachB = greenB.clone().add(along.clone().multiplyScalar(-5));
-    approachB.y = lowH + 0.6;
-    const mid = greenA.clone().lerp(greenB, 0.42);
-    mid.add(side.multiplyScalar(Math.sin(dist * 0.08) * 2.5));
-    mid.y = lowH + 1.8;
-
-    const positions = [from.position.clone(), teeA, mid, approachB, to.position.clone()];
-    const lookA = fromStop.focus.clone();
-    const lookB = toStop.focus.clone();
-    const lookMid = lookA.clone().lerp(lookB, 0.5);
-    lookMid.y += 0.8;
-    const targets = [from.target, lookA, lookMid, lookB, to.target];
-
+  /**
+   * Low pass along the bluff. The view turns from the old heading toward the direction of travel and
+   * on to the new heading, so the coast or the holes slide by and it never swings through the chart.
+   */
+  buildSegmentFlight(from, to, fromStop, toStop) {
+    const a = fromStop.focus;
+    const b = toStop.focus;
+    const travel = b.x - a.x;
+    const reach = Math.abs(travel);
+    const cruise = 6.2 + Math.min(reach * 0.03, 5);
+    const headingOf = (pose: typeof from) => Math.atan2(pose.target.x - pose.position.x, pose.target.z - pose.position.z);
+    const start = headingOf(from);
+    const end = headingOf(to);
+    const along = ((Math.sign(travel) || 1) * Math.PI) / 2;
+    const cruiseHeading = along + 0.15 * (turnBetween(along, start) + turnBetween(along, end));
+    const at = (t: number, y: number, z: number) => new THREE.Vector3(a.x + travel * t, y, z);
+    const ahead = (p: THREE.Vector3, heading: number, distance: number, y: number) =>
+      new THREE.Vector3(p.x + Math.sin(heading) * distance, y, p.z + Math.cos(heading) * distance);
+    const leave = at(0.24, Math.max(cruise, from.position.y * 0.9), -1 - 6 * Math.cos(start));
+    const middle = at(0.55, cruise, 0);
+    const arrive = at(0.82, Math.max(cruise * 0.9, to.position.y * 0.85), -1 - 5 * Math.cos(end));
+    const positions = [from.position.clone(), leave, middle, arrive, to.position.clone()];
+    const targets = [
+      from.target.clone(),
+      ahead(leave, start + turnBetween(start, cruiseHeading) * 0.7, 22, 1.5),
+      ahead(middle, cruiseHeading, 22, -0.5),
+      ahead(arrive, end + turnBetween(end, cruiseHeading) * 0.5, 15, 1),
+      to.target.clone(),
+    ];
     return {
       segment: new THREE.CatmullRomCurve3(positions, false, "centripetal"),
       target: new THREE.CatmullRomCurve3(targets, false, "centripetal"),
     };
   },
 
-  tick(elapsed, stops, ctx: WorldTickContext) {
+  tick(elapsed, stops, ctx) {
+    if (!course) return;
     const t = elapsed * 0.001;
-    for (const cloth of flagCloths) {
-      cloth.rotation.y = Math.sin(t * 3.2 + cloth.userData.phase) * 0.28;
-      cloth.position.x = cloth.userData.baseX + Math.sin(t * 2.8 + cloth.userData.phase) * 0.08;
-    }
-    if (skyMesh) skyMesh.position.copy(ctx.cameraPosition);
-    for (let i = 0; i < stops.length; i++) {
-      const stop = stops[i];
-      const decor = stop?.group?.getObjectByName("stop-decor");
-      if (decor) {
-        decor.visible = i === ctx.activeIndex && !(stop.chartStop && ctx.chartStageActive);
-      }
+    course.ocean.setTime(t);
+    course.flags.setTime(t);
+    course.sky.update(t, ctx.cameraPosition);
+    const stop = stops[ctx.activeIndex];
+    const look = course.looks[ctx.activeIndex];
+    if (stop && look) {
+      const { sun, bounce } = course;
+      const ease = lastTick === 0 ? 1 : 1 - Math.exp(-Math.max(0, t - lastTick) * 2.5);
+      lastTick = t;
+      const aim = bounceFor(look);
+      bounce.position.lerp(aim.position, ease);
+      bounce.intensity += (aim.intensity - bounce.intensity) * ease;
+      // Shadows cover the chart and the ground in front of the camera; the sea needs none.
+      const inland = Math.max(0, -look.z) * 11;
+      sun.target.position.set(stop.focus.x + look.x * inland, 0, 1 + look.z * inland);
+      sun.position.copy(sun.target.position).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+      sun.target.updateMatrixWorld();
     }
   },
 
   getCameraPose(stop, viewport) {
-    const mount = stop.panelMount ?? stop.group!;
-    return computePanelCamera(mount, stop.group!, viewport, viewport.panelPx).pose;
+    return computePanelCamera(stop.panelMount ?? stop.group!, stop.group!, viewport, viewport.panelPx, stop.panelView).pose;
   },
 
   dispose() {
-    skyMesh = null;
-    flagCloths = [];
+    course = null;
+    assets = null;
   },
 };
-
-function createDuskSky(): THREE.Mesh {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
-  const g = ctx.createLinearGradient(0, 0, 0, 512);
-  g.addColorStop(0, "#ffdd9a");
-  g.addColorStop(0.2, "#ffb878");
-  g.addColorStop(0.45, "#f2a8c0");
-  g.addColorStop(0.72, "#8ec5f0");
-  g.addColorStop(1, "#3d6a9a");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 512);
-  const tex = new THREE.CanvasTexture(canvas);
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(220, 24, 16),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }),
-  );
-  return sky;
-}
-
-function createSunGlow(): THREE.Group {
-  const root = new THREE.Group();
-  root.position.set(95, -52, -185);
-  const halo = new THREE.Mesh(
-    new THREE.CircleGeometry(22, 28),
-    new THREE.MeshBasicMaterial({
-      color: 0xffd080,
-      transparent: true,
-      opacity: 0.14,
-      fog: false,
-      depthWrite: false,
-    }),
-  );
-  const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(7.5, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0xfff4d0,
-      transparent: true,
-      opacity: 0.88,
-      fog: false,
-      depthWrite: false,
-    }),
-  );
-  root.add(halo, disc);
-  return root;
-}
-
-/** World Y of the raised grass disc top at chart stops (terrain-local caps). */
-export const GOLF_CHART_DISC_TOP_Y = 0.26;
-
-function nearChartClear(
-  pos: THREE.Vector3,
-  clears: THREE.Vector3[],
-  radius = WORLD_CHART_CLEAR_R,
-): boolean {
-  for (const c of clears) {
-    const dx = pos.x - c.x;
-    const dz = pos.z - c.z;
-    if (dx * dx + dz * dz < radius * radius) return true;
-  }
-  return false;
-}
-
-function createRollingRough(
-  length: number,
-  holes: number,
-  rng: () => number,
-  chartClears: THREE.Vector3[],
-): THREE.Group {
-  const root = new THREE.Group();
-  const base = new THREE.Mesh(
-    new THREE.PlaneGeometry(length, 130, 1, 1),
-    new THREE.MeshStandardMaterial({
-      color: 0x4faa5e,
-      roughness: 0.92,
-      emissive: 0x1e4830,
-      emissiveIntensity: 0.1,
-    }),
-  );
-  base.rotation.x = -Math.PI / 2;
-  base.position.set(((holes - 1) * HOLE_SPACING) / 2, -0.06, 0);
-  root.add(base);
-
-  for (const c of chartClears) {
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(WORLD_CHART_CLEAR_R * 0.92, WORLD_CHART_CLEAR_R * 0.96, 0.36, 32),
-      new THREE.MeshStandardMaterial({
-        color: 0x58b872,
-        roughness: 0.86,
-        emissive: 0x224830,
-        emissiveIntensity: 0.12,
-      }),
-    );
-    cap.position.set(c.x, 0.08, c.z);
-    cap.userData.golfChartDiscCap = true;
-    root.add(cap);
-  }
-
-  for (let h = 0; h < holes * 2 + 3; h++) {
-    const hx = rng() * length - 15;
-    const hz = (rng() - 0.5) * 70;
-    const pos = new THREE.Vector3(hx, -0.2, hz);
-    if (nearChartClear(pos, chartClears, WORLD_CHART_CLEAR_R + 4)) continue;
-    const hill = new THREE.Mesh(
-      new THREE.SphereGeometry(6 + rng() * 10, 10, 8),
-      new THREE.MeshStandardMaterial({
-        color: 0x4cb85c,
-        roughness: 0.98,
-        flatShading: true,
-      }),
-    );
-    hill.scale.set(1.6, 0.22, 1.2);
-    hill.position.copy(pos);
-    hill.userData.golfTerrain = true;
-    root.add(hill);
-  }
-  return root;
-}
-
-
-function createTreeLine(
-  scene: THREE.Scene,
-  holes: number,
-  rng: () => number,
-  chartClears: THREE.Vector3[],
-): THREE.InstancedMesh {
-  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.2, 1.2, 6);
-  const leafGeo = new THREE.ConeGeometry(1.1, 2.4, 7);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x2f6f3a,
-    roughness: 0.95,
-    flatShading: true,
-    emissive: 0x143820,
-    emissiveIntensity: 0.18,
-  });
-  const count = holes * 14;
-  const mesh = new THREE.InstancedMesh(leafGeo, mat, count);
-  mesh.castShadow = false;
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < count; i++) {
-    const x = rng() * holes * HOLE_SPACING;
-    const z = (rng() > 0.5 ? 1 : -1) * (22 + rng() * 18);
-  if (nearChartClear(new THREE.Vector3(x, 0, z), chartClears, WORLD_CHART_CLEAR_R + 8)) {
-      dummy.scale.setScalar(0.0001);
-      dummy.position.set(x, -20, z);
-    } else {
-      dummy.position.set(x, 1.3, z);
-      dummy.rotation.y = rng() * Math.PI * 2;
-      dummy.scale.setScalar(0.7 + rng() * 0.55);
-    }
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-  }
-  mesh.userData.golfTree = true;
-  mesh.instanceMatrix.needsUpdate = true;
-  scene.add(mesh);
-  void trunkGeo;
-  return mesh;
-}
-
-function buildHoleScene(
-  group: THREE.Group,
-  accent: number,
-  rng: () => number,
-  chartStop: boolean,
-  holeIndex: number,
-) {
-  if (chartStop) {
-    addPuttingGreen(group, true);
-    addTeeBox(group, true);
-    addWater(group, 7.5, -6.5, rng);
-    addBunker(group, 6.5, 5, rng);
-    addScatteredTrees(group, rng, true);
-    return;
-  }
-
-  addFairwayStripes(group, -11, 0);
-  addPuttingGreen(group, false);
-  addTeeBox(group, false);
-
-  if (holeIndex % 3 === 1) {
-    addWater(group, -4.5, 5.5, rng);
-  }
-
-  addBunker(group, -3 + rng() * 2, 5 + rng() * 2, rng);
-  addBunker(group, -6 + rng() * 2, -4 - rng() * 2, rng);
-  addFlag(group, accent, holeIndex);
-  addScatteredTrees(group, rng, false);
-}
-
-function addFairwayStripes(group: THREE.Group, teeX: number, teeZ: number) {
-  const len = 11.5;
-  const midX = teeX / 2;
-  const matA = new THREE.MeshStandardMaterial({
-    color: 0x5cb878,
-    roughness: 0.72,
-    emissive: 0x286838,
-    emissiveIntensity: 0.16,
-  });
-  const matB = new THREE.MeshStandardMaterial({
-    color: 0x4fa866,
-    roughness: 0.76,
-    emissive: 0x225c30,
-    emissiveIntensity: 0.14,
-  });
-  const fw = new THREE.Mesh(new THREE.BoxGeometry(len + 1, 0.14, 20), matA);
-  fw.position.set(midX, 0.08, teeZ * 0.25);
-  group.add(fw);
-  for (let s = 0; s < 7; s++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.16, 18.5), s % 2 === 0 ? matA : matB);
-    stripe.position.set(teeX + 1.2 + s * 1.55, 0.1, teeZ * 0.2);
-    group.add(stripe);
-  }
-}
-
-function addPuttingGreen(group: THREE.Group, chartStop = false) {
-  const fringe = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.35, 3.55, 0.12, 28),
-    new THREE.MeshStandardMaterial({ color: 0x52c97a, roughness: 0.72 }),
-  );
-  fringe.position.set(0, 0.07, 0);
-  group.add(fringe);
-  const green = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.65, 2.85, 0.16, 32),
-    new THREE.MeshStandardMaterial({
-      color: 0x7dffb0,
-      roughness: 0.58,
-      emissive: 0x1a6040,
-      emissiveIntensity: 0.2,
-    }),
-  );
-  green.position.set(0, chartStop ? 0.13 : 0.11, chartStop ? 0.2 : 0);
-  group.add(green);
-  const cup = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.2, 0.1, 16),
-    new THREE.MeshStandardMaterial({ color: 0x101014 }),
-  );
-  cup.position.set(0, 0.13, 0);
-  group.add(cup);
-}
-
-function addTeeBox(group: THREE.Group, chartStop = false) {
-  const tee = new THREE.Mesh(
-    new THREE.BoxGeometry(1.4, 0.14, 2.2),
-    new THREE.MeshStandardMaterial({ color: 0xf0fce0, roughness: 0.85 }),
-  );
-  tee.position.set(chartStop ? -9.5 : -11, 0.1, chartStop ? -3.5 : 0);
-  group.add(tee);
-  const red = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.08, 0.05, 8),
-    new THREE.MeshStandardMaterial({ color: 0xef4444 }),
-  );
-  red.position.set(tee.position.x + 0.35, 0.2, tee.position.z + 0.55);
-  group.add(red);
-  const blue = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.08, 0.05, 8),
-    new THREE.MeshStandardMaterial({ color: 0x3b82f6 }),
-  );
-  blue.position.set(tee.position.x - 0.35, 0.2, tee.position.z + 0.55);
-  group.add(blue);
-}
-
-function addWater(group: THREE.Group, x: number, z: number, rng: () => number) {
-  const r = 2.2 + rng() * 1.2;
-  const pond = new THREE.Mesh(
-    new THREE.CircleGeometry(r, 20),
-    new THREE.MeshStandardMaterial({
-      color: 0x7ae0ff,
-      roughness: 0.08,
-      metalness: 0.72,
-      emissive: 0x3a90c8,
-      emissiveIntensity: 0.28,
-    }),
-  );
-  pond.rotation.x = -Math.PI / 2;
-  pond.position.set(x, 0.095, z);
-  group.add(pond);
-  const shimmer = new THREE.Mesh(
-    new THREE.CircleGeometry(r * 0.55, 12),
-    new THREE.MeshBasicMaterial({
-      color: 0xfff4d0,
-      transparent: true,
-      opacity: 0.35,
-      depthWrite: false,
-    }),
-  );
-  shimmer.rotation.x = -Math.PI / 2;
-  shimmer.position.set(x - 0.4, 0.105, z - 0.35);
-  group.add(shimmer);
-}
-
-function addBunker(group: THREE.Group, x: number, z: number, rng: () => number) {
-  const sand = new THREE.Mesh(
-    new THREE.SphereGeometry(1.35 + rng() * 0.4, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2.2),
-    new THREE.MeshStandardMaterial({
-      color: 0xf3e9d2,
-      roughness: 1,
-      emissive: 0x8a7a58,
-      emissiveIntensity: 0.08,
-    }),
-  );
-  sand.scale.y = 0.28;
-  sand.position.set(x, 0.02, z);
-  group.add(sand);
-}
-
-function addFlag(
-  group: THREE.Group,
-  accent: number,
-  phase: number,
-  at: { x: number; z: number } = { x: 0.05, z: 0 },
-) {
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.045, 2.5, 8),
-    new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }),
-  );
-  pole.position.set(at.x, 1.35, at.z);
-  group.add(pole);
-  const cloth = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.05, 0.65),
-    new THREE.MeshStandardMaterial({ color: accent, side: THREE.DoubleSide }),
-  );
-  cloth.position.set(at.x + 0.53, 2.35, at.z);
-  cloth.userData.phase = phase * 1.7;
-  cloth.userData.baseX = at.x + 0.53;
-  flagCloths.push(cloth);
-  group.add(cloth);
-}
-
-function addScatteredTrees(group: THREE.Group, rng: () => number, chartStop: boolean) {
-  const leaf = new THREE.MeshStandardMaterial({
-    color: 0x2d6b38,
-    roughness: 0.95,
-    flatShading: true,
-  });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4030, roughness: 1 });
-  const n = chartStop ? 2 : 5;
-  for (let t = 0; t < n; t++) {
-    let tx: number;
-    let tz: number;
-    if (chartStop) {
-      const side = t === 0 ? -1 : 1;
-      tx = side * (8.5 + rng() * 2.5);
-      tz = -8.5 - rng() * 4;
-    } else {
-      tx = -7 + rng() * 9;
-      tz = (rng() - 0.5) * 12 + 3;
-    }
-    const tr = new THREE.Group();
-    tr.position.set(tx, 0, tz);
-    tr.userData.golfTree = true;
-    const sc = 0.65 + rng() * 0.45;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1, 6), trunkMat);
-    trunk.position.y = 0.5;
-    trunk.userData.golfTree = true;
-    tr.add(trunk);
-    const top = new THREE.Mesh(new THREE.ConeGeometry(0.75 * sc, 2 * sc, 7), leaf);
-    top.position.y = 1.65 * sc;
-    top.userData.golfTree = true;
-    tr.add(top);
-    group.add(tr);
-  }
-}
-
-function addFairwayConnectors(
-  scene: THREE.Scene,
-  spine: THREE.Vector3[],
-  chartClears: THREE.Vector3[],
-) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x4fa866,
-    roughness: 0.84,
-    emissive: 0x225c30,
-    emissiveIntensity: 0.14,
-  });
-  for (let i = 0; i < spine.length - 1; i++) {
-    const a = spine[i]!;
-    const b = spine[i + 1]!;
-    const mid = a.clone().lerp(b, 0.5);
-    if (
-      nearChartClear(mid, chartClears, WORLD_CHART_CLEAR_R * 0.8) ||
-      nearChartClear(a, chartClears, WORLD_CHART_CLEAR_R * 0.65) ||
-      nearChartClear(b, chartClears, WORLD_CHART_CLEAR_R * 0.65)
-    ) {
-      continue;
-    }
-    const len = a.distanceTo(b);
-    const link = new THREE.Mesh(new THREE.BoxGeometry(len * 0.92, 0.08, 5.2), mat);
-    link.position.set(mid.x, 0.05, mid.z);
-    link.lookAt(b.x, 0.05, b.z);
-    link.rotateY(Math.PI / 2);
-    link.userData.golfTerrain = true;
-    scene.add(link);
-  }
-}

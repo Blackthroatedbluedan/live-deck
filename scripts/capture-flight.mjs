@@ -21,7 +21,7 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 await page.goto("file://" + deck, { waitUntil: "load", timeout: 120000 });
-await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
 // Fly hop (1→2), warp to section (0→1), warp jump to KPI (2→5)
 await page.evaluate(() => window.__LIVE_DECK__.goTo(0, 99));

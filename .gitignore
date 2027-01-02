@@ -1,6 +1,7 @@
 node_modules/
 dist/
 engine/bundle.js
+engine/world-golf.js
 examples/dist/
 artifacts/
 *.html

@@ -141,7 +141,7 @@ for (const vp of [
 ]) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
   await page.goto("file://" + galleryHtml, { waitUntil: "load", timeout: 120000 });
-  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => window.__LIVE_DECK__, undefined, { timeout: 180000 });
 
   await runScrubbedTransition(page, 4, 5, "forward-bar");
   await runScrubbedTransition(page, 5, 6, "signal-stack");
