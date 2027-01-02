@@ -3,7 +3,7 @@ import { isChartSlide, type ChartSlide } from "../../src/schema/chart-slides.js"
 import type { WorldChartPalette } from "../../src/engine/charts/chart-palette.js";
 import type { Rect, View } from "./camera.js";
 import { buildChart, type Chart } from "./charts.js";
-import { headline, legendFor, numericColumn, panelFor, type PanelData } from "./data.js";
+import { headline, legendFor, numericColumn, panelFor, raceTable, type PanelData } from "./data.js";
 import { el, link, plain, rectOf, rich } from "./dom.js";
 import { LabelLayer } from "./labels.js";
 import { css } from "./solids.js";
@@ -23,6 +23,8 @@ export interface SlideView {
   plot: Rect | null;
   race?: RaceUi;
   bullets: HTMLElement[];
+  /** Brings a live side table up to date with its bar race. */
+  syncPanel?: () => void;
   sheet?: { toggle: HTMLButtonElement; panel: HTMLElement; set(open: boolean): void };
 }
 
@@ -77,6 +79,10 @@ function tableCard(parent: HTMLElement, data: PanelData, cls: string): HTMLEleme
       if (c === 0 && r.color !== undefined) el("i", "cl-swatch", undefined, td).style.background = css(r.color);
       td.appendChild(document.createTextNode(cell));
     });
+  }
+  if (data.total) {
+    const row = el("tr", "", undefined, el("tfoot", "", undefined, table));
+    data.total.forEach((cell, c) => el("td", numeric[c] ? "num" : "", cell, row));
   }
   return card;
 }
@@ -192,7 +198,9 @@ function chartSlide(slide: ChartSlide, v: SlideView, view: View, palette: WorldC
   const isRace = slide.type === "bar-race";
   const raceW = isRace ? (m.narrow ? areaW : Math.min(320, areaW * 0.32)) : 0;
 
-  const headW = isRace && !m.narrow ? areaW - raceW - gap : beside && m.short ? areaW - sideW - gap : Math.min(areaW, 900);
+  const raceBeside = isRace && beside;
+  if (raceBeside) sideW = Math.max(sideW, Math.round(raceW));
+  const headW = isRace && !m.narrow ? areaW - Math.max(raceW, sideW) - gap : beside && m.short ? areaW - sideW - gap : Math.min(areaW, 900);
   const head = header(v.content, { big: headline(slide), title: slide.title, sub: slide.subtitle, caption: slide.caption });
   head.classList.add("cl-abs");
   const legend = legendFor(slide, palette);
@@ -209,6 +217,7 @@ function chartSlide(slide: ChartSlide, v: SlideView, view: View, palette: WorldC
   shrinkToFit(head, () => head.getBoundingClientRect().height <= headMax && head.scrollWidth <= head.clientWidth + 1, 0.5);
   let top = rectOf(head).bottom + (m.compact ? 12 : 20);
 
+  let raceBottom = area.top;
   if (slide.type === "bar-race") {
     const ui = el("div", "cl-race cl-abs", undefined, v.content);
     ui.dataset.panel = "";
@@ -230,8 +239,10 @@ function chartSlide(slide: ChartSlide, v: SlideView, view: View, palette: WorldC
       place(ui, area.left, top, raceW);
       top = rectOf(ui).bottom + 12;
     } else {
-      place(ui, area.right - raceW, area.top, raceW);
-      top = Math.max(top, rectOf(ui).bottom + 12);
+      const w = raceBeside ? sideW : raceW;
+      place(ui, area.right - w, area.top, w);
+      raceBottom = rectOf(ui).bottom + (m.compact ? 10 : 24);
+      top = raceBeside ? rectOf(head).bottom + (m.compact ? 12 : 20) : Math.max(top, rectOf(ui).bottom + 12);
     }
     v.race = { period, range, play };
   }
@@ -246,9 +257,23 @@ function chartSlide(slide: ChartSlide, v: SlideView, view: View, palette: WorldC
   }
 
   if (data) {
-    const card = tableCard(v.content, data, `cl-abs cl-side${slide.type === "table" ? " cl-table-side" : ""}`);
+    const card = tableCard(v.content, data, `cl-abs cl-side${slide.type === "table" ? " cl-table-side" : ""}${data.live ? " cl-live" : ""}`);
+    if (data.live && slide.type === "bar-race") {
+      const text = raceTable(slide);
+      const cells = [...card.querySelectorAll("tbody tr, tfoot tr")].map((r) => [...r.children].slice(1));
+      v.syncPanel = () => {
+        const race = v.chart?.race;
+        if (!race) return;
+        const t = text(race.rows());
+        const rows = t.total ? [...t.rows, t.total.slice(1)] : t.rows;
+        rows.forEach((r, i) => r.forEach((s, c) => {
+          const td = cells[i]?.[c];
+          if (td && td.textContent !== s) td.textContent = s;
+        }));
+      };
+    }
     if (beside) {
-      const y = m.short ? area.top : top;
+      const y = raceBeside ? Math.max(raceBottom, m.short ? 0 : top) : m.short ? area.top : top;
       place(card, area.right - sideW, y, sideW);
       // Wide tables or wide system fonts get more room before the type shrinks.
       const widest = Math.min(areaW * 0.45, Math.max(sideW, 480));
@@ -256,17 +281,18 @@ function chartSlide(slide: ChartSlide, v: SlideView, view: View, palette: WorldC
         const t = card.querySelector("table")!;
         sideW = Math.min(widest, Math.ceil(sideW + t.getBoundingClientRect().width - (card.clientWidth - parseFloat(getComputedStyle(card).paddingLeft) * 2)) + 2);
         place(card, area.right - sideW, y, sideW);
-        if (m.short && !isRace) {
+        if (raceBeside) place(v.content.querySelector<HTMLElement>(".cl-race")!, area.right - sideW, area.top, sideW);
+        if ((m.short && !isRace) || raceBeside) {
           head.style.width = `${Math.round(areaW - sideW - gap)}px`;
           shrinkToFit(head, () => head.getBoundingClientRect().height <= headMax && head.scrollWidth <= head.clientWidth + 1, 0.5);
-          plot.top = rectOf(head).bottom + 12;
+          plot.top = rectOf(head).bottom + (m.compact ? 12 : 20);
         }
       }
       fitCard(card, area.bottom - y);
       plot.right = area.right - sideW - gap * 1.5;
     } else {
       place(card, area.left, top, areaW);
-      const room = (area.bottom - top) * (slide.type === "table" ? 0.45 : 0.36);
+      const room = (area.bottom - top) * (slide.type === "table" ? 0.45 : isRace ? 0.5 : 0.36);
       const h = card.getBoundingClientRect().height;
       if (h <= room && !tooWide(card)) {
         place(card, area.left, area.bottom - h, areaW);

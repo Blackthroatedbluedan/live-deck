@@ -87,7 +87,7 @@ export function fitPose(points: THREE.Vector3[], rect: Rect, view: View, angles:
   const pose = (): StudioPose => {
     const position = centre.clone().addScaledVector(back, dist);
     // Stay above the tallest object so every top face shows.
-    if (angles.level) position.y = Math.max(position.y, box.max.y + dist * 0.06);
+    if (angles.level) position.y = Math.max(position.y, box.max.y + dist * (angles.elev > 10 ? 0.1 : 0.06));
     const target = angles.level ? new THREE.Vector3(position.x, position.y, position.z - dist) : centre.clone();
     return { position, target, fov: FOV, shiftX, shiftY };
   };

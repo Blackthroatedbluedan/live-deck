@@ -2,21 +2,22 @@ import * as THREE from "three";
 import type { ChartSlide } from "../../src/schema/chart-slides.js";
 import type { WorldChartPalette } from "../../src/engine/charts/chart-palette.js";
 import { applyPose, easeOut, fitPose, REST_DISTANCE, screenBounds, toScreen, type Angles, type Rect, type StudioPose, type View } from "./camera.js";
-import { numericColumn, seriesColor, waterfallSteps, type Of } from "./data.js";
+import { numericColumn, raceColumns, seriesColor, verticalRace, waterfallSteps, type Of, type RaceRow } from "./data.js";
 import { el, formatter, overlaps } from "./dom.js";
 import { LabelLayer, spread, type Label } from "./labels.js";
-import { areaMesh, columnGeometry, contactShadow, css, disposeTree, ribbonGeometry, rowGeometry, sectorGeometry, solid, stretchRow, withShade } from "./solids.js";
+import { areaMesh, column, columnGeometry, css, disposeTree, ribbonGeometry, rowGeometry, sectorGeometry, solid, stretchColumn, stretchRow, withShade } from "./solids.js";
 
-const FRONT: Angles = { elev: 9, yaw: 10, level: true };
+const FRONT: Angles = { elev: 15, yaw: 12, level: true };
 const FLAT: Angles = { elev: 5, yaw: 0, level: true };
 
 export interface RaceBar {
   label: string;
   top: number;
+  bottom?: number;
   left: number;
   right: number;
-  name: { left: number; right: number; text: string };
-  value: { left: number; right: number; text: string };
+  name: { left: number; right: number; top?: number; text: string };
+  value: { left: number; right: number; bottom?: number; text: string };
 }
 
 export interface RaceControl {
@@ -25,6 +26,8 @@ export interface RaceControl {
   at: number;
   seek(at: number): void;
   bars(): RaceBar[];
+  /** Current values in table order. */
+  rows(): RaceRow[];
 }
 
 export interface Chart {
@@ -84,15 +87,6 @@ class Stage {
       const k = Math.max(g, 0.002);
       if (axis === "all") o.scale.setScalar(k);
       else o.scale[axis] = k;
-    });
-  }
-
-  shadow(w: number, d: number, x: number, order: number) {
-    const m = this.add(contactShadow(w, d), x, 0.1, 0);
-    const u = (m.material as THREE.ShaderMaterial).uniforms.uOpacity!;
-    this.grow(order, (g) => {
-      u.value = g;
-      m.visible = g > 0.002;
     });
   }
 
@@ -188,6 +182,19 @@ function columns(spec: ColumnSpec, ctx: ChartCtx): Chart {
   return rows(spec, ctx);
 }
 
+/** Proportions of the columns in one group. The gap between neighbours outruns the side face that perspective shows. */
+function columnShape(groupW: number, per: number, W: number, H: number, view: View) {
+  if (per === 1) return { barW: groupW, barGap: 0, depth: Math.min(groupW * 1.2, 140) };
+  const rough = groupW / per;
+  const depth = Math.min(rough * 1.1, 110);
+  // How far a back edge shifts sideways on screen, for the column farthest from the camera axis.
+  const dist = Math.max(H, (W * view.height) / view.width) * 1.87;
+  const lean = (W / 2 + dist * Math.sin((FRONT.yaw * Math.PI) / 180)) / dist;
+  const barGap = Math.min(rough * 0.42, depth * lean + Math.max(4, rough * 0.08));
+  const barW = (groupW - barGap * (per - 1)) / per;
+  return { barW, barGap, depth: Math.min(depth, barW * 1.3) };
+}
+
 function upright(spec: ColumnSpec, ctx: ChartCtx): Chart {
   const { plot, labels } = ctx;
   const st = new Stage(ctx);
@@ -248,10 +255,8 @@ function upright(spec: ColumnSpec, ctx: ChartCtx): Chart {
   const W = Math.min(width(inner), n * (per > 1 ? 280 : 190) + 20);
   const H = height(inner) * 0.95;
   const cell = W / n;
-  const groupW = Math.min(cell * (per > 1 ? 0.8 : 0.6), per * (ctx.compact ? 80 : 112));
-  const barGap = per > 1 ? Math.max(3, groupW * 0.05) : 0;
-  const barW = (groupW - barGap * (per - 1)) / per;
-  const depth = Math.min(barW, 100) * 0.75;
+  const groupW = Math.min(cell * (per > 1 ? 0.82 : 0.6), per * (ctx.compact ? 80 : 112));
+  const { barW, barGap, depth } = columnShape(groupW, per, W, H, ctx.view);
   const { lo, hi } = extent(spec);
   const Y = (v: number) => ((v - lo) / (hi - lo)) * H;
   const minH = 3;
@@ -268,7 +273,6 @@ function upright(spec: ColumnSpec, ctx: ChartCtx): Chart {
   spec.cats.forEach((c, i) => {
     const cx = x0 + cell * (i + 0.5);
     const order = n > 1 ? i / (n - 1) : 0;
-    if (c.stacks.some((s) => s.segs.some((g) => g.lo <= lo))) st.shadow(groupW * 1.6, depth * 2.4, cx, order);
     c.stacks.forEach((s, j) => {
       const bx = cx - groupW / 2 + barW / 2 + j * (barW + barGap);
       const segs = [...s.segs].sort((a, b) => a.lo - b.lo);
@@ -280,12 +284,10 @@ function upright(spec: ColumnSpec, ctx: ChartCtx): Chart {
         const a = Y(g.lo);
         const h = Math.max(minH, Y(g.hi) - a);
         const span = sHi - sLo || 1;
-        const geo = columnGeometry(barW, h, depth, {
-          bevel: Math.min(4, barW * 0.06),
+        const m = column(barW, h, depth, g.color, {
           flatTop: k < segs.length - 1,
           shade: [(a - sLo) / span, (a - sLo + h) / span],
         });
-        const m = solid(geo, g.color);
         m.position.y = a - pivot.position.y;
         pivot.add(m);
       });
@@ -625,7 +627,6 @@ function pieChart(slide: Of<"pie">, ctx: ChartCtx): Chart {
       st.bounds.push(V(Math.sin(a) * R, 0, -Math.cos(a) * R), V(Math.sin(a) * R, H, -Math.cos(a) * R));
     }
     st.frame(rect, angles);
-    st.shadow(R * 2.7, R * 2.7, 0, 0);
     const gapA = 0.012;
     slices.forEach((s) => {
       if (s.a1 - s.a0 <= 0) return;
@@ -655,7 +656,7 @@ function pieChart(slide: Of<"pie">, ctx: ChartCtx): Chart {
     const sides = [true, false].map((right) => slices.map((s, i) => ({ s, l: ls[i]!, right })).filter((o) => Math.sin(o.s.mid) >= 0 === right));
     const fits = sides.every((side) => side.reduce((a, o) => a + o.l.h + 8, 0) <= height(plot)) && !ls.some((l) => labels.spills(l));
     if (fits) {
-      const maxW = Math.min(width(plot) - 2 * (lw + 36), ctx.view.width * 0.46);
+      const maxW = Math.min(width(plot) - 2 * (lw + 46), ctx.view.width * 0.46);
       const cx = (plot.left + plot.right) / 2;
       const st = build({ left: cx - maxW / 2, right: cx + maxW / 2, top: plot.top + 8, bottom: plot.bottom - 8 });
       const svg = leaderLayer(labels);
@@ -668,10 +669,10 @@ function pieChart(slide: Of<"pie">, ctx: ChartCtx): Chart {
         const tops = spread(items.map((o) => o.p.y), items.map((o) => o.l.h), plot.top, plot.bottom, 8);
         items.forEach((o, i) => {
           const dir = o.right ? 1 : -1;
-          const x = c.x + dir * (edge + 34);
+          const x = c.x + dir * (edge + 44);
           labels.place(o.l, x, tops[i]!, o.right ? 0 : 1, 0);
           const ly = tops[i]! + o.l.h / 2;
-          const ex = o.right ? o.l.rect.left - 8 : o.l.rect.right + 8;
+          const ex = o.right ? o.l.rect.left - 18 : o.l.rect.right + 18;
           leader(svg, [o.p, { x: ex - dir * 14, y: ly }, { x: ex, y: ly }]);
         });
       }
@@ -1038,6 +1039,12 @@ function raceChart(slide: Of<"bar-race">, ctx: ChartCtx): Chart {
       }
       draw();
     },
+    rows() {
+      return raceColumns(slide, palette).map(({ name }) => {
+        const it = items.find((i) => i.name === name)!;
+        return { name, value: it.value, gain: it.value - (maps[0]!.get(name) ?? it.value) };
+      });
+    },
     bars() {
       return items
         .filter((it) => it.on)
@@ -1059,6 +1066,120 @@ function raceChart(slide: Of<"bar-race">, ctx: ChartCtx): Chart {
     grow = g;
     draw();
   });
+  ctl.seek(0);
+  return st.done(true, ctl);
+}
+
+/** Vertical race: every column keeps its place and grows on one shared scale. */
+function columnRace(slide: Of<"bar-race">, ctx: ChartCtx): Chart {
+  const { plot, labels, palette } = ctx;
+  const st = new Stage(ctx);
+  const base = sizes(ctx);
+  const frames = slide.frames;
+  const cols = raceColumns(slide, palette);
+  const n = cols.length;
+  const maps = frames.map((fr) => new Map(fr.entries.map((e) => [e.label, e.value])));
+  const all = frames.flatMap((fr) => fr.entries.map((e) => e.value));
+  const f = formatter(all);
+  const max = Math.max(1e-9, ...all);
+  const slot = width(plot) / n;
+
+  let catSize = base.cat;
+  const makeCats = () => cols.map((c) => labels.add("category", c.name, { size: catSize, maxWidth: slot - 6 }));
+  let cats = makeCats();
+  while (cats.some((l) => labels.spills(l)) && catSize > 10) {
+    catSize -= 1;
+    labels.clear();
+    cats = makeCats();
+  }
+  const longest = all.map(f).reduce((a, b) => (b.length > a.length ? b : a), "0");
+  let valSize = base.value;
+  const probe = labels.add("value", longest, { size: valSize });
+  if (probe.w > slot - 6) valSize = Math.max(10, Math.floor((valSize * (slot - 6)) / probe.w));
+  probe.el.style.fontSize = `${valSize}px`;
+  labels.measure(probe);
+  const valH = probe.h;
+  probe.el.remove();
+  labels.items.pop();
+  const catH = Math.max(...cats.map((l) => l.h));
+  const gap = ctx.compact ? 5 : 8;
+
+  const full: Rect = { left: plot.left, right: plot.right, top: plot.top + valH + gap + 2, bottom: Math.max(plot.top + valH + 40, plot.bottom - catH - gap - 2) };
+  const inner = capHeight(full, width(full) * 1.15);
+  const W = Math.min(width(inner), n * 190 + 20);
+  const H = height(inner) * 0.95;
+  const cell = W / n;
+  const { barW, depth } = columnShape(Math.min(cell * 0.6, ctx.compact ? 80 : 112), 1, W, H, ctx.view);
+  const x0 = -W / 2;
+  st.bounds.push(...boxCorners(x0, 0, -depth / 2, x0 + W, H, depth / 2));
+  st.frame(inner, FRONT, 1);
+  const catTop = Math.max(st.px(x0, 0, depth / 2).y, st.px(x0 + W, 0, depth / 2).y) + gap + 2;
+  const BASE = 40;
+
+  const items = cols.map((c, i) => {
+    const x = x0 + cell * (i + 0.5);
+    const mesh = st.add(column(barW, BASE, depth, c.color), x, 0, 0);
+    mesh.frustumCulled = false;
+    labels.place(cats[i]!, st.px(x, 0, depth / 2).x, catTop, 0.5, 0);
+    const val = labels.add("value", "0", { size: valSize });
+    return { name: c.name, x, mesh, cat: cats[i]!, val, value: 0, gain: 0, h: 3, order: n > 1 ? i / (n - 1) : 0 };
+  });
+  const lefts = spread(cats.map((l) => (l.rect.left + l.rect.right) / 2), cats.map((l) => l.w), plot.left, plot.right, 4);
+  cats.forEach((l, i) => labels.set(l, { left: Math.round(lefts[i]!), right: Math.round(lefts[i]!) + l.w, top: l.rect.top, bottom: l.rect.bottom }));
+
+  const grown = items.map(() => 1);
+  const topOf = (it: (typeof items)[number]) => st.box(it.x - barW / 2, 0, -depth / 2, it.x + barW / 2, it.h, depth / 2);
+  const draw = () => {
+    items.forEach((it, i) => {
+      const g = grown[i]!;
+      it.mesh.visible = g > 0.002;
+      stretchColumn(it.mesh.geometry, BASE, Math.max(3, it.h * g));
+      const text = f(it.value);
+      if (it.val.el.textContent !== text) {
+        it.val.el.textContent = text;
+        labels.measure(it.val);
+      }
+      labels.place(it.val, st.px(it.x, it.h, 0).x, topOf(it).top - gap, 0.5, 1);
+    });
+  };
+
+  const at = (i: number, name: string) => maps[i]!.get(name) ?? 0;
+  const ctl: RaceControl = {
+    frames: frames.map((fr) => fr.time),
+    at: 0,
+    seek(t0) {
+      ctl.at = Math.max(0, Math.min(frames.length - 1, t0));
+      const i = Math.min(frames.length - 2, Math.floor(ctl.at));
+      const t = ctl.at - i;
+      for (const it of items) {
+        const a = at(i, it.name);
+        it.value = a + (at(i + 1, it.name) - a) * t;
+        it.gain = it.value - at(0, it.name);
+        it.h = Math.max(3, (Math.max(0, it.value) / max) * H);
+      }
+      draw();
+    },
+    rows: () => items.map((it) => ({ name: it.name, value: it.value, gain: it.gain })),
+    bars: () =>
+      items.map((it) => {
+        const b = topOf(it);
+        return {
+          label: it.name,
+          top: b.top,
+          bottom: b.bottom,
+          left: b.left,
+          right: b.right,
+          name: { left: it.cat.rect.left, right: it.cat.rect.right, top: it.cat.rect.top, text: it.name },
+          value: { left: it.val.rect.left, right: it.val.rect.right, bottom: it.val.rect.bottom, text: it.val.el.textContent ?? "" },
+        };
+      }),
+  };
+  items.forEach((it, i) =>
+    st.grow(it.order, (g) => {
+      grown[i] = g;
+      if (i === n - 1) draw();
+    }),
+  );
   ctl.seek(0);
   return st.done(true, ctl);
 }
@@ -1106,7 +1227,7 @@ export function buildChart(slide: ChartSlide, ctx: ChartCtx): Chart | null {
       chart = scatterChart(slide, ctx);
       break;
     case "bar-race":
-      return raceChart(slide, ctx);
+      return verticalRace(slide) ? columnRace(slide, ctx) : raceChart(slide, ctx);
   }
   ctx.labels.enforce();
   return chart;

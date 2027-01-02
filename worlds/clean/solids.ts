@@ -24,6 +24,7 @@ uniform vec3 uColor;
 uniform float uOpacity;
 uniform vec3 uKey;
 uniform float uLift;
+uniform float uBlock;
 varying float vShade;
 varying vec3 vNormal;
 void main() {
@@ -32,9 +33,11 @@ void main() {
   float bevel = smoothstep(0.25, 0.6, n.y) * (1.0 - top);
   float side = dot(n, uKey);
   vec3 c = uColor * mix(0.74, 1.0, clamp(side * 0.5 + 0.62, 0.0, 1.0));
+  // Columns get a clearly darker side face and a lighter top.
+  c = mix(c, uColor * mix(0.6, 0.96, smoothstep(0.0, 1.0, abs(n.z))), uBlock);
   c *= mix(0.82, 1.04, vShade);
-  c = mix(c, mix(uColor, vec3(1.0), 0.16 * uLift), top);
-  c = mix(c, mix(uColor, vec3(1.0), 0.28 * uLift), bevel);
+  c = mix(c, mix(uColor, vec3(1.0), mix(0.16, 0.32, uBlock) * uLift), top);
+  c = mix(c, mix(uColor, vec3(1.0), mix(0.28, 0.46, uBlock) * uLift), bevel);
   gl_FragColor = vec4(c, uOpacity);
 }`;
 
@@ -50,6 +53,7 @@ export function solidMaterial(hex: number, opacity = 1, lift = 1): SolidMaterial
       uColor: { value: rgb(hex) },
       uOpacity: { value: opacity },
       uLift: { value: lift },
+      uBlock: { value: 0 },
       uKey: { value: new THREE.Vector3(-0.35, 0, 0.94).normalize() },
     },
   });
@@ -131,6 +135,26 @@ export function columnGeometry(
   const centre = v3(0, h, 0);
   for (let i = 0; i < 8; i++) f.tri(centre, hi[i]!, hi[(i + 1) % 8]!, up);
   return f.build();
+}
+
+/** Upright bar with the studio's column shading. */
+export function column(w: number, h: number, d: number, hex: number, opts: { flatTop?: boolean; shade?: [number, number] } = {}): THREE.Mesh {
+  const m = solid(columnGeometry(w, h, d, { ...opts, bevel: Math.min(6, Math.min(w, d) * 0.08) }), hex);
+  (m.material as SolidMaterial).uniforms.uBlock!.value = 1;
+  return m;
+}
+
+/** Stretches a column to a new height while keeping its top bevel crisp. */
+export function stretchColumn(g: THREE.BufferGeometry, from: number, to: number) {
+  const pos = g.getAttribute("position") as THREE.BufferAttribute;
+  const base: Float32Array = (g.userData.base ??= Float32Array.from(pos.array as Float32Array));
+  for (let i = 0; i < pos.count; i++) {
+    const y = base[i * 3 + 1]!;
+    pos.setY(i, y > from / 2 ? Math.max(0.5, y - from + to) : y);
+  }
+  pos.needsUpdate = true;
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
 }
 
 /** Horizontal bar growing from x = 0 toward +x, centred on y and z. */
@@ -253,25 +277,6 @@ export function withShade(g: THREE.BufferGeometry, value = 0.8): THREE.BufferGeo
 export function solid(g: THREE.BufferGeometry, hex: number, opacity = 1, lift = 1): THREE.Mesh {
   const m = new THREE.Mesh(g, solidMaterial(hex, opacity, lift));
   m.userData.color = hex;
-  return m;
-}
-
-/** Soft contact shadow on the floor, so objects read as standing on the grid. */
-export function contactShadow(w: number, d: number): THREE.Mesh {
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { uOpacity: { value: 1 } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform float uOpacity; varying vec2 vUv;
-        void main(){ float a = (1.0 - smoothstep(0.3, 1.0, length(vUv))) * 0.4 * uOpacity; gl_FragColor = vec4(0.02, 0.03, 0.06, a); }`,
-    }),
-  );
-  m.position.y = 0.002;
-  m.renderOrder = -5;
-  m.userData.decor = true;
   return m;
 }
 

@@ -11,7 +11,7 @@ const chartBase = {
   headline: z
     .union([z.string(), z.number()])
     .optional()
-    .describe("Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."),
+    .describe("Big number above the title in the clean world. Defaults to a figure derived from the data (sums only for count or currency units); an empty string promotes the title instead."),
   panel: z
     .union([
       z.literal(false),
@@ -22,8 +22,13 @@ const chartBase = {
       }),
     ])
     .optional()
-    .describe("Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."),
+    .describe("Side table in the clean world. Omit for the default (bar charts and vertical bar races only), pass false to hide it, or give a title and optionally your own headers and rows."),
 };
+
+const unitField = z
+  .string()
+  .optional()
+  .describe('Unit of the values in the clean world, such as "count", "currency", "USD", "orders", "percent" or "average". Values are summed for the default headline and totals only when the unit is a count or a currency. When omitted, the unit is inferred from the title, subtitle, caption and labels.');
 
 const seriesPointSchema = z.object({
   label: z.string(),
@@ -83,6 +88,7 @@ export const barChartSchema = z.object({
   ...chartBase,
   type: z.literal("bar"),
   variant: z.enum(["grouped", "stacked"]).default("grouped"),
+  unit: unitField,
   categories: z.array(z.string()).min(1),
   series: z
     .array(
@@ -117,6 +123,7 @@ export const pieChartSchema = z.object({
   ...chartBase,
   type: z.literal("pie"),
   donut: z.boolean().default(false),
+  unit: unitField,
   slices: z.array(seriesPointSchema).min(2),
 });
 
@@ -176,6 +183,11 @@ export const barRaceChartSchema = z.object({
   ...chartBase,
   type: z.literal("bar-race"),
   frames: z.array(raceFrameSchema).min(2),
+  orientation: z
+    .enum(["vertical", "horizontal"])
+    .optional()
+    .describe('Bar direction in the clean world. Defaults to "vertical" columns with a running-total table; "horizontal" gives ranked rows.'),
+  unit: unitField,
   /** Playback duration for full race when not in test mode. */
   durationMs: z.number().min(2000).default(14000),
   /** Test / reduced-motion: freeze on last frame. */

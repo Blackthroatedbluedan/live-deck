@@ -35,7 +35,9 @@ const failures = [];
 for (const world of worlds) {
   const source = path.join(tmp, `${world}.yaml`);
   const html = path.join(tmp, `${world}.html`);
-  const slides = [{ type: "title", id: "intro", title: "Race" }, race, { type: "closing", id: "end", title: "End" }];
+  // The clean world draws vertical columns by default (covered in test-clean-demo-real-nav.mjs); this checks its horizontal option.
+  const subject = world === "clean" ? { ...race, orientation: "horizontal" } : race;
+  const slides = [{ type: "title", id: "intro", title: "Race" }, subject, { type: "closing", id: "end", title: "End" }];
   fs.writeFileSync(source, yaml.dump({ meta: { title: "Race check", world }, slides }));
   execFileSync(process.execPath, [path.join(root, "bin", "live-deck.mjs"), "build", source, "-o", html]);
 

@@ -59,7 +59,14 @@ function inspect({ allowScroll }) {
       const slack = size * 0.2;
       let block = owner;
       while (getComputedStyle(block).display === "inline") block = block.parentElement;
-      for (const r of range.getClientRects()) {
+      // The navigation title is the one place meant to truncate; judge it by the box that shows.
+      const truncated = owner.matches(".cl-nav-title");
+      if (truncated) {
+        const cs = getComputedStyle(owner);
+        if (cs.whiteSpace !== "nowrap" || cs.textOverflow !== "ellipsis" || cs.overflowX !== "hidden") fails.push("navigation title does not truncate with an ellipsis");
+        if (box(owner).height > size * 2) fails.push("navigation title wraps");
+      }
+      for (const r of truncated ? [box(owner)] : range.getClientRects()) {
         if (r.width < 1) continue;
         const label = `"${t.textContent.trim().slice(0, 30)}"`;
         if (out(r, screen, 1, slack)) fails.push(`${label} leaves the screen`);
@@ -211,6 +218,34 @@ async function runDemo(browser, vp) {
         const n = await page.evaluate(() => window.__LIVE_DECK__.measureChartLabelOverlaps());
         if (n) fails.push(`${where}: ${n} label overlap(s) at frame ${at}`);
       }
+      // Vertical columns on one baseline that grow over time, mirrored by the running-total table.
+      const state = () => page.evaluate(() => ({
+        bars: window.__LIVE_DECK__.measureRaceBars(),
+        rows: [...document.querySelectorAll(".cl-side tbody tr")].map((r) => [...r.children].map((c) => c.textContent)),
+        total: document.querySelector(".cl-side tfoot td:last-child")?.textContent,
+        card: document.querySelector(".cl-side")?.getBoundingClientRect().toJSON(),
+      }));
+      await seekRace(page, 0);
+      const first = await state();
+      await seekRace(page, last);
+      const end = await state();
+      const entries = slide.frames[last].entries;
+      if (end.bars.length !== entries.length) fails.push(`${where}: ${end.bars.length} columns`);
+      const bases = end.bars.map((b) => b.bottom);
+      if (Math.max(...bases) - Math.min(...bases) > 2) fails.push(`${where}: columns do not share a baseline`);
+      end.bars.forEach((b, k) => {
+        const want = String(entries.find((e) => e.label === b.label).value);
+        if (k > 0 && b.left <= end.bars[k - 1].right) fails.push(`${where}: ${b.label} is not right of the previous column`);
+        if (!(b.top < first.bars[k].top)) fails.push(`${where}: ${b.label} did not grow`);
+        if (b.value.text !== want || b.value.bottom > b.top + 1) fails.push(`${where}: ${b.label} value is not above its column`);
+        if (b.name.top < b.bottom - 1) fails.push(`${where}: ${b.label} name is not below its column`);
+        const row = end.rows.find((r) => r[0] === b.label);
+        if (row?.at(-1) !== want) fails.push(`${where}: table shows ${row?.at(-1)} for ${b.label}`);
+      });
+      const sum = (fr) => String(fr.entries.reduce((a, e) => a + e.value, 0));
+      if (first.total !== sum(slide.frames[0]) || end.total !== sum(slide.frames[last])) fails.push(`${where}: running total reads ${first.total} then ${end.total}`);
+      if (vp.width > vp.height && !(end.card?.left >= Math.max(...end.bars.map((b) => b.right)))) fails.push(`${where}: running total is not right of the columns`);
+
       // A real click near the start of the slider, then on to the end.
       const r = await page.locator(".cl-range").boundingBox();
       await page.mouse.click(r.x + 4, r.y + r.height / 2);
@@ -248,8 +283,22 @@ async function runDemo(browser, vp) {
   return fails;
 }
 
+/** The derived headline sums counts and currency only. */
+const HEADLINES = [
+  ["h-count", "75", { title: "Regions", unit: "count" }],
+  ["h-usd", "75", { title: "Regions", unit: "USD" }],
+  ["h-inferred", "75", { title: "Orders by region" }],
+  ["h-revenue", "75", { title: "By region", caption: "USD millions" }],
+  ["h-pct", "", { title: "Revenue", unit: "%" }],
+  ["h-avg", "", { title: "Orders", unit: "average" }],
+  ["h-avg-inferred", "", { title: "Average order value" }],
+  ["h-pct-inferred", "", { title: "Customers", yLabel: "Share (%)" }],
+  ["h-unknown", "", { title: "Signal strength" }],
+  ["h-other", "", { title: "Revenue", unit: "kg" }],
+];
+
 /** Every other slide type, taken from the existing examples, plus crowded data. */
-function extraDeck() {
+function extraDeck(withHeadlines = true) {
   const load = (f) => yaml.load(fs.readFileSync(path.join(root, "examples", f), "utf8")).slides;
   const many = Array.from({ length: 12 }, (_, i) => `Region ${i + 1}`);
   return {
@@ -260,6 +309,9 @@ function extraDeck() {
       ...load("golf-demo.yaml").filter((s) => s.type === "bar"),
       { type: "bar", id: "crowded", title: "Twelve regions", categories: many, series: [{ name: "Units", values: many.map((_, i) => 100 + i * 37) }] },
       { type: "table", id: "text-table", title: "Owners", headers: ["Area", "Owner"], rows: [["North", "Team A"], ["South", "Team B"]] },
+      { ...load("lumen-chart-gallery.yaml").find((s) => s.type === "bar-race"), id: "race-rows", orientation: "horizontal" },
+      ...(withHeadlines ? HEADLINES : []).map(([id, , extra]) => ({ type: "bar", id, categories: ["A", "B"], series: [{ name: "Now", values: [30, 45] }], ...extra })),
+      ...(withHeadlines ? [{ type: "pie", id: "pie-pct", title: "Spend", unit: "percent", slices: [{ label: "A", value: 30 }, { label: "B", value: 45 }] }] : []),
       { type: "line-area", id: "two-lines", title: "Two lines", labels: ["A", "B", "C", "D"], series: [{ name: "One", values: [3, 5, 4, 8] }, { name: "Two", values: [6, 4, 5, 7] }] },
     ],
   };
@@ -278,6 +330,15 @@ async function runExtra(browser, vp, file, extra) {
     if (slide.type === "bar-race") await seekRace(page, slide.frames.length - 1);
     const res = await page.evaluate(inspect, { allowScroll: true });
     fails.push(...res.fails.map((f) => `${where}: ${f}`));
+    const expect = slide.id === "pie-pct" ? "" : HEADLINES.find(([id]) => id === slide.id)?.[1];
+    if (expect !== undefined) {
+      const got = await page.evaluate(() => document.querySelector(".cl-slide:not(.cl-leaving) .cl-big")?.textContent ?? "");
+      if (got !== expect) fails.push(`${where}: headline is "${got}", expected "${expect}"`);
+    }
+    if (slide.id === "race-rows") {
+      const bars = await page.evaluate(() => window.__LIVE_DECK__.measureRaceBars());
+      if (bars.length < 2 || Math.abs(bars[0].left - bars[1].left) > 2 || bars[1].top <= bars[0].top) fails.push(`${where}: horizontal option did not draw rows`);
+    }
     if (slide.id === "crowded" && vp.height > vp.width) {
       const toggle = page.locator(".cl-sheet-toggle");
       if (!(await toggle.count())) fails.push(`${where}: long panel did not collapse into a sheet`);
@@ -299,14 +360,18 @@ const bytes = fs.statSync(html).size;
 if (bytes > MAX_HTML_BYTES) failures.push(`clean-demo.html is ${(bytes / 1048576).toFixed(2)} MB`);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "live-deck-clean-"));
-const extra = extraDeck();
-fs.writeFileSync(path.join(tmp, "extra.json"), JSON.stringify(extra));
-execFileSync(process.execPath, [path.join(root, "bin", "live-deck.mjs"), "build", path.join(tmp, "extra.json"), "-o", path.join(tmp, "extra.html")]);
+function buildExtra(name, extra) {
+  fs.writeFileSync(path.join(tmp, `${name}.json`), JSON.stringify(extra));
+  execFileSync(process.execPath, [path.join(root, "bin", "live-deck.mjs"), "build", path.join(tmp, `${name}.json`), "-o", path.join(tmp, `${name}.html`)]);
+  return [path.join(tmp, `${name}.html`), extra];
+}
+const extra = buildExtra("extra", extraDeck(false));
+const extraFull = buildExtra("extra-full", extraDeck(true));
 
 const browser = await chromium.launch({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader"] });
 for (const vp of viewports) {
   failures.push(...(await runDemo(browser, vp)));
-  failures.push(...(await runExtra(browser, vp, path.join(tmp, "extra.html"), extra)));
+  failures.push(...(await runExtra(browser, vp, ...(vp.mobile ? extra : extraFull))));
   console.log(`checked ${vp.name}`);
 }
 await browser.close();

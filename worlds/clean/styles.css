@@ -37,9 +37,7 @@ html, body {
   height: 100%;
   overflow: hidden;
   touch-action: pan-y;
-  background:
-    radial-gradient(ellipse 75% 70% at 50% 45%, rgba(6, 9, 16, 0) 55%, rgba(6, 9, 16, 0.55) 100%),
-    radial-gradient(ellipse 70% 65% at 50% 45%, var(--centre) 0%, var(--edge) 100%);
+  background: radial-gradient(ellipse 95% 90% at 50% 45%, var(--centre) 0%, #151c2b 25%, #111827 50%, var(--edge) 72%, #0b101b 100%);
 }
 
 #canvas-host, #css-host, .cl-slide, .cl-content, .cl-labels {
@@ -206,6 +204,7 @@ a { color: #8fb0f5; text-underline-offset: 3px; }
   border-bottom: 1px solid var(--line);
 }
 .cl-table tr:last-child td { border-bottom: 0; }
+.cl-table tfoot td { color: #fff; font-weight: 700; border-top: 1px solid rgba(255, 255, 255, 0.22); }
 .cl-table .num { text-align: right; white-space: nowrap; }
 .cl-table-main .cl-table { font-size: calc(clamp(15px, 1.5vw, 21px) * var(--k, 1)); }
 .cl-table-side .cl-table { font-size: calc(clamp(14px, 1.2vw, 17px) * var(--k, 1)); }
@@ -304,8 +303,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   border: 1px solid var(--line);
   font-size: 13px;
 }
-.cl-count { margin-left: 6px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.cl-nav-title { margin-left: 4px; min-width: 0; line-height: 1.25; color: var(--body); overflow-wrap: anywhere; }
+.cl-count { flex: none; margin-left: 6px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cl-nav-title { flex: 0 1 auto; margin-left: 4px; min-width: 0; line-height: 1.4; color: var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-full {
   position: absolute;
   right: max(16px, env(safe-area-inset-right));
@@ -368,4 +367,15 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   .cl-full { height: 38px; }
   .cl-full { width: 38px; }
   .cl-nav .cl-round { width: 28px; height: 28px; }
+}
+@media (max-width: 699px) and (max-height: 760px) {
+  .cl-live { padding: 8px 10px; }
+  .cl-live .cl-card-title { font-size: 13px; margin-bottom: 5px; }
+  .cl-live .cl-table { font-size: 12px; line-height: 1.25; }
+  .cl-live th, .cl-live td { padding: 0.3em 0.6em; }
+  .cl-slide[data-type="bar-race"] .cl-title { font-size: calc(26px * var(--k, 1)); }
+  .cl-slide[data-type="bar-race"] .cl-subtitle { margin-top: 3px; font-size: calc(15px * var(--k, 1)); }
+  .cl-slide[data-type="bar-race"] .cl-caption { margin-top: 2px; }
+  .cl-race-period { font-size: 20px; }
+  .cl-range { margin: 2px 0 0; }
 }

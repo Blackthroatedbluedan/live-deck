@@ -48,6 +48,11 @@ slides:
     title: Orders by product line
     subtitle: Cumulative orders, thousands
     caption: Drag the slider to inspect a month
+    orientation: vertical
+    unit: orders
+    panel:
+      title: Running total
+      headers: [Product line, Since April, Total]
     durationMs: 9000
     autoplay: true
     frames:

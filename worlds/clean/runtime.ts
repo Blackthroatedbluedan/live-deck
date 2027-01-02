@@ -166,6 +166,7 @@ async function boot() {
     const ui = l.view.race;
     const race = l.view.chart?.race;
     if (!ui || !race) return;
+    l.view.syncPanel?.();
     const end = race.frames.length - 1;
     const period = race.frames[Math.round(race.at)]!;
     if (ui.period.textContent !== period) ui.period.textContent = period;
@@ -222,7 +223,8 @@ async function boot() {
     const s = deck.slides[i]!;
     count.textContent = `${i + 1} / ${deck.slides.length}`;
     const title = slideTitle(s);
-    navTitle.textContent = title.length > 48 ? `${title.slice(0, 46).trimEnd()}…` : title;
+    navTitle.textContent = title;
+    navTitle.title = title;
     prevBtn.disabled = i === 0 && frag === 0;
     nextBtn.disabled = i === deck.slides.length - 1 && frag >= maxFrag(i);
     current.view.bullets.forEach((b, k) => b.classList.toggle("cl-pending", maxFrag(i) > 0 && k > frag));
@@ -434,7 +436,7 @@ async function boot() {
     const pts: THREE.Vector3[] = [];
     let minY = Infinity;
     chart.root.traverseVisible((o) => {
-      if (!(o instanceof THREE.Mesh) || o.userData.decor) return;
+      if (!(o instanceof THREE.Mesh)) return;
       const pos = o.geometry.getAttribute("position");
       const stride = Math.max(1, Math.floor(pos.count / 400));
       const box = new THREE.Box3().setFromObject(o, true);

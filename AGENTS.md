@@ -95,17 +95,20 @@ Every slide type works. These optional fields apply only in `clean`; other world
 | `caption` | all charts, `title`, `section`, `bullets`, `two-column`, `closing` | Small muted line under the subtitle, for units or sources |
 | `subtitle` | `bullets`, `two-column` | Subtitle under the title |
 | `headline` | all charts | Big number above the title. Omit it to derive one from the data, or use `""` to show the title large |
+| `unit` | `bar`, `pie`, `bar-race` | What the values measure, such as `count`, `currency`, `USD`, `orders`, `percent` or `average`. It decides whether values may be summed and is not displayed |
+| `orientation` | `bar-race` | `vertical` (default) for columns that grow in place, or `horizontal` for ranked rows |
 | `panel` | all charts except `table` | Side table. `false` hides it; `{ title, headers, rows }` supplies your own table; `{ title }` alone builds one from the chart data |
 
-Derived headlines: the sum for single-series and stacked bars and for pies (unless the slices add up to 100 or 1), the highest value for comparisons, the closing total for waterfalls, the last value of the first series for lines, and the first stage for funnels. Other charts show their title. Set `headline` yourself when the derived figure would mislead, for example a sum of percentages.
+Derived headlines: single-series bars, stacked bars and pies show their sum only when `unit` is a count or a currency. Percentages, averages, rates and unknown units get no headline. Without `unit`, the engine looks for count or currency words in the title, subtitle, caption and labels, so set `unit` to be sure. Other headlines repeat one value: the highest for comparisons, the closing total for waterfalls, the last of the first series for lines, and the first stage for funnels. The rest show their title.
 
-Bar charts get a side table by default. `line-area`, `comparison`, `pie`, `funnel` and `waterfall` can derive one; other charts need `headers` and `rows`. On portrait screens the table stacks below the chart, or opens from a button when it is too tall.
+Bar charts get a side table by default. Vertical bar races get a running-total table that follows playback; `panel.headers` alone renames its three columns, and its total row appears only for counts and currency. `line-area`, `comparison`, `pie`, `funnel` and `waterfall` can derive one; other charts need `headers` and `rows`. On portrait screens the table stacks below the chart, or opens from a button when it is too tall.
 
 ```yaml
 - type: bar
   title: Revenue by region
   headline: "$84M"
   caption: USD millions, third quarter
+  unit: USD
   categories: [North, South]
   series:
     - { name: Revenue, values: [48, 36] }
@@ -117,7 +120,7 @@ Bar charts get a side table by default. `line-area`, `comparison`, `pie`, `funne
       - [South, 36, "+9%"]
 ```
 
-How some charts differ in `clean`: crowded bar charts switch to horizontal rows; a `table` with a numeric column and up to 8 rows shows bars for its first numeric column beside the table; `scatter` uses `z` as bubble size; `bar-race` shows at most 8 rows.
+How some charts differ in `clean`: crowded bar charts switch to horizontal rows; a `table` with a numeric column and up to 8 rows shows bars for its first numeric column beside the table; `scatter` uses `z` as bubble size; `bar-race` shows at most 8 entries.
 
 ## Presenter
 
