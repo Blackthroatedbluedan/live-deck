@@ -94,7 +94,7 @@ def papers(kit, rng, n=3):
 
 def books(kit, rng, width, h=0.26, depth=0.2):
     """A run of upright books."""
-    paints = ["navy", "teal", "sage", "terracotta", "ochre", "cream", "offwhite", "rust", "forest", "slate", "plum", "blush"]
+    paints = ["navy", "slateblue", "sage", "terracotta", "ochre", "cream", "offwhite", "rust", "forest", "slate", "plum", "blush"]
     parts, x = [], 0.0
     while x < width - 0.03:
         t = rng.uniform(0.018, 0.05)
@@ -105,6 +105,16 @@ def books(kit, rng, width, h=0.26, depth=0.2):
         parts.append(kit.box(t * 0.94, depth * rng.uniform(0.75, 1), tall, rng.choice(paints)).moved(x + t / 2, rng.uniform(-0.01, 0.01), 0))
         x += t
     return join(*parts) if parts else None
+
+
+def book_stack(kit, rng, count=4):
+    """A few books lying on a table."""
+    parts, z = [], 0.0
+    for paint in rng.sample(["cream", "navy", "terracotta", "ochre", "slate"], count):
+        h = rng.uniform(0.022, 0.04)
+        parts.append(kit.box(rng.uniform(0.2, 0.25), rng.uniform(0.15, 0.18), h, paint, z=z).moved(turn=rng.uniform(-14, 14)))
+        z += h
+    return join(*parts)
 
 
 def bench_desk(kit, rng, seats=2, top="white", screen_paint="felt", chair=None):
@@ -129,7 +139,7 @@ def bench_desk(kit, rng, seats=2, top="white", screen_paint="felt", chair=None):
             place += [
                 kit.box(0.42, 0.13, 0.014, "lightgrey", 0.004).moved(0, -0.12, 0),
                 kit.box(0.06, 0.1, 0.022, "white", 0.01, 2).moved(0.32, -0.12, 0),
-                mug(kit, rng.choice(["white", "teal", "ochre", "terracotta"])).moved(-0.46, rng.uniform(-0.1, 0.1), 0),
+                mug(kit, rng.choice(["white", "slate", "ochre", "terracotta"])).moved(-0.46, rng.uniform(-0.1, 0.1), 0),
             ]
             if rng.random() < 0.7:
                 place.append(papers(kit, rng).moved(-0.52, -0.16, 0, rng.uniform(-10, 10)))
@@ -187,10 +197,13 @@ def globe(kit, drop, r=0.16):
     )
 
 
-def ring_light(kit, r, tube=0.045):
+def ring_light(kit, r, drop, tube=0.045):
+    """Ring lamp hung level from the ceiling, `drop` above it, on three plumb cables."""
     ring = [(r * math.cos(a), r * math.sin(a), 0) for a in (k * 2 * math.pi / 48 for k in range(48))]
     outer = [(p[0] * 1.035, p[1] * 1.035, 0.035) for p in ring]
-    cables = [kit.tube([(r * math.cos(a), r * math.sin(a), 0.03), (0, 0, 2.6)], 0.004, "black", 4) for a in (0.4, 2.5, 4.6)]
+    hang = [(r * math.cos(a), r * math.sin(a)) for a in (k * 2 * math.pi / 3 + 0.5 for k in range(3))]
+    cables = [kit.cylinder(0.006, drop, "darksteel", seg=5).moved(x, y, 0) for x, y in hang]
+    cables += [kit.cylinder(0.045, 0.03, "brass", z=drop - 0.03, seg=12).moved(x, y, 0) for x, y in hang]
     return join(kit.tube(ring, tube, "glow", 8, closed=True, kind=GLOW), kit.tube(outer, tube, "brass", 8, closed=True), *cables)
 
 
@@ -235,7 +248,7 @@ def bookcase(kit, rng, w=1.9, h=2.6, paint="walnut", filled=0.9):
             continue
         for cell in (-1, 1):
             if rng.random() > filled:
-                parts.append(mug(kit, rng.choice(["white", "brass", "teal"])).moved(cell * w / 4, 0, z + 0.03, scale=1.9))
+                parts.append(mug(kit, rng.choice(["white", "brass", "terracotta"])).moved(cell * w / 4, 0, z + 0.03, scale=1.9))
                 continue
             run = books(kit, rng, w / 2 - 0.08, h / rows * 0.82)
             if run:
@@ -264,7 +277,7 @@ def lab_bench(kit, rng, w=2.4, slug_scope=None):
 
 
 def glassware(kit, rng):
-    paint = rng.choice(["blue", "teal", "ochre", "white", "mint", "terracotta", "lightgrey", "white"])
+    paint = rng.choice(["blue", "sand", "ochre", "white", "mint", "terracotta", "lightgrey", "white"])
     shape = rng.randrange(3)
     if shape == 0:
         return join(kit.cylinder(0.05, 0.16, paint, seg=12, bevel=0.008), kit.cylinder(0.028, 0.05, "white", z=0.16, seg=10))
@@ -278,9 +291,9 @@ def robot_arm(kit):
     return join(
         kit.cylinder(0.13, 0.1, "darksteel", seg=20, bevel=0.01), kit.cylinder(0.095, 0.16, "paintwhite", z=0.1, seg=20, bevel=0.02),
         kit.tube([(0, 0, 0.24), (0.06, 0, 0.6), (0.1, 0, 0.72)], 0.06, "paintwhite", 14),
-        kit.cylinder(0.085, 0.2, "teal", z=-0.1, seg=18, bevel=0.02).moved(0.1, 0.0, 0.74, tilt=90),
+        kit.cylinder(0.085, 0.2, "ochre", z=-0.1, seg=18, bevel=0.02).moved(0.1, 0.0, 0.74, tilt=90),
         kit.tube([(0.1, 0, 0.74), (-0.2, 0, 0.86), (-0.42, 0, 0.82)], 0.045, "paintwhite", 14),
-        kit.cylinder(0.06, 0.15, "teal", z=-0.075, seg=16, bevel=0.015).moved(-0.43, 0, 0.82, tilt=90),
+        kit.cylinder(0.06, 0.15, "ochre", z=-0.075, seg=16, bevel=0.015).moved(-0.43, 0, 0.82, tilt=90),
         kit.tube([(-0.43, 0, 0.82), (-0.47, 0, 0.62)], 0.032, "steel", 12),
         kit.box(0.1, 0.03, 0.05, "graphite").moved(-0.47, 0, 0.57),
     )
@@ -293,7 +306,7 @@ def server_rack(kit, rng):
         parts.append(kit.box(0.54, 0.02, 0.09, "graphite", z=z).moved(0, -0.455, 0))
         for k in range(4):
             if rng.random() < 0.75:
-                card = kit.card(0.012, 0.012, rng.choice(["glowcool", "glow", "teal"]), z=z + 0.04, y=-0.467)
+                card = kit.card(0.012, 0.012, rng.choice(["glowcool", "glow", "ochre"]), z=z + 0.04, y=-0.467)
                 parts.append(card.moved(-0.2 + k * 0.035, 0, 0))
     return join(*parts)
 

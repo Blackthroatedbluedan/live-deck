@@ -36,9 +36,9 @@ def textures():
     atlas.build(WORK)
     sky.build(WORK)
     surfaces.build(OUT)
-    surfaces.save(Image.open(WORK / "atlas-color.png"), OUT / "atlas-color.webp", 80)
-    surfaces.save(Image.open(WORK / "atlas-arm.png"), OUT / "atlas-arm.webp", 74)
-    surfaces.save(Image.open(WORK / "sky-band.png"), OUT / "sky-band.webp", 82)
+    surfaces.save(Image.open(WORK / "atlas-color.png"), OUT / "atlas-color.webp", 74)
+    surfaces.save(Image.open(WORK / "atlas-arm.png"), OUT / "atlas-arm.webp", 62)
+    surfaces.save(Image.open(WORK / "sky-band.png"), OUT / "sky-band.webp", 76)
     (OUT / "sky-light.hdr").write_bytes((WORK / "sky-bake.hdr").read_bytes())
 
 
@@ -48,7 +48,7 @@ def foliage():
     sheet = Image.new("RGBA", (1024, 1024))
     for k in range(4):
         sheet.paste(Image.open(WORK / f"spray{k}.png"), (k % 2 * 512, k // 2 * 512))
-    surfaces.save(sheet, OUT / "sprays.webp", 80)
+    surfaces.save(sheet.resize((768, 768), Image.LANCZOS), OUT / "sprays.webp", 58, alpha=50)
 
 
 def rooms():

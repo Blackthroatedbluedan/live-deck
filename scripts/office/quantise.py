@@ -41,13 +41,14 @@ def snap(values: np.ndarray, step: int, top: int) -> np.ndarray:
     return np.clip((values / step).round() * step, 0, top)
 
 
-def weld(tri, normal, uv, light, box_min=BOX_MIN, box_size=BOX_SIZE):
+def weld(tri, normal, uv, light, coarse=1):
     """Returns quantised vertex rows (12 x uint16 halves as bytes) and triangle indices."""
     # Values keep their full-width encoding but snap to coarser steps, which compress far better.
-    position = snap((to_three(tri).reshape(-1, 3) - box_min) / box_size * 65535, 4, 65535).astype(np.uint16)
-    direction = (to_three(normal).reshape(-1, 3) * 127 / 4).round().clip(-31, 31).astype(np.int8) * 4
+    position = snap((to_three(tri).reshape(-1, 3) - BOX_MIN) / BOX_SIZE * 65535, 4 * coarse, 65535).astype(np.uint16)
+    step = 4 * coarse
+    direction = (to_three(normal).reshape(-1, 3) * 127 / step).round().clip(-(127 // step), 127 // step).astype(np.int8) * step
     coords = snap(uv.reshape(-1, 2) * 65535, 8, 65535).astype(np.uint16)
-    shade = snap(encode_light(light).reshape(-1, 3), 4, 255).astype(np.uint8)
+    shade = snap(encode_light(light).reshape(-1, 3), 4 * coarse, 255).astype(np.uint8)
     rows = np.zeros(len(position), dtype=[("p", "<u2", 4), ("n", "i1", 4), ("t", "<u2", 2), ("l", "u1", 4)])
     rows["p"][:, :3], rows["n"][:, :3], rows["t"], rows["l"][:, :3] = position, direction, coords, shade
     unique, inverse = np.unique(rows.view(np.dtype((np.void, rows.dtype.itemsize))), return_inverse=True)
@@ -76,7 +77,7 @@ def room(work: pathlib.Path, out: pathlib.Path, name: str) -> dict:
         picked = [data[k][mask] for k in ("tri", "normal", "uv", "light")]
         # Frame triangles go last so the far level of detail can keep them untouched.
         order = np.argsort(data["kind"][mask] == FRAME, kind="stable")
-        rows, index, kept = weld(*(a[order] for a in picked))
+        rows, index, kept = weld(*(a[order] for a in picked), coarse=4 if group == "foliage" else 1)
         frame = int((data["kind"][mask] == FRAME)[order][kept].sum())
         entry[group] = write_mesh(work / f"{name}-{group}.raw", rows, index, frame)
     surfaces = {}

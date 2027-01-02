@@ -11,6 +11,8 @@ import zlib from "zlib";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 const [work, output] = process.argv.slice(2);
+/** Largest shift of a surface that the version seen from inside the room may have, as a share of the room's width. */
+const NEAR_ERROR = 0.0004;
 const FAR_ERROR = 0.02;
 const FAR_SHARE = 0.16;
 const FAR_LEAVES = 0.34;
@@ -52,14 +54,43 @@ function packIndex(index, vertexCount) {
   return { ...push(data), count: index.length, size };
 }
 
-function simplify(mesh, index, vertices, share, error) {
+/** Metres, with x = 0 in the middle of the room, y = 0 on its floor and z = 0 at the cut. */
+function metres(mesh, vertices) {
   const quantised = new Uint16Array(mesh.streams.position.buffer);
   const positions = new Float32Array(vertices * 3);
   for (let v = 0; v < vertices; v++) {
-    positions[v * 3] = (quantised[v * 4] / 65535) * 22;
-    positions[v * 3 + 1] = (quantised[v * 4 + 1] / 65535) * 10;
-    positions[v * 3 + 2] = (quantised[v * 4 + 2] / 65535) * 16;
+    positions[v * 3] = (quantised[v * 4] / 65535) * 22 - 11;
+    positions[v * 3 + 1] = (quantised[v * 4 + 1] / 65535) * 10 - 1;
+    positions[v * 3 + 2] = (quantised[v * 4 + 2] / 65535) * 16 - 15;
   }
+  return positions;
+}
+
+/** Everywhere the camera goes: close to the cut at a stop, and out over the street between stops. */
+const CAMERAS = [];
+for (const [reach, side] of [[2, 0], [10, 0], [14, 0.5], [40, 0.55], [130, 0.6]]) {
+  for (const azimuth of side ? [-side, 0, side] : [0]) {
+    const spread = reach > 10 ? [-60, 0, 60] : [-1, 2, 6];
+    for (const y of spread) CAMERAS.push([Math.sin(azimuth) * reach, y, Math.cos(azimuth) * reach]);
+  }
+}
+
+/** Drops triangles that face away from every place the camera goes. */
+function facingCamera(index, positions) {
+  const kept = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3];
+    const u = [0, 1, 2].map((k) => positions[b + k] - positions[a + k]);
+    const v = [0, 1, 2].map((k) => positions[c + k] - positions[a + k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const seen = CAMERAS.some((camera) => n[0] * (camera[0] - positions[a]) + n[1] * (camera[1] - positions[a + 1]) + n[2] * (camera[2] - positions[a + 2]) > 0);
+    if (seen) kept.push(index[i], index[i + 1], index[i + 2]);
+  }
+  return Uint32Array.from(kept);
+}
+
+function simplify(mesh, index, vertices, share, error) {
+  const positions = metres(mesh, vertices);
   const attributes = new Float32Array(vertices * 5);
   const uv = new Uint16Array(mesh.streams.uv.buffer);
   for (let v = 0; v < vertices; v++) {
@@ -96,6 +127,14 @@ function farIndex(mesh, info, leafy) {
 function packMesh(label, info, far) {
   const mesh = readMesh(info);
   if (!far) mesh.index = simplify(mesh, mesh.index, info.vertices, PROP_SHARE, PROP_ERROR);
+  if (far === "simplified") {
+    const split = mesh.index.length - info.frame * 3;
+    const positions = metres(mesh, info.vertices);
+    const detail = simplify(mesh, facingCamera(mesh.index.subarray(0, split), positions), info.vertices, 0, NEAR_ERROR);
+    const frame = facingCamera(mesh.index.subarray(split), positions);
+    mesh.index = Uint32Array.from([...detail, ...frame]);
+    info = { ...info, frame: frame.length / 3 };
+  }
   const lists = [mesh.index, ...(far ? [farIndex(mesh, info, far === "leaves")] : [])];
   const all = new Uint32Array(lists.reduce((sum, list) => sum + list.length, 0));
   lists.reduce((at, list) => (all.set(list, at), at + list.length), 0);
@@ -105,7 +144,8 @@ function packMesh(label, info, far) {
   for (const [stream, stride] of Object.entries(STRIDES)) {
     const moved = new Uint8Array(used * stride);
     const source = mesh.streams[stream];
-    for (let v = 0; v < info.vertices; v++) {
+    // The remap ends at the last vertex in use.
+    for (let v = 0; v < remap.length; v++) {
       if (remap[v] === 0xffffffff) continue;
       moved.set(source.subarray(v * stride, v * stride + stride), remap[v] * stride);
     }

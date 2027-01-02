@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 import sources
 
-WIDTH, HEIGHT = 4096, 2048
+WIDTH, HEIGHT = 4096, 1536
 GUTTER = 4
 
 # Flat paints, 8x8 cells in one slot. Names are used by rooms.py.
@@ -18,7 +18,7 @@ PAINTS = {
     "graphite": ("#33373c", 0.5, 0), "grey": ("#83888d", 0.6, 0), "lightgrey": ("#b9bdc0", 0.55, 0),
     "steel": ("#b4bac0", 0.28, 1), "darksteel": ("#4b5056", 0.38, 1), "chrome": ("#dfe3e6", 0.12, 1),
     "brass": ("#c9a25b", 0.28, 1), "aluminium": ("#c9ccce", 0.4, 1), "duct": ("#a4abb0", 0.42, 1),
-    "navy": ("#24364f", 0.8, 0), "blue": ("#2f5f93", 0.8, 0), "teal": ("#2f7f7c", 0.8, 0),
+    "navy": ("#24364f", 0.8, 0), "blue": ("#2f5f93", 0.8, 0), "slateblue": ("#56708f", 0.8, 0),
     "sage": ("#7d9277", 0.85, 0), "forest": ("#33523f", 0.85, 0), "terracotta": ("#b9694a", 0.8, 0),
     "ochre": ("#c9a056", 0.8, 0), "rust": ("#9a4a2c", 0.8, 0), "plum": ("#6b5566", 0.8, 0),
     "blush": ("#d3a796", 0.85, 0), "cream": ("#e7dcc6", 0.8, 0), "sand": ("#c3ae8c", 0.85, 0),
@@ -33,16 +33,15 @@ PAINTS = {
 # slot, source model, diffuse key, arm/rough key, alpha key, size
 MODEL_SLOTS = [
     ("mid_century_lounge_chair", 0, 512), ("modern_arm_chair_01", 1, 512), ("modern_arm_chair_01", 0, 256),
-    ("coffee_table_round_01", 0, 256), ("modern_coffee_table_01", 0, 256), ("modern_coffee_table_02", 0, 256),
-    ("modern_coffee_table_02", 1, 256), ("side_table_01", 0, 256), ("metal_stool_02", 0, 256), ("Ottoman_01", 0, 256),
-    ("throw_pillows_01", 0, 256), ("outdoor_table_chair_set_01", 0, 512), ("outdoor_table_chair_set_01", 1, 256),
+    ("coffee_table_round_01", 0, 256), ("modern_coffee_table_01", 0, 256),
+    ("side_table_01", 0, 256), ("metal_stool_02", 0, 256), ("Ottoman_01", 0, 256),
+    ("outdoor_table_chair_set_01", 0, 512), ("outdoor_table_chair_set_01", 1, 256),
     ("steel_frame_shelves_03", 0, 512), ("steel_frame_shelves_03", 1, 256), ("wooden_display_shelves_01", 0, 512),
-    ("modern_wooden_cabinet", 0, 512), ("book_encyclopedia_set_01", 0, 512), ("book_encyclopedia_set_01", 1, 256),
-    ("ceramic_vase_01", 0, 256), ("wall_clock", 0, 256), ("binder_notebook", 0, 256), ("desk_lamp_arm_01", 0, 256),
-    ("potted_plant_02", 0, 256), ("potted_plant_02", 1, 512), ("potted_plant_04", 0, 512),
+    ("modern_wooden_cabinet", 0, 512),
+    ("wall_clock", 0, 256), ("desk_lamp_arm_01", 0, 256),
+    ("potted_plant_02", 0, 256), ("potted_plant_02", 1, 512),
     ("pachira_aquatica_01", 0, 256), ("pachira_aquatica_01", 1, 512), ("calathea_orbifolia_01", 0, 512),
-    ("fern_02", 0, 512), ("shrub_04", 0, 512), ("planter_box_02", 0, 256), ("industrial_microscope", 0, 512),
-    ("tool_cart", 0, 512), ("CoffeeCart_01", 0, 512), ("CoffeeCart_01", 1, 512), ("exterior_aircon_unit", 0, 512),
+    ("fern_02", 0, 512), ("shrub_04", 0, 512), ("industrial_microscope", 0, 512),
 ]
 ALPHA_KEYS = {
     ("potted_plant_02", 1): "leaves_alpha", ("pachira_aquatica_01", 1): "leaves_alpha",
@@ -51,7 +50,7 @@ ALPHA_KEYS = {
 # Tiling surfaces used on modelled furniture. One slot covers 1 m.
 SWATCHES = [
     ("oak", "oak_veneer_01", 512, (1.0, 0.94, 0.86)), ("walnut", "american_walnut_veneer", 512, (1.12, 0.78, 0.56)),
-    ("boucle", "poly_wool_herringbone", 512, (1.85, 1.76, 1.62)), ("felt", "poly_wool_herringbone", 512, (0.5, 0.82, 1.05)),
+    ("boucle", "poly_wool_herringbone", 512, (1.85, 1.76, 1.62)), ("felt", "poly_wool_herringbone", 512, (0.62, 0.74, 0.98)),
     ("leather", "brown_leather", 256, (1.0, 0.9, 0.8)), ("cast", "brushed_concrete", 256, (1.25, 1.24, 1.2)),
 ]
 
@@ -69,7 +68,7 @@ def screen_image(kind: int) -> Image.Image:
     rng = random.Random(40 + kind)
     image = Image.new("RGB", (1024, 576), ["#10161f", "#0e1b2c", "#f4f5f7", "#fbfbfa"][kind])
     draw = ImageDraw.Draw(image)
-    accents = ["#2962ff", "#00bfa5", "#ffb300", "#ff5252", "#8e9bb0"]
+    accents = ["#5b7fae", "#d6a84c", "#c8623f", "#a36d48", "#8e9bb0"]
     if kind == 0:
         draw.rectangle((0, 0, 170, 576), fill="#0b1018")
         for row in range(22):
@@ -100,7 +99,7 @@ def screen_image(kind: int) -> Image.Image:
             for line in range(5):
                 draw.rectangle((200 + i * 280, 290 + line * 32, 330 + i * 280 + rng.randint(0, 60), 302 + line * 32), fill="#aab3c0")
     else:
-        draw.rectangle((0, 0, 1024, 40), fill="#1d7a5f")
+        draw.rectangle((0, 0, 1024, 40), fill="#7a4f33")
         for row in range(17):
             for col in range(8):
                 x, y = 20 + col * 125, 62 + row * 30
