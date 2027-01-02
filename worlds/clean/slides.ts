@@ -187,7 +187,7 @@ function chartSlide(slide: ChartSlide, v: SlideView, view: View, palette: WorldC
     };
   }
 
-  const sideW = data ? Math.round(Math.min(slide.type === "table" ? 560 : 400, Math.max(240, areaW * (slide.type === "table" ? 0.42 : 0.28)))) : 0;
+  let sideW = data ? Math.round(Math.min(slide.type === "table" ? 560 : 400, Math.max(240, areaW * (slide.type === "table" ? 0.42 : 0.28)))) : 0;
   const beside = !!data && !m.narrow && !tableOnly;
   const isRace = slide.type === "bar-race";
   const raceW = isRace ? (m.narrow ? areaW : Math.min(320, areaW * 0.32)) : 0;
@@ -250,6 +250,18 @@ function chartSlide(slide: ChartSlide, v: SlideView, view: View, palette: WorldC
     if (beside) {
       const y = m.short ? area.top : top;
       place(card, area.right - sideW, y, sideW);
+      // Wide tables or wide system fonts get more room before the type shrinks.
+      const widest = Math.min(areaW * 0.45, Math.max(sideW, 480));
+      if (tooWide(card) && widest > sideW) {
+        const t = card.querySelector("table")!;
+        sideW = Math.min(widest, Math.ceil(sideW + t.getBoundingClientRect().width - (card.clientWidth - parseFloat(getComputedStyle(card).paddingLeft) * 2)) + 2);
+        place(card, area.right - sideW, y, sideW);
+        if (m.short && !isRace) {
+          head.style.width = `${Math.round(areaW - sideW - gap)}px`;
+          shrinkToFit(head, () => head.getBoundingClientRect().height <= headMax && head.scrollWidth <= head.clientWidth + 1, 0.5);
+          plot.top = rectOf(head).bottom + 12;
+        }
+      }
       fitCard(card, area.bottom - y);
       plot.right = area.right - sideW - gap * 1.5;
     } else {

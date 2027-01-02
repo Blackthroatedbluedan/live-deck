@@ -335,12 +335,12 @@ async function boot() {
       const t = flight + dt / GLIDE_MS;
       applyFlight(Math.min(1, t));
       if (t >= 1) land(false);
-      busy = true;
+      busy = t < 1 || current.grow < 1 || playing;
     } else {
       if (current.grow < 1) {
         current.grow = Math.min(1, current.grow + dt / GROW_MS);
         paint(current, 0, labelAlpha(current.grow));
-        busy = true;
+        busy = current.grow < 1;
       }
       const s = deck.slides[current.index]!;
       const race = current.view.chart?.race;
@@ -349,7 +349,7 @@ async function boot() {
         race.seek(race.at + (dt / s.durationMs) * end);
         if (race.at >= end) playing = false;
         syncRace(current);
-        busy = true;
+        busy = busy || playing;
       }
     }
     render();
