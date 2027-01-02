@@ -44,9 +44,9 @@ slides:
     subtitle: Invented units
     steps:
       - { label: Plan, value: 140, subtotal: true }
-      - { label: Energy, value: -26 }
+      - { label: Power, value: -26 }
       - { label: Events, value: 34 }
-      - { label: Repairs, value: -18 }
+      - { label: Rent, value: -18 }
       - { label: Actual, value: 0, subtotal: true }
 
   - type: line-area

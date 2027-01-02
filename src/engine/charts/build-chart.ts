@@ -682,7 +682,7 @@ export function buildChart3D(
             const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
             wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0);
             root.add(wl);
           } else attachCategoryLabel(mesh, st.label, CHART_D);
           prevX = x;
@@ -700,7 +700,7 @@ export function buildChart3D(
             const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
             wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0);
             root.add(wl);
           } else attachCategoryLabel(mesh, st.label, CHART_D);
         } else {
@@ -726,7 +726,7 @@ export function buildChart3D(
             const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
             wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0.72);
+            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0);
             root.add(wl);
           } else {
             const wl = make3dLabel(st.label, "category", 8);
