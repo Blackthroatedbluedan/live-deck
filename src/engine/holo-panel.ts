@@ -1,15 +1,17 @@
 import * as THREE from "three";
-import { CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
 import { easeOutQuart } from "./camera-fit.js";
 
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _scale = new THREE.Vector3();
+const _screen = new THREE.Matrix4();
+/** CSS measures y downwards. */
+const FLIP_Y = new THREE.Matrix4().makeScale(1, -1, 1);
 
 export class HoloSlidePanel {
   readonly element: HTMLDivElement;
   readonly inner: HTMLDivElement;
-  readonly object: CSS3DObject;
+  readonly object = new THREE.Object3D();
 
   constructor() {
     this.element = document.createElement("div");
@@ -17,7 +19,6 @@ export class HoloSlidePanel {
     this.inner = document.createElement("div");
     this.inner.className = "holo-panel-inner";
     this.element.appendChild(this.inner);
-    this.object = new CSS3DObject(this.element);
     this.object.rotation.order = "YXZ";
   }
 
@@ -27,29 +28,46 @@ export class HoloSlidePanel {
     return { ...this.panelCss };
   }
 
-  /** Fit panel box to HTML content within width / height clamps. */
+  /** Sizes the panel to its content. Content taller than `maxHeight` makes a taller panel, never clipped text. */
   fitContent(maxWidth: number, minHeight: number, maxHeight: number) {
     const compact = this.element.classList.contains("holo-compact-landscape");
-    let targetW = maxWidth;
-    let targetMax = maxHeight;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      this.element.style.width = `${targetW}px`;
+    const framePad = compact ? 2 : 4;
+    let best = { width: maxWidth, height: Infinity };
+    for (const width of [maxWidth, Math.round(maxWidth * 1.12), Math.round(maxWidth * 1.25)]) {
+      this.element.style.width = `${width}px`;
       this.element.style.height = "auto";
       this.inner.style.width = "100%";
       this.inner.style.height = "auto";
-      const innerH = this.inner.scrollHeight;
-      const borderPad = compact ? 4 : 6;
-      const height = Math.min(targetMax, Math.max(minHeight, innerH + borderPad));
-      if (!compact || innerH + borderPad <= targetMax + 1 || attempt === 4) {
-        this.element.style.height = `${height}px`;
-        this.panelCss = { width: targetW, height };
-        return this.panelCss;
-      }
-      targetW = Math.round(targetW * 0.94);
-      targetMax = Math.round(targetMax * 0.97);
+      const height = Math.max(minHeight, this.inner.scrollHeight + framePad);
+      if (height < best.height) best = { width, height };
+      if (height <= maxHeight) break;
     }
-    this.panelCss = { width: maxWidth, height: minHeight };
+    this.element.style.width = `${best.width}px`;
+    this.element.style.height = `${best.height}px`;
+    this.panelCss = best;
     return this.panelCss;
+  }
+
+  /**
+   * Places the panel with one matrix from panel pixels to screen pixels. WebKit loses or misplaces
+   * panels drawn through nested CSS 3D elements.
+   */
+  project(camera: THREE.PerspectiveCamera, width: number, height: number) {
+    this.object.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    _screen
+      .makeScale(width / 2, -height / 2, 1)
+      .setPosition(width / 2, height / 2, 0)
+      .multiply(camera.projectionMatrix)
+      .multiply(camera.matrixWorldInverse)
+      .multiply(this.object.matrixWorld)
+      .multiply(FLIP_Y);
+    const m = _screen.elements;
+    const depth = m[15]!;
+    this.element.style.visibility = depth > camera.near ? "" : "hidden";
+    if (depth <= camera.near) return;
+    const [xx, xy, xw, yx, yy, yw, px, py] = [m[0], m[1], m[3], m[4], m[5], m[7], m[12], m[13]].map((v) => v! / depth);
+    this.element.style.transform = `matrix3d(${xx},${xy},0,${xw},${yx},${yy},0,${yw},0,0,1,0,${px},${py},0,1) translate(-50%,-50%)`;
   }
 
   setWorldScale(scale: number) {
@@ -82,7 +100,6 @@ export class HoloSlidePanel {
   setReveal(flightProgress: number, flying: boolean, reducedMotion: boolean) {
     if (reducedMotion) {
       this.element.style.opacity = "1";
-      this.element.style.transform = "none";
       return;
     }
     if (flying && flightProgress < 0.7) {

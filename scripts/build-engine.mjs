@@ -23,16 +23,18 @@ await esbuild.build({
   legalComments: "none",
 });
 
-// Golf textures live in their own script so only golf decks carry them (see src/build-html.ts).
-await esbuild.build({
-  entryPoints: [path.join(root, "worlds", "golf", "asset-bundle.ts")],
-  bundle: true,
-  format: "iife",
-  outfile: path.join(engineDir, "world-golf.js"),
-  minify: true,
-  target: ["es2020"],
-  loader: { ".jpg": "dataurl", ".png": "dataurl", ".hdr": "dataurl", ".bin": "dataurl" },
-});
+// World assets live in their own scripts so only decks set in that world carry them (see src/build-html.ts).
+for (const world of ["golf", "office"]) {
+  await esbuild.build({
+    entryPoints: [path.join(root, "worlds", world, "asset-bundle.ts")],
+    bundle: true,
+    format: "iife",
+    outfile: path.join(engineDir, `world-${world}.js`),
+    minify: true,
+    target: ["es2020"],
+    loader: { ".jpg": "dataurl", ".png": "dataurl", ".webp": "dataurl", ".hdr": "dataurl", ".bin": "dataurl" },
+  });
+}
 
 await esbuild.build({
   entryPoints: [path.join(root, "src", "build-html.ts")],

@@ -4,7 +4,6 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
-import { CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Deck } from "../schema/deck.js";
 import { buildSegmentFlight, sampleSegmentFlight } from "../engine/camera-flight.js";
@@ -36,6 +35,7 @@ import {
   chartHudVisible,
   departingChartAlpha,
   syncChartHostsForFlight,
+  wideShotHudProgress,
 } from "../engine/charts/chart-flight.js";
 import {
   chartFitCorners,
@@ -43,6 +43,18 @@ import {
   computeChartCameraForContent,
 } from "../engine/charts/chart-camera.js";
 import { chartHudLayoutFor, chartHudMargins, largeLaptopPieActive } from "../engine/charts/chart-hud-layout.js";
+import { collisions, panelOverflow, textLines, type NamedRect } from "../engine/layout-issues.js";
+import {
+  fitChartToScreen,
+  freeChartRect,
+  hudChips,
+  placeRoomPanel,
+  roomChartFit,
+  roomFrameRect,
+  roomFramesChart,
+  roomPanelScale,
+  roomPanelSize,
+} from "../engine/room-layout.js";
 import { renderChartHudLayers } from "../engine/charts/chart-hud.js";
 import {
   projectedCoverage,
@@ -120,6 +132,8 @@ export interface LiveDeckApi {
     ok: boolean;
   };
   measureChartGrassColorSeparation: () => { ok: boolean; worst: number; minRequired: number };
+  /** Text, bars and HUD that cover each other, run out of their panel or sit behind a wall. Empty when all is clear. */
+  measureLayoutIssues: () => string[];
   measureRendererStats: () => { drawCalls: number; triangles: number };
   measureFrameFps: (sampleMs?: number) => Promise<number>;
   setFlightScrubPaused: (paused: boolean) => void;
@@ -215,11 +229,17 @@ async function boot() {
   let fromPose: CameraPose | null = null;
   let toPose: CameraPose | null = null;
   let flightMode: TransitionKind = "fly";
-  const FLY_DURATION_MS = 2100;
   const rendering = worldMod.rendering ?? {};
+  const FLY_DURATION_MS = rendering.flyDurationMs ?? 2100;
+  /** Charts stand in the world's own scenery instead of on the engine's stage. */
+  const openStage = deck.meta.world === "golf" || rendering.openStage === true;
+  const roomView = worldMod.roomView?.bind(worldMod);
+  document.body.classList.toggle("room-view", roomView !== undefined);
+  for (const [name, value] of Object.entries(worldMod.theme ?? {})) document.documentElement.style.setProperty(name, value);
   document.body.classList.toggle("outlined-labels", rendering.outlinedLabels === true);
   const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
   const camForward = new THREE.Vector3();
+  const _labelMountPosition = new THREE.Vector3();
 
   const layoutManager = new LayoutManager();
   layoutManager.setMargins({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -233,8 +253,6 @@ async function boot() {
   renderer.toneMappingExposure = rendering.exposure ?? 1.15;
   await worldMod.load?.(renderer);
 
-  const cssRenderer = new CSS3DRenderer();
-  cssRenderer.domElement.className = "css3d-layer";
   const labelRenderer = new CSS2DRenderer();
   labelRenderer.domElement.className = "chart-2d-layer";
     labelRenderer.domElement.style.pointerEvents = "none";
@@ -242,26 +260,27 @@ async function boot() {
   labelRenderer.domElement.style.inset = "0";
 
   canvasHost.appendChild(renderer.domElement);
-  cssHost.appendChild(cssRenderer.domElement);
   canvasHost.appendChild(labelRenderer.domElement);
 
   const scene = new THREE.Scene();
-  const cssScene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, rendering.cameraFar ?? 500);
   const chartStopMask = deck.slides.map((s) => isChartSlide(s));
   const stops = worldMod.build(scene, deck.slides.length, {
     seed: hashSeed(deck.meta.title),
     chartStopMask,
+    slideTypes: deck.slides.map((s) => s.type),
   });
   const chartHosts = stops.map((stop) => {
     const host = new ChartHost();
     if (stop.chartMount) host.attach(stop.chartMount);
     return host;
   });
+  const chartHomes = stops.map((stop) => stop.chartMount?.position.clone() ?? new THREE.Vector3());
   let lastRaceLabelRefresh = 0;
 
   const holo = new HoloSlidePanel();
-  cssScene.add(holo.object);
+  cssHost.appendChild(holo.element);
+  const renderPanelLayer = () => holo.project(camera, window.innerWidth, window.innerHeight);
 
   const usePostFx = rendering.postFx ?? true;
   const composer = usePostFx ? new EffectComposer(renderer) : null;
@@ -289,6 +308,10 @@ async function boot() {
       return { pose: poses[index] ?? currentPose, worldScale: worldScales[index] ?? 0.008 };
     }
     const slide = deck.slides[index];
+    if (roomView && slide) {
+      const pose = roomView(stop, vp, slide.type);
+      return { pose, worldScale: roomPanelScale(pose.fov, vp.height) };
+    }
     if (slide && isChartSlide(slide) && stop.chartMount) {
       return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
     }
@@ -303,12 +326,17 @@ async function boot() {
     const h = window.innerHeight;
     const shortWide = h < 460 && w > h * 1.05;
     holo.element.classList.toggle("holo-compact-landscape", shortWide);
+    if (roomView) {
+      const size = roomPanelSize(w, h);
+      return holo.fitContent(size.width, size.minHeight, Infinity);
+    }
     const maxW = getPanelWidthMax(w, h);
     const limits = getPanelHeightLimits(w, h);
     return holo.fitContent(maxW, limits.min, limits.max);
   }
 
   function applyChartMountScale(_vp: ReturnType<typeof getViewportInfo>) {
+    if (roomView) return;
     for (const stop of stops) {
       stop.chartMount?.scale.setScalar(0.48);
     }
@@ -325,7 +353,11 @@ async function boot() {
     for (let i = 0; i < stops.length; i++) {
       const stop = stops[i]!;
       const slide = deck.slides[i]!;
-      if (isChartSlide(slide) && stop.chartMount) {
+      if (roomView) {
+        const view = cameraForStop(i);
+        worldScales.push(view.worldScale);
+        poses.push(view.pose);
+      } else if (isChartSlide(slide) && stop.chartMount) {
         const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
         worldScales.push(s);
         poses.push(pose);
@@ -338,6 +370,92 @@ async function boot() {
     }
     const activeScale = worldScales[slideIndex] ?? worldScales[worldScales.length - 1] ?? 0.008;
     holo.setWorldScale(activeScale);
+  }
+
+  const _panelCamera = new THREE.PerspectiveCamera();
+
+  /** Turns the text panel to the viewer. In a room view it hangs where the landed camera will see it, then stays with the camera. */
+  function orientPanel(mount: THREE.Object3D, progress: number, inFlight: boolean) {
+    const landing = poses[slideIndex];
+    if (!roomView || !landing) {
+      holo.updateOrientation(camera, mount, progress, inFlight);
+      return;
+    }
+    let viewer = camera;
+    if (inFlight) {
+      viewer = _panelCamera.copy(camera);
+      applyCameraPose(viewer, landing);
+    }
+    placeRoomPanel(holo.object, viewer, holo.getPanelCssPx(), window.innerWidth, window.innerHeight);
+  }
+
+  /** Every line of text a chart draws in the scene. */
+  const CHART_TEXT = ".chart-3d-label";
+
+  /** Keeps the camera where the room looks right and fits the chart to the free part of the screen. */
+  function fitChartInRoom(index: number) {
+    const stop = stops[index];
+    const mount = stop?.chartMount;
+    const root = chartHosts[index]?.getRoot();
+    if (!roomView || !stop || !mount || !root) return;
+    const { pose, worldScale } = cameraForStop(index);
+    poses[index] = pose;
+    worldScales[index] = worldScale;
+    applyCameraPose(camera, pose);
+    camera.updateMatrixWorld();
+    settleChartForLayout(index, { layoutMeasure: true });
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const points: THREE.Vector3[] = [];
+    const fit = roomChartFit(deck.slides[index]!.type, width, height);
+    const framed = !fit.flat && roomFramesChart(width, height);
+    const home = chartHomes[index]!.clone();
+    if (framed) home.z += worldMod.framedChartAdvance ?? 0;
+    const extent = fitChartToScreen({
+      mount,
+      home,
+      camera,
+      width,
+      height,
+      free: freeChartRect(chartHudEl, width, height, fit),
+      fit,
+      vertices: () => {
+        collectBarWorldVerts(root, points);
+        return points;
+      },
+      withLabels: (bounds) => {
+        labelRenderer.render(scene, camera);
+        return unionDomLabelBounds(bounds, { width, height }, CHART_TEXT);
+      },
+    });
+    if (!extent) return;
+    if (framed) {
+      const frame = roomFrameRect(extent);
+      const back = Math.min(...points.map((p) => p.z));
+      worldMod.chartFramed?.(stop, (gap) => {
+        // A plane parallel to the picture, just behind the chart, so the frame shows as a true rectangle.
+        const forward = camera.getWorldDirection(new THREE.Vector3());
+        const distance = (back - gap - camera.position.z) / forward.z;
+        const at = (x: number, y: number) => {
+          const ray = new THREE.Vector3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
+          return ray.multiplyScalar(distance / ray.dot(forward)).add(camera.position);
+        };
+        const a = at(frame.left, frame.top);
+        const b = at(frame.right, frame.bottom);
+        const size = b.clone().sub(a).applyQuaternion(camera.quaternion.clone().invert());
+        return { centre: a.lerp(b, 0.5), quaternion: camera.quaternion.clone(), width: size.x, height: -size.y };
+      });
+      return;
+    }
+    worldMod.chartPlaced?.(stop, (z) => {
+      const box = new THREE.Box2();
+      for (const [x, y] of [[extent.left, extent.top], [extent.right, extent.bottom]] as const) {
+        const ray = new THREE.Vector3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
+        ray.multiplyScalar((z - camera.position.z) / ray.z).add(camera.position);
+        box.expandByPoint(new THREE.Vector2(ray.x, ray.y));
+      }
+      return box;
+    });
   }
 
   const clock = new THREE.Clock();
@@ -403,7 +521,7 @@ async function boot() {
     };
   }
 
-  function trimGolfChartStageFloor(root: THREE.Group) {
+  function trimChartStageFloor(root: THREE.Group) {
     const stage = root.getObjectByName("chart-stage");
     if (!stage) return;
     stage.traverse((o) => {
@@ -416,6 +534,10 @@ async function boot() {
     });
   }
 
+  function chartAccent(index: number): number {
+    return stops[index]?.accent ?? worldMod.chartPalette?.accent ?? 0x6ee7ff;
+  }
+
   function ensureChartBuilt(index: number) {
     const slide = deck.slides[index]!;
     const stop = stops[index];
@@ -424,7 +546,7 @@ async function boot() {
     if (!host.getRoot()) {
       host.setSlide(
         slide,
-        stop.accent ?? worldMod.chartPalette?.accent ?? 0x6ee7ff,
+        chartAccent(index),
         testMode || reducedMotion,
         {
           width: window.innerWidth,
@@ -438,7 +560,7 @@ async function boot() {
           }),
       );
       const root = host.getRoot();
-      if (root && deck.meta.world === "golf") trimGolfChartStageFloor(root);
+      if (root && openStage) trimChartStageFloor(root);
       if (root && renderer.shadowMap.enabled) {
         root.traverse((o) => {
           if (o instanceof THREE.Mesh && o.userData.chartBar) o.castShadow = true;
@@ -503,7 +625,7 @@ async function boot() {
     flightFrom = from;
     flightTo = to;
     flightMode = resolveTransition(deck, from, to);
-    if (reducedMotion) flightMode = "fly";
+    if (reducedMotion || rendering.flyDurationMs) flightMode = "fly";
     recomputePoses();
     fromPose = clonePose(currentPose);
     bakeChartPoseForStop(to);
@@ -526,6 +648,10 @@ async function boot() {
   function settleChartCamera() {
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
+    if (roomView) {
+      fitChartInRoom(slideIndex);
+      return;
+    }
     const shortWide =
       window.innerHeight < 460 &&
       window.innerWidth > window.innerHeight * 1.05;
@@ -564,7 +690,7 @@ async function boot() {
       updateSlideDom();
       holo.element.style.opacity = "1";
       holo.setReveal(1, false, reducedMotion || testMode);
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     }
   }
 
@@ -576,7 +702,6 @@ async function boot() {
       : adaptivePixelRatio(w, window.devicePixelRatio);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
-    cssRenderer.setSize(w, h);
     labelRenderer.setSize(w, h);
     renderer.domElement.style.width = `${w}px`;
     renderer.domElement.style.height = `${h}px`;
@@ -756,7 +881,7 @@ async function boot() {
       slideIndex,
       departingSlideIndex,
       flying(),
-      flightProgress,
+      rendering.flyDurationMs ? wideShotHudProgress(flightProgress) : flightProgress,
       deck.slides,
       testMode,
     );
@@ -817,7 +942,7 @@ async function boot() {
       currentPose = clonePose(pose);
       tickChartHostsForFrame(1_000_000);
       renderWebGL();
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
       labelRenderer.render(scene, camera);
       return;
     }
@@ -829,7 +954,7 @@ async function boot() {
     tickChartHostsForFrame(1_000_000);
     scene.updateMatrixWorld(true);
     renderWebGL();
-    cssRenderer.render(cssScene, camera);
+    renderPanelLayer();
     labelRenderer.render(scene, camera);
   }
 
@@ -852,6 +977,15 @@ async function boot() {
     host.setFade(alpha);
   }
 
+  function chartLabelAlpha(index: number): number {
+    const mount = stops[index]?.chartMount;
+    const final = poses[index];
+    if (!mount || !final) return 1;
+    const reach = final.position.distanceTo(mount.getWorldPosition(_labelMountPosition));
+    const now = camera.position.distanceTo(_labelMountPosition);
+    return 1 - THREE.MathUtils.smoothstep(now, reach * 1.25, reach * 1.9);
+  }
+
   function syncChartsForSlide() {
     const preserve: number[] = [];
     if (stackedDeparting) preserve.push(stackedDeparting.index);
@@ -867,6 +1001,7 @@ async function boot() {
       reducedMotion: reducedMotion || testMode,
       ensureChartBuilt,
       preserveHostIndices: preserve,
+      labelAlpha: rendering.flyDurationMs ? chartLabelAlpha : undefined,
     });
     applyStackedDepartingChart();
   }
@@ -917,7 +1052,7 @@ async function boot() {
       slideIndex,
       departingSlideIndex,
       flying(),
-      flightProgress,
+      rendering.flyDurationMs ? wideShotHudProgress(flightProgress) : flightProgress,
       deck.slides,
       testMode,
     );
@@ -925,7 +1060,7 @@ async function boot() {
     chartHudEl.classList.toggle("visible", showHud);
     chartHudEl.style.opacity = "1";
     if (showHud) {
-      chartHudEl.innerHTML = renderChartHudLayers(layers, deck.slides, (i) =>
+      chartHudEl.innerHTML = renderChartHudLayers(layers, deck.slides, chartAccent, worldMod.chartPalette, (i) =>
         chartHosts[i]?.getRaceState(),
       );
     } else {
@@ -948,7 +1083,7 @@ async function boot() {
       holo.element.style.opacity = "0";
       holo.element.style.pointerEvents = "none";
       holo.setHtml("");
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     } else {
       holo.element.style.display = "";
       holo.element.style.pointerEvents = "";
@@ -956,7 +1091,7 @@ async function boot() {
         holo.element.style.opacity = "1";
       }
       holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     }
     hud.textContent = `${slideIndex + 1} / ${deck.slides.length}`;
     progress.style.width = `${((slideIndex + 1) / deck.slides.length) * 100}%`;
@@ -978,10 +1113,10 @@ async function boot() {
         applyStopCamera(slideIndex, idleTimeMs);
         const mount = stops[slideIndex]?.panelMount;
         if (mount) {
-          holo.updateOrientation(camera, mount, flightProgress, flying());
+          orientPanel(mount, flightProgress, flying());
           holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
         }
-        cssRenderer.render(cssScene, camera);
+        renderPanelLayer();
       }
       measureDom();
     });
@@ -1119,6 +1254,10 @@ async function boot() {
     }
     const chartRoot = chartHosts[slideIndex]?.getRoot();
     if (!chartRoot) return null;
+    if (roomView) {
+      const points: THREE.Vector3[] = [];
+      return collectBarWorldVerts(chartRoot, points) ? projectPointsBounds(points, camera, { width: vw, height: vh }) : null;
+    }
     const mount = stops[slideIndex]?.chartMount;
     const corners = mount ? chartFitCorners(mount, chartRoot) : [];
     return corners.length ? projectPointsBounds(corners, camera, { width: vw, height: vh }) : null;
@@ -1357,7 +1496,23 @@ async function boot() {
     const stop = stops[slideIndex];
     if (!stop?.chartMount) return true;
     scene.updateMatrixWorld(true);
-    _chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld);
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (roomView && root) return barCentres(root).every(sightClear);
+    return sightClear(_chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld));
+  }
+
+  function barCentres(root: THREE.Object3D): THREE.Vector3[] {
+    const centres: THREE.Vector3[] = [];
+    root.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar || o.userData.excludeBounds) return;
+      centres.push(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+    });
+    return centres;
+  }
+
+  /** True when no ground or tree stands between the camera and the point. */
+  function sightClear(point: THREE.Vector3): boolean {
+    _chartRayCenter.copy(point);
     _chartRayDir.copy(_chartRayCenter).sub(camera.position);
     const dist = _chartRayDir.length();
     if (dist < 0.4) return true;
@@ -1366,7 +1521,7 @@ async function boot() {
     _terrainRaycaster.far = dist - 0.2;
     const hits = _terrainRaycaster.intersectObjects(scene.children, true);
     for (const h of hits) {
-      if (h.object.userData.golfTerrain || h.object.userData.golfTree) return false;
+      if (h.object.userData.golfTerrain || h.object.userData.golfTree || h.object.userData.chartFloor) return false;
     }
     return true;
   }
@@ -1514,9 +1669,9 @@ async function boot() {
     }
   }
 
-  /** Golf bar/waterfall/etc.: dolly in only until mesh width ≥ 55% (never zoom out). */
+  /** Open-stage bar/waterfall/etc.: dolly in only until mesh width ≥ 55% (never zoom out). */
   function refineGolfNonPieChartDollyIn() {
-    if (deck.meta.world !== "golf") return;
+    if (!openStage) return;
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide) || slide.type === "pie") return;
     const vw = window.innerWidth;
@@ -1559,7 +1714,7 @@ async function boot() {
   function highestTerrainUnder(chartRoot: THREE.Object3D): number {
     const terrain: THREE.Object3D[] = [];
     scene.traverse((o) => {
-      if (o.userData.golfTerrain) terrain.push(o);
+      if (o.userData.golfTerrain || o.userData.chartFloor) terrain.push(o);
     });
     const footprint = new THREE.Box3();
     chartRoot.traverse((o) => {
@@ -1574,7 +1729,8 @@ async function boot() {
       for (let j = 0; j <= steps; j++) {
         _chartRayCenter.set(
           THREE.MathUtils.lerp(footprint.min.x, footprint.max.x, i / steps),
-          50,
+          // Start at the chart, so floors above it in a building do not count as ground.
+          rendering.openStage ? footprint.min.y + 1 : 50,
           THREE.MathUtils.lerp(footprint.min.z, footprint.max.z, j / steps),
         );
         _terrainRaycaster.set(_chartRayCenter, _chartRayDir);
@@ -1609,7 +1765,7 @@ async function boot() {
   function measureGolfChartMeshGroundClearance() {
     const root = chartHosts[slideIndex]?.getRoot();
     const stop = stops[slideIndex];
-    if (deck.meta.world !== "golf" || !root || !stop?.chartStop) {
+    if (!openStage || !root || !stop?.chartStop) {
       return { minMeshWorldY: Infinity, referenceY: GOLF_CHART_DISC_TOP_Y, ok: true };
     }
     scene.updateMatrixWorld(true);
@@ -1819,7 +1975,7 @@ async function boot() {
         frameTopOk =
           screen.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
-      } else if (deck.meta.world === "golf") {
+      } else if (openStage) {
         frameTopOk =
           edgeVert.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
@@ -1866,7 +2022,7 @@ async function boot() {
           : 0.22;
     const chartWidthFrac = chartWidthGateFrac();
     const terrainOcclusionOk =
-      deck.meta.world === "golf" ? chartTerrainOcclusionOk() : true;
+      openStage ? chartTerrainOcclusionOk() : true;
     const pieRingGateOk =
       piePhoneQa && chartWidthFrac >= 0.45 && chartWidthFrac <= 0.505;
     const areaGateOk =
@@ -1951,6 +2107,96 @@ async function boot() {
     };
   }
 
+  /** Screen boxes of the chart's bars, one per mesh. */
+  function barRects(root: THREE.Object3D): NamedRect[] {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const rects: NamedRect[] = [];
+    const points: THREE.Vector3[] = [];
+    root.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar || o.userData.excludeBounds) return;
+      const pos = o.geometry.getAttribute("position");
+      points.length = 0;
+      for (let i = 0; i < pos.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+      rects.push({ name: "a bar", rect: projectPointsBounds(points, camera, viewport) });
+    });
+    return rects;
+  }
+
+  /** True when the cut edge of a floor or ceiling covers part of the chart or its text. */
+  function floorEdgeCrosses(area: ReturnType<typeof projectBoxBounds>): boolean {
+    const edges: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (o.userData.floorEdge) edges.push(o);
+    });
+    const steps = 8;
+    _terrainRaycaster.far = Infinity;
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps; j++) {
+        const x = THREE.MathUtils.lerp(area.left, area.right, i / steps) / window.innerWidth;
+        const y = THREE.MathUtils.lerp(area.top, area.bottom, j / steps) / window.innerHeight;
+        _terrainRaycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), camera);
+        if (_terrainRaycaster.intersectObjects(edges, false).length) return true;
+      }
+    }
+    return false;
+  }
+
+  function measureLayoutIssues(): string[] {
+    const slide = deck.slides[slideIndex]!;
+    const chips = hudChips();
+    if (!isChartSlide(slide)) {
+      const panel: NamedRect = { name: "the text panel", rect: holo.element.getBoundingClientRect() };
+      return [...panelOverflow(holo.element), ...collisions([panel], chips)];
+    }
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!root) return ["the chart is missing"];
+    settleChartForLayout(slideIndex, { layoutMeasure: true });
+    scene.updateMatrixWorld(true);
+    labelRenderer.render(scene, camera);
+    const boxes = [...chartHudEl.querySelectorAll<HTMLElement>(".chart-race-period, .chart-race-progress, .chart-race-replay, .chart-side-panel")]
+      .map((el): NamedRect => ({ name: `.${el.className}`, rect: el.getBoundingClientRect() }));
+    // The headline paints nothing but its text.
+    const headline = [...chartHudEl.querySelectorAll(".chart-hero")].flatMap(textLines);
+    const blocks = [...headline, ...boxes];
+    const shown = [...document.querySelectorAll<HTMLElement>(CHART_TEXT)].filter((el) => el.checkVisibility());
+    const text = (els: HTMLElement[]) => els.flatMap((el) => textLines(el));
+    const labels = text(shown);
+    const bars = barRects(root);
+    const issues = [
+      ...collisions(blocks, chips),
+      ...collisions(labels, chips),
+      ...collisions(bars, chips),
+      ...collisions(labels, blocks),
+      ...collisions(bars, blocks),
+      ...collisions(headline, boxes),
+      ...boxes.flatMap((box, i) => collisions([box], boxes.slice(i + 1))),
+      ...[...chartHudEl.querySelectorAll<HTMLElement>(".chart-side-panel")].flatMap(panelOverflow),
+    ];
+    // Race names stand on their bars, and pie labels hang over the corners of a round ring's box.
+    if (slide.type === "bar" || slide.type === "waterfall" || slide.type === "funnel" || slide.type === "line-area") {
+      issues.push(...collisions(text(shown.filter((el) => el.classList.contains("chart-3d-label-category"))), bars));
+    }
+    if (roomFramesChart(window.innerWidth, window.innerHeight)) {
+      scene.traverse((o) => {
+        if (o.userData.chartBoard !== slideIndex) return;
+        const viewport = { width: window.innerWidth, height: window.innerHeight };
+        const corners: THREE.Vector3[] = [];
+        o.traverse((part) => {
+          if (!(part instanceof THREE.Mesh)) return;
+          const pos = part.geometry.getAttribute("position");
+          for (let i = 0; i < pos.count; i++) corners.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(part.matrixWorld));
+        });
+        const board: NamedRect = { name: "the chart's frame", rect: projectPointsBounds(corners, camera, viewport) };
+        const { left, top, right, bottom } = board.rect;
+        if (left < 0 || top < 0 || right > viewport.width || bottom > viewport.height) issues.push(`${board.name} runs off the screen`);
+        issues.push(...collisions([board], [...chips, ...blocks]));
+      });
+    }
+    const area = chartCompositeScreenBounds();
+    if (area && floorEdgeCrosses(area)) issues.push("the edge of a floor crosses the chart");
+    return [...new Set(issues)];
+  }
+
   type MeasureReportExt = MeasureReport & {
     holoOcclusionOk?: boolean;
   };
@@ -1967,9 +2213,9 @@ async function boot() {
     const onChart = isChartSlide(slide);
     const mount = stops[slideIndex]?.panelMount;
     if (mount && !onChart) {
-      holo.updateOrientation(camera, mount, flightProgress, flightProgress < 1);
+      orientPanel(mount, flightProgress, flightProgress < 1);
       holo.setReveal(flightProgress, flightProgress < 1, reducedMotion || testMode);
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     }
     if (onChart) {
       settleChartForLayout(slideIndex, { layoutMeasure: true });
@@ -2021,7 +2267,7 @@ async function boot() {
     registerPanelLayoutRects();
     const m = layoutManager.measure(pw, ph, null);
     const innerOverflow =
-      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4;
+      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4 || (!flying() && panelOverflow(holo.element).length > 0);
 
     return {
       slideId: slideId(slide, slideIndex),
@@ -2067,8 +2313,8 @@ async function boot() {
         applyStopCamera(slideIndex);
         if (!isChartSlide(deck.slides[slideIndex]!)) {
           const mount = stops[slideIndex]?.panelMount;
-          if (mount) holo.updateOrientation(camera, mount, 1, false);
-          cssRenderer.render(cssScene, camera);
+          if (mount) orientPanel(mount, 1, false);
+          renderPanelLayer();
         }
       }
       // Framing the chart takes time; leave it out of the flight's first step.
@@ -2131,6 +2377,7 @@ async function boot() {
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
     measureGolfChartMeshGroundClearance: () => measureGolfChartMeshGroundClearance(),
     measureChartGrassColorSeparation,
+    measureLayoutIssues,
     measureRendererStats,
     measureFrameFps,
     setFlightScrubPaused(paused: boolean) {
@@ -2244,7 +2491,7 @@ async function boot() {
     const mount = stops[slideIndex]?.panelMount;
     const onChartFrame = isChartSlide(deck.slides[slideIndex]!);
     if (mount && !onChartFrame) {
-      holo.updateOrientation(camera, mount, flightProgress, flying());
+      orientPanel(mount, flightProgress, flying());
       if (!flying()) {
         holo.element.style.opacity = "1";
         holo.setReveal(1, false, reducedMotion || testMode);
@@ -2265,7 +2512,7 @@ async function boot() {
     }
 
     renderWebGL();
-    cssRenderer.render(cssScene, camera);
+    renderPanelLayer();
     labelRenderer.setSize(window.innerWidth, window.innerHeight);
     labelRenderer.render(scene, camera);
   }

@@ -8,7 +8,7 @@ const _forward = new THREE.Vector3();
 
 export interface PanelCameraResult {
   pose: CameraPose;
-  /** CSS3D scale: world units per CSS pixel. */
+  /** Panel scale: world units per CSS pixel. */
   worldScale: number;
 }
 

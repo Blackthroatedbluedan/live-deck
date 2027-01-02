@@ -1,0 +1,105 @@
+meta:
+  title: Halden Tower demo
+  subtitle: One building, nine floors, invented numbers
+  world: office
+
+slides:
+  - type: title
+    id: lobby
+    title: Welcome to Halden Tower
+    subtitle: A year in one building. Every name and figure is invented.
+    badge: GROUND FLOOR
+
+  - type: bullets
+    id: agenda
+    title: What each floor will show
+    bullets:
+      - How teams used their space this year
+      - Where the running budget went
+      - Which neighbourhood clubs grew fastest
+
+  - type: bar
+    id: desk-demand
+    title: Desk demand by quarter
+    subtitle: Change in booked desks, hundreds
+    variant: grouped
+    categories: [Spring, Summer, Autumn]
+    series:
+      - { name: Studio, values: [3.2, 1.4, 4.1] }
+      - { name: Lab, values: [2.1, -1.2, 2.8] }
+
+  - type: pie
+    id: floor-space
+    title: How the floor space is used
+    donut: true
+    slices:
+      - { label: Desks, value: 36 }
+      - { label: Meeting, value: 24 }
+      - { label: Labs, value: 22 }
+      - { label: Social, value: 18 }
+
+  - type: waterfall
+    id: running-budget
+    title: Running budget bridge
+    subtitle: Invented units
+    steps:
+      - { label: Plan, value: 140, subtotal: true }
+      - { label: Power, value: -26 }
+      - { label: Events, value: 34 }
+      - { label: Rent, value: -18 }
+      - { label: Actual, value: 0, subtotal: true }
+
+  - type: line-area
+    id: visitors
+    title: Open lab visitors
+    subtitle: Hundreds per month
+    labels: [Jan, Mar, May, Jul, Sep, Nov]
+    series:
+      - { name: Members, values: [12, 18, 24, 22, 31, 38] }
+      - { name: Guests, values: [6, 9, 11, 16, 15, 21] }
+
+  - type: funnel
+    id: event-funnel
+    title: From invitation to regular
+    stages:
+      - { label: Invited, value: 960 }
+      - { label: Visited, value: 610 }
+      - { label: Joined, value: 340 }
+      - { label: Regular, value: 190 }
+
+  - type: bar-race
+    id: club-race
+    title: Fastest growing clubs
+    subtitle: Members, invented
+    durationMs: 16000
+    autoplay: true
+    frames:
+      - time: Spring
+        entries:
+          - { label: Rowing, value: 34 }
+          - { label: Chess, value: 30 }
+          - { label: Pottery, value: 26 }
+          - { label: Choir, value: 22 }
+      - time: Summer
+        entries:
+          - { label: Rowing, value: 46 }
+          - { label: Pottery, value: 41 }
+          - { label: Chess, value: 36 }
+          - { label: Choir, value: 31 }
+      - time: Autumn
+        entries:
+          - { label: Pottery, value: 58 }
+          - { label: Rowing, value: 52 }
+          - { label: Choir, value: 47 }
+          - { label: Chess, value: 42 }
+      - time: Winter
+        entries:
+          - { label: Pottery, value: 71 }
+          - { label: Choir, value: 63 }
+          - { label: Rowing, value: 57 }
+          - { label: Chess, value: 48 }
+
+  - type: closing
+    id: rooftop
+    title: Thanks for riding to the top
+    subtitle: Swap in your own YAML and the tower refits itself.

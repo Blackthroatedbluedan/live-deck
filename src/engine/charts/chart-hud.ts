@@ -1,7 +1,10 @@
+import { Color } from "three";
 import type { Slide } from "../../schema/deck.js";
 import type { ChartSlide } from "../../schema/chart-slides.js";
 import { isChartSlide } from "../../schema/chart-slides.js";
 import { formatNumberFromValues } from "./chart-number-format.js";
+import type { WorldChartPalette } from "./chart-palette.js";
+import { colorAt } from "./theme.js";
 
 function esc(s: string): string {
   return s
@@ -53,13 +56,14 @@ export function chartHeroValue(slide: ChartSlide): string {
   }
 }
 
-function sidePanelHtml(slide: ChartSlide): string {
+function sidePanelHtml(slide: ChartSlide, accent: number, palette?: WorldChartPalette): string {
   if (slide.type === "bar") {
     const rows = slide.series
-      .map((s) => {
+      .map((s, i) => {
+        const swatch = new Color(colorAt(i, s.color, accent, palette)).getHexString();
         const total = s.values.reduce((a, v) => a + v, 0);
         const formatted = formatNumberFromValues(total, s.values);
-        return `<tr><td>${esc(s.name)}</td><td>${formatted}</td></tr>`;
+        return `<tr><td><span class="chart-swatch" style="background:#${swatch}"></span>${esc(s.name)}</td><td>${formatted}</td></tr>`;
       })
       .join("");
     return `<table class="chart-side-table"><thead><tr><th>Series</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -92,13 +96,15 @@ export interface BarRaceHudState {
 
 export function renderChartHud(
   slide: ChartSlide,
+  accent: number,
+  palette?: WorldChartPalette,
   race?: BarRaceHudState,
 ): string {
   if (!isChartSlide(slide)) return "";
   const hero = chartHeroValue(slide);
   const title = slide.title ?? slide.type;
   const sub = slide.subtitle ?? "";
-  const side = sidePanelHtml(slide);
+  const side = sidePanelHtml(slide, accent, palette);
 
   const parts: string[] = [];
   parts.push('<div class="chart-hud-inner">');
@@ -132,6 +138,8 @@ export function renderChartHud(
 export function renderChartHudLayers(
   layers: { index: number; alpha: number }[],
   slides: Slide[],
+  accentFor: (index: number) => number,
+  palette: WorldChartPalette | undefined,
   raceForIndex: (index: number) => BarRaceHudState | undefined,
 ): string {
   if (!layers.length) return "";
@@ -142,7 +150,7 @@ export function renderChartHudLayers(
     parts.push(
       `<div class="chart-hud-layer" style="opacity:${layer.alpha.toFixed(3)}">`,
     );
-    parts.push(renderChartHud(slide, raceForIndex(layer.index)));
+    parts.push(renderChartHud(slide, accentFor(layer.index), palette, raceForIndex(layer.index)));
     parts.push("</div>");
   }
   parts.push("</div>");

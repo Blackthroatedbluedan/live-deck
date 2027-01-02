@@ -65,6 +65,10 @@ export interface WorldRendering {
   outlinedLabels?: boolean;
   /** Fit laptop pies so the ring spans 45-50% of the width, as on phones. */
   largeLaptopPie?: boolean;
+  /** Charts stand in the world's scenery: no engine stage floor, and floors marked `userData.chartFloor` count as ground. */
+  openStage?: boolean;
+  /** Length of a flight between stops. Setting it also replaces the warp hop with the world's own flight. */
+  flyDurationMs?: number;
 }
 
 /** Adjusts the text-panel camera for one stop. */
@@ -81,6 +85,13 @@ export interface PanelView {
  * Swappable world module: lays out N stops, provides decor/lighting,
  * and computes camera poses that frame each stop for any aspect ratio.
  */
+export interface ChartFrame {
+  centre: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  width: number;
+  height: number;
+}
+
 export interface WorldModule {
   readonly id: string;
   readonly displayName: string;
@@ -91,18 +102,39 @@ export interface WorldModule {
 
   readonly rendering?: WorldRendering;
 
+  /** CSS custom properties that recolour text panels, buttons and the progress bar. */
+  readonly theme?: Readonly<Record<`--${string}`, string>>;
+
   /** Load textures and set up the renderer. Resolves before `build` and the first frame. */
   load?(renderer: THREE.WebGLRenderer): Promise<void>;
 
   build(
     scene: THREE.Scene,
     stopCount: number,
-    options?: { seed?: number; chartStopMask?: boolean[] },
+    options?: { seed?: number; chartStopMask?: boolean[]; slideTypes?: string[] },
   ): WorldStop[];
 
   tick?(elapsed: number, stops: WorldStop[], ctx: WorldTickContext): void;
 
   getCameraPose(stop: WorldStop, viewport: ViewportInfo): CameraPose;
+
+  /**
+   * Fixed viewpoint for a stop. With this, the engine leaves the camera there and instead sizes and places
+   * the chart or text panel to fit the part of the screen that the HUD leaves free.
+   */
+  roomView?(stop: WorldStop, viewport: ViewportInfo, slideType: string): CameraPose;
+
+  /** Called with the chart's extent, text included, on the world plane at depth `z`. Only with `roomView`. */
+  chartPlaced?(stop: WorldStop, extentAt: (z: number) => THREE.Box2): void;
+
+  /** How far towards the viewer a chart stands when the engine frames it, in metres. */
+  readonly framedChartAdvance?: number;
+
+  /**
+   * Used instead of `chartPlaced` where the chart fills the screen. Gives the outside of the frame on a plane
+   * that faces the camera, `gap` metres behind the chart.
+   */
+  chartFramed?(stop: WorldStop, frameAt: (gap: number) => ChartFrame): void;
 
   /** Optional low-level fairway-style path between stops (timing still from main). */
   buildSegmentFlight?(

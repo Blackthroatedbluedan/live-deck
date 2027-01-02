@@ -34,12 +34,13 @@ slides:
 
   - type: pie
     id: pie
-    title: Meeting mix
+    title: Where the week goes
     donut: true
     slices:
-      - { label: Focus, value: 45 }
-      - { label: Sync, value: 30 }
-      - { label: Review, value: 25 }
+      - { label: Desks, value: 36 }
+      - { label: Meetings, value: 24 }
+      - { label: Reviews, value: 22 }
+      - { label: Social, value: 18 }
 
   - type: closing
     id: close

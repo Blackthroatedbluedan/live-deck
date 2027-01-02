@@ -7,6 +7,8 @@ export interface WorldChartPalette {
   materialStyle?: "emissive" | "matte";
   /** Thick white pie leader lines that start on top of each slice, for bright backgrounds. */
   boldPieLeaders?: boolean;
+  /** Puts bar categories under the lowest bar and funnel labels outside the widest stage, and names all of six short line-chart steps. */
+  clearLabels?: boolean;
   waterfall?: {
     up: number;
     down: number;
@@ -47,6 +49,22 @@ export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
     subtotal: 0x1a3a6b,
     connector: 0x4dd0e1,
     close: 0x1a3a6b,
+  },
+};
+
+/** Slate blue, brass, brick, cream and walnut, after the office tower's furnishings. */
+export const OFFICE_CHART_PALETTE: WorldChartPalette = {
+  series: [0x6a80a8, 0xdca43f, 0xc4583a, 0xeadbbd, 0x9c6a48],
+  accent: 0xdca43f,
+  materialStyle: "matte",
+  boldPieLeaders: true,
+  clearLabels: true,
+  waterfall: {
+    up: 0x6a80a8,
+    down: 0xc4583a,
+    subtotal: 0xa9744f,
+    connector: 0xd8c7a6,
+    close: 0xa9744f,
   },
 };
 

@@ -90,7 +90,7 @@ export class ChartHost {
     if (this.mount) this.mount.visible = visible && this.built !== null;
   }
 
-  setFade(alpha: number) {
+  setFade(alpha: number, labelAlpha = alpha) {
     const a = Math.max(0, Math.min(1, alpha));
     this.lastFade = a;
     if (!this.built?.root) return;
@@ -104,7 +104,7 @@ export class ChartHost {
         }
       }
       if (o instanceof CSS2DObject) {
-        o.element.style.opacity = String(a);
+        o.element.style.opacity = String(Math.max(0, Math.min(1, labelAlpha)));
       }
     });
   }

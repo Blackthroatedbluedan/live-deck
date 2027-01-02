@@ -6,8 +6,21 @@ on:
   pull_request:
 
 jobs:
-  test:
+  # WebGL renders in software here, so the browser tests run side by side.
+  browser:
+    name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - test:decks -- 1/4
+          - test:decks -- 2/4
+          - test:decks -- 3/4
+          - test:decks -- 4/4
+          - test:demos
+          - test:worlds
+          - test:gallery
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,5 +30,13 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      - run: npx playwright install chromium --with-deps
-      - run: npm test
+      - run: npm run build:examples
+      - run: npx playwright install chromium webkit --with-deps
+      - run: npm run ${{ matrix.suite }}
+
+  test:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.browser.result }}" = success
