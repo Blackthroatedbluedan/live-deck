@@ -35,6 +35,16 @@ await esbuild.build({
 });
 
 await esbuild.build({
+  entryPoints: [path.join(root, "worlds", "assembly", "asset-bundle.ts")],
+  bundle: true,
+  format: "iife",
+  outfile: path.join(engineDir, "world-assembly.js"),
+  minify: true,
+  target: ["es2020"],
+  loader: { ".jpg": "dataurl", ".png": "dataurl", ".hdr": "dataurl", ".bin": "dataurl" },
+});
+
+await esbuild.build({
   entryPoints: [path.join(root, "src", "build-html.ts")],
   bundle: true,
   platform: "node",

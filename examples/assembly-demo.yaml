@@ -1,0 +1,103 @@
+meta:
+  title: Brightforge Line Tour
+  subtitle: Fictional factory telemetry, one station per slide
+  world: assembly
+
+slides:
+  - type: title
+    id: intro
+    title: Brightforge Line Tour
+    subtitle: One shift on a made-up drive assembly line
+    badge: PLANT 7 · LINE 2
+
+  - type: bullets
+    id: agenda
+    title: Shift overview
+    fragment: false
+    bullets:
+      - Cycle time and downtime at each cell
+      - Output and throughput through the shift
+      - Yield from raw lots to dispatch
+
+  - type: bar
+    id: bar-grouped
+    title: Cycle time by cell
+    variant: grouped
+    categories: [Pick, Place, QC]
+    series:
+      - { name: AM, values: [42, 38, 28] }
+      - { name: PM, values: [39, 35, 26] }
+
+  - type: pie
+    id: pie-mix
+    title: Downtime mix
+    donut: true
+    slices:
+      - { label: Changeover, value: 32 }
+      - { label: Sensor, value: 24 }
+      - { label: Belt, value: 18 }
+      - { label: Other, value: 26 }
+
+  - type: waterfall
+    id: waterfall-shift
+    title: Shift output bridge
+    steps:
+      - { label: Open WIP, value: 100, subtotal: true }
+      - { label: Built, value: 52 }
+      - { label: Rework, value: -11 }
+      - { label: Scrap, value: -8 }
+      - { label: Close WIP, value: 0, subtotal: true }
+
+  - type: line-area
+    id: line-throughput
+    title: Hourly throughput
+    fill: true
+    labels: [H1, H2, H3, H4, H5, H6]
+    series:
+      - { name: Units, values: [88, 94, 91, 102, 97, 108] }
+
+  - type: funnel
+    id: funnel-yield
+    title: Lot yield funnel
+    stages:
+      - { label: Raw lots, value: 500 }
+      - { label: Kitted, value: 410 }
+      - { label: Tested, value: 352 }
+      - { label: Shipped, value: 318 }
+
+  - type: bar-race
+    id: station-race
+    title: Units built by cell
+    subtitle: Invented counts over four batches
+    durationMs: 8000
+    autoplay: true
+    frames:
+      - time: Batch 1
+        entries:
+          - { label: Cell A, value: 40 }
+          - { label: Cell B, value: 36 }
+          - { label: Cell C, value: 32 }
+          - { label: Cell D, value: 28 }
+      - time: Batch 2
+        entries:
+          - { label: Cell A, value: 46 }
+          - { label: Cell B, value: 44 }
+          - { label: Cell C, value: 39 }
+          - { label: Cell D, value: 33 }
+      - time: Batch 3
+        entries:
+          - { label: Cell B, value: 54 }
+          - { label: Cell A, value: 51 }
+          - { label: Cell C, value: 47 }
+          - { label: Cell D, value: 41 }
+      - time: Batch 4
+        entries:
+          - { label: Cell B, value: 61 }
+          - { label: Cell A, value: 58 }
+          - { label: Cell C, value: 52 }
+          - { label: Cell D, value: 45 }
+
+  - type: closing
+    id: close
+    title: Line clear
+    subtitle: Every number on this tour is invented

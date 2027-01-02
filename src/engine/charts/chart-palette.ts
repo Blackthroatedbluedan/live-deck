@@ -50,6 +50,22 @@ export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
   },
 };
 
+/** Factory floor: safety yellow, steel blue, signal orange, graphite and off-white on a dark station display. */
+export const ASSEMBLY_LINE_CHART_PALETTE: WorldChartPalette = {
+  series: [0xffc20e, 0x4a6fb0, 0xff6a1a, 0x6f757e, 0xf1ede3],
+  accent: 0xffc20e,
+  materialStyle: "matte",
+  boldPieLeaders: true,
+  grassBackground: 0x1f242c,
+  waterfall: {
+    up: 0x4a6fb0,
+    down: 0xff6a1a,
+    subtotal: 0x6f757e,
+    connector: 0xf1ede3,
+    close: 0xffc20e,
+  },
+};
+
 export function resolveChartPalette(palette?: WorldChartPalette): WorldChartPalette {
   if (!palette) return DEFAULT_CHART_PALETTE;
   const wf = { ...DEFAULT_CHART_PALETTE.waterfall!, ...palette.waterfall };
