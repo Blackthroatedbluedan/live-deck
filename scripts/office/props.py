@@ -179,6 +179,14 @@ def round_table(kit, r, h, top="white", leg="black"):
     )
 
 
+def drum_table(kit, r, h, top="oak", base="walnut"):
+    """Low table on one solid drum, with no thin legs."""
+    return join(
+        kit.cylinder(r, 0.05, top, z=h - 0.05, seg=40, bevel=0.012),
+        kit.cylinder(r * 0.66, h - 0.05, base, seg=40, top=r * 0.72),
+    )
+
+
 def pendant(kit, drop, paint="black", r=0.19):
     """Dome lamp hanging `drop` below z = 0."""
     return join(

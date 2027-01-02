@@ -229,6 +229,13 @@ export const officeWorld: WorldModule = {
     office?.tower.placeBoard(stop.index, extentAt);
   },
 
+  // Near the cut, where floor and ceiling leave room for a frame that fills the screen.
+  framedChartAdvance: 1.1,
+
+  chartFramed(stop, frameAt) {
+    office?.tower.frameBoard(stop.index, frameAt(0.12));
+  },
+
   dispose() {
     office = null;
     assets = null;

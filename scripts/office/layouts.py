@@ -195,7 +195,6 @@ def boardroom(kit, shell, clear, slab):
     parts.append(kit.slab(table, 0.05, "walnut", 0.69, 0.012).moved(0, 2.45, 0))
     for x in (-1.6, 1.6):
         parts.append(kit.box(0.5, 0.62, 0.69, "graphite", 0.02, 2).moved(x, 2.45, 0))
-    parts.append(kit.box(2.6, 0.12, 0.004, "black", z=0.741).moved(0, 2.45, 0))
     chair = props.task_chair(kit, "leather", "leather", "steel")
     for i in range(4):
         x = -1.95 + i * 1.3
@@ -361,13 +360,17 @@ def library(kit, shell, clear, slab):
             parts.append(props.pendant(kit, 1.6, "forest", 0.26).moved(side * 7.1 if y < 5 else side * 7.8, y, clear))
     parts.append(props.sofa(kit, 2.5, "leather", 3, "black").moved(0, 7.0, 0))
     parts.append(props.round_rug(kit, 2.0, "plum").moved(0, 2.6, 0))
-    parts.append(kit.model("coffee_table_round_01", 1200).moved(0, 2.5, 0.014))
+    parts.append(props.drum_table(kit, 0.55, 0.36).moved(0, 2.5, 0.014))
+    parts.append(props.book_stack(kit, rng, 3).moved(0.08, 2.46, 0.374, 15))
     return parts
 
 
 def ops(kit, shell, clear, slab):
     rng = random.Random(8)
     parts = frame(kit, shell, clear, slab, "darkcarpet", core="darkpanel", ceiling="darksoffit") + strips(kit, clear, xs=(-8.9, 8.9), ys=(2.6, 6.2, 10.2), paint="glowcool")
+    # Warm strips under the ceiling. Their uplight is baked in rooms.py.
+    parts += strips(kit, clear, xs=(-4.9, 4.9), ys=(3.0, 8.6))
+    parts.append(framed(props.linear_light(kit, 4.0, False)).moved(0, 8.6, clear - 0.62))
     chair = props.task_chair(kit, "graphite", "graphite")
     # Two arcs of consoles facing the wall display.
     for radius, count, y0 in ((6.6, 4, 7.4),):

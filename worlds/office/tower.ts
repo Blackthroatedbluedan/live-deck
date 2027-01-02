@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { WorldTickContext } from "../types.js";
+import type { ChartFrame, WorldTickContext } from "../types.js";
 import type { OfficeAssets, RoomData, RoomName, SurfaceData } from "./asset-store.js";
 import { PaneBuilder } from "./glass.js";
 import { createFurnitureMaterials, createSurfaceMaterial, exposeInterior, surfaceTileSize } from "./materials.js";
@@ -23,6 +23,8 @@ export interface Tower {
   top: number;
   /** Sizes the glass board on a stop's floor to the chart in front of it. */
   placeBoard(stop: number, extentAt: (z: number) => THREE.Box2): void;
+  /** Fits the whole board, frame included, into a given rectangle. */
+  frameBoard(stop: number, frame: ChartFrame): void;
   update(ctx: WorldTickContext): void;
 }
 
@@ -56,6 +58,7 @@ function roomKit(name: RoomName, assets: OfficeAssets): RoomKit {
 interface Board {
   group: THREE.Group;
   place(extent: THREE.Box2): void;
+  frame(frame: ChartFrame): void;
   show(amount: number): void;
 }
 
@@ -70,24 +73,33 @@ function createBoard(): Board {
   const brass = new THREE.MeshStandardMaterial({ color: 0xc79a4b, roughness: 0.35, metalness: 0.85, transparent: true });
   const bars = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), brass));
   group.add(glass, ...bars);
+  const rail = 0.035;
+  const size = (width: number, height: number) => {
+    glass.scale.set(width, height, 1);
+    bars.forEach((bar, i) => {
+      const side = i % 2 === 0 ? 1 : -1;
+      if (i < 2) {
+        bar.scale.set(width + rail, rail, rail);
+        bar.position.set(0, (side * height) / 2, 0);
+      } else {
+        bar.scale.set(rail, height + rail, rail);
+        bar.position.set((side * width) / 2, 0, 0);
+      }
+    });
+  };
   return {
     group,
     place(extent) {
       const centre = extent.getCenter(new THREE.Vector2());
-      const size = extent.getSize(new THREE.Vector2()).addScalar(BOARD_MARGIN * 2);
-      const rail = 0.035;
+      const inner = extent.getSize(new THREE.Vector2()).addScalar(BOARD_MARGIN * 2);
       group.position.set(centre.x, centre.y, BOARD_Z);
-      glass.scale.set(size.x, size.y, 1);
-      bars.forEach((bar, i) => {
-        const side = i % 2 === 0 ? 1 : -1;
-        if (i < 2) {
-          bar.scale.set(size.x + rail, rail, rail);
-          bar.position.set(0, (side * size.y) / 2, 0);
-        } else {
-          bar.scale.set(rail, size.y + rail, rail);
-          bar.position.set((side * size.x) / 2, 0, 0);
-        }
-      });
+      group.quaternion.identity();
+      size(inner.x, inner.y);
+    },
+    frame({ centre, quaternion, width, height }) {
+      group.position.copy(centre);
+      group.quaternion.copy(quaternion);
+      size(width - rail, height - rail);
     },
     show(amount) {
       group.visible = amount > 0.01;
@@ -130,7 +142,10 @@ export function createTower(levels: readonly Level[], boardStops: readonly boole
     }
     storey.add(...near, ...far);
     const board = level.stop !== undefined && boardStops[level.stop] ? createBoard() : undefined;
-    if (board) group.add(board.group);
+    if (board) {
+      board.group.userData.chartBoard = level.stop;
+      group.add(board.group);
+    }
 
     for (const pane of data.glass) panes.add(pane.map(([x, y, z]) => corner(x!, y! + level.y, z!)), 1);
     if (level.room !== "roof") {
@@ -164,6 +179,9 @@ export function createTower(levels: readonly Level[], boardStops: readonly boole
     top: roof.y,
     placeBoard(stop, extentAt) {
       floors.find(({ level }) => level.stop === stop)?.board?.place(extentAt(BOARD_Z));
+    },
+    frameBoard(stop, frame) {
+      floors.find(({ level }) => level.stop === stop)?.board?.frame(frame);
     },
     update({ cameraPosition: camera, activeIndex, flying, flightProgress }) {
       if (activeIndex !== active) {

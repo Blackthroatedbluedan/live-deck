@@ -26,11 +26,25 @@ SUN_STRENGTH = 3.3
 ALBEDO = {
     "terrazzo": (0.72, 0.7, 0.67), "stone": (0.55, 0.53, 0.5), "carpet": (0.33, 0.34, 0.35), "darkcarpet": (0.1, 0.13, 0.18),
     "walnutfloor": (0.2, 0.11, 0.06), "oakfloor": (0.42, 0.28, 0.17), "parquet": (0.33, 0.2, 0.11), "concretefloor": (0.42, 0.41, 0.39),
-    "epoxy": (0.66, 0.68, 0.69), "plaster": (0.78, 0.76, 0.72), "soffit": (0.72, 0.71, 0.68), "darksoffit": (0.16, 0.17, 0.19),
+    "epoxy": (0.66, 0.68, 0.69), "plaster": (0.78, 0.76, 0.72), "soffit": (0.72, 0.71, 0.68), "darksoffit": (0.5, 0.48, 0.45),
     "darkpanel": (0.09, 0.1, 0.12), "clay": (0.36, 0.16, 0.09), "brickwarm": (0.45, 0.2, 0.12), "section": (0.6, 0.59, 0.56),
     "edge": (0.62, 0.62, 0.6), "pavers": (0.45, 0.43, 0.4), "deck": (0.3, 0.19, 0.11),
 }
 GLOW_STRENGTH = {"lobby": 26.0, "ops": 22.0, "roof": 5.0}
+# Watts of indirect light thrown up at the ceiling, spread over a grid of unseen lamps.
+UPLIGHT = {"ops": 260.0}
+
+
+def add_uplights(scene, watts, clear):
+    spots = [(x, y) for x in (-7.5, -4.5, -1.5, 1.5, 4.5, 7.5) for y in (1.5, 4.5, 8.6)]
+    for x, y in spots:
+        lamp = bpy.data.objects.new("uplight", bpy.data.lights.new("uplight", "AREA"))
+        lamp.data.shape, lamp.data.size, lamp.data.size_y = "RECTANGLE", 2.4, 2.4
+        lamp.data.energy = watts / len(spots)
+        lamp.data.color = (1.0, 0.9, 0.76)
+        lamp.location = (x, y, clear - 1.3)
+        lamp.rotation_euler = (math.pi, 0, 0)
+        scene.collection.objects.link(lamp)
 
 
 def reset(work):
@@ -224,6 +238,9 @@ def build_room(name, work, preview):
     if name != "roof":
         top = np.array([[[-10, 0, clear + SLAB], [10, 0, clear + SLAB], [10, 14, clear + SLAB]], [[-10, 0, clear + SLAB], [10, 14, clear + SLAB], [-10, 14, clear + SLAB]]], float)
         mesh_object(scene, "above", top, materials=[diffuse_material("above", (0.5, 0.5, 0.5))])
+
+    if name in UPLIGHT:
+        add_uplights(scene, UPLIGHT[name], clear)
 
     if preview:
         render_preview(scene, name, work, clear)

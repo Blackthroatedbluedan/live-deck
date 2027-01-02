@@ -85,6 +85,13 @@ export interface PanelView {
  * Swappable world module: lays out N stops, provides decor/lighting,
  * and computes camera poses that frame each stop for any aspect ratio.
  */
+export interface ChartFrame {
+  centre: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  width: number;
+  height: number;
+}
+
 export interface WorldModule {
   readonly id: string;
   readonly displayName: string;
@@ -119,6 +126,15 @@ export interface WorldModule {
 
   /** Called with the chart's extent, text included, on the world plane at depth `z`. Only with `roomView`. */
   chartPlaced?(stop: WorldStop, extentAt: (z: number) => THREE.Box2): void;
+
+  /** How far towards the viewer a chart stands when the engine frames it, in metres. */
+  readonly framedChartAdvance?: number;
+
+  /**
+   * Used instead of `chartPlaced` where the chart fills the screen. Gives the outside of the frame on a plane
+   * that faces the camera, `gap` metres behind the chart.
+   */
+  chartFramed?(stop: WorldStop, frameAt: (gap: number) => ChartFrame): void;
 
   /** Optional low-level fairway-style path between stops (timing still from main). */
   buildSegmentFlight?(

@@ -87,7 +87,7 @@ const SURFACES: Record<string, SurfaceSpec> = {
   epoxy: { size: 1, color: 0xaaa7a0, roughness: 0.22 },
   plaster: { size: 1, color: 0xf0ebe2, roughness: 0.9 },
   soffit: { tile: "concrete", size: 4.2, color: 0xe9e5dc, roughness: 0.9 },
-  darksoffit: { tile: "concrete", size: 4.2, color: 0x6a717c, roughness: 0.9 },
+  darksoffit: { tile: "concrete", size: 4.2, color: 0xa89f93, roughness: 0.9 },
   darkpanel: { size: 1, color: 0x3a4250, roughness: 0.5 },
   clay: { size: 1, color: 0xa9674a, roughness: 0.85 },
   brickwarm: { tile: "brick", size: 2.2, color: 0xf3d9cc, roughness: 0.92 },

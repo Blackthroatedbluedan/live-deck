@@ -50,6 +50,8 @@ import {
   hudChips,
   placeRoomPanel,
   roomChartFit,
+  roomFrameRect,
+  roomFramesChart,
   roomPanelScale,
   roomPanelSize,
 } from "../engine/room-layout.js";
@@ -406,9 +408,12 @@ async function boot() {
     const height = window.innerHeight;
     const points: THREE.Vector3[] = [];
     const fit = roomChartFit(deck.slides[index]!.type, width, height);
+    const framed = !fit.flat && roomFramesChart(width, height);
+    const home = chartHomes[index]!.clone();
+    if (framed) home.z += worldMod.framedChartAdvance ?? 0;
     const extent = fitChartToScreen({
       mount,
-      home: chartHomes[index]!,
+      home,
       camera,
       width,
       height,
@@ -424,6 +429,24 @@ async function boot() {
       },
     });
     if (!extent) return;
+    if (framed) {
+      const frame = roomFrameRect(extent);
+      const back = Math.min(...points.map((p) => p.z));
+      worldMod.chartFramed?.(stop, (gap) => {
+        // A plane parallel to the picture, just behind the chart, so the frame shows as a true rectangle.
+        const forward = camera.getWorldDirection(new THREE.Vector3());
+        const distance = (back - gap - camera.position.z) / forward.z;
+        const at = (x: number, y: number) => {
+          const ray = new THREE.Vector3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
+          return ray.multiplyScalar(distance / ray.dot(forward)).add(camera.position);
+        };
+        const a = at(frame.left, frame.top);
+        const b = at(frame.right, frame.bottom);
+        const size = b.clone().sub(a).applyQuaternion(camera.quaternion.clone().invert());
+        return { centre: a.lerp(b, 0.5), quaternion: camera.quaternion.clone(), width: size.x, height: -size.y };
+      });
+      return;
+    }
     worldMod.chartPlaced?.(stop, (z) => {
       const box = new THREE.Box2();
       for (const [x, y] of [[extent.left, extent.top], [extent.right, extent.bottom]] as const) {
@@ -2152,6 +2175,22 @@ async function boot() {
     // Race names stand on their bars, and pie labels hang over the corners of a round ring's box.
     if (slide.type === "bar" || slide.type === "waterfall" || slide.type === "funnel" || slide.type === "line-area") {
       issues.push(...collisions(text(shown.filter((el) => el.classList.contains("chart-3d-label-category"))), bars));
+    }
+    if (roomFramesChart(window.innerWidth, window.innerHeight)) {
+      scene.traverse((o) => {
+        if (o.userData.chartBoard !== slideIndex) return;
+        const viewport = { width: window.innerWidth, height: window.innerHeight };
+        const corners: THREE.Vector3[] = [];
+        o.traverse((part) => {
+          if (!(part instanceof THREE.Mesh)) return;
+          const pos = part.geometry.getAttribute("position");
+          for (let i = 0; i < pos.count; i++) corners.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(part.matrixWorld));
+        });
+        const board: NamedRect = { name: "the chart's frame", rect: projectPointsBounds(corners, camera, viewport) };
+        const { left, top, right, bottom } = board.rect;
+        if (left < 0 || top < 0 || right > viewport.width || bottom > viewport.height) issues.push(`${board.name} runs off the screen`);
+        issues.push(...collisions([board], [...chips, ...blocks]));
+      });
     }
     const area = chartCompositeScreenBounds();
     if (area && floorEdgeCrosses(area)) issues.push("the edge of a floor crosses the chart");

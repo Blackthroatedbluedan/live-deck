@@ -27,6 +27,7 @@ import {
   tagNumericAxisIndex,
 } from "./chart-scene.js";
 import { formatNumberFromValues } from "./chart-number-format.js";
+import { isShortWideViewport } from "../viewport.js";
 
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
@@ -820,7 +821,10 @@ export function buildChart3D(
       const depth = CHART_D * 1.15;
       const widthScale = narrow ? 0.52 : 0.64;
       const gutterX = narrow ? 0 : CHART_W * 0.4 + 0.52;
-      const clearX = (CHART_W * widthScale) / 2 + 0.4;
+      // A phone on its side is short of width, so labels hug the front of the funnel there.
+      const hug = chartPal.clearLabels === true && viewport !== undefined && isShortWideViewport(viewport.width, viewport.height);
+      const clearX = (CHART_W * widthScale) / 2 + (hug ? 0.14 : 0.4);
+      const labelZ = hug ? -depth / 2 : depth / 2 + 0.22;
       slide.stages.forEach((st, i) => {
         const nextVal = slide.stages[i + 1]?.value ?? st.value * 0.68;
         const topW = (st.value / max) * CHART_W * widthScale;
@@ -844,7 +848,7 @@ export function buildChart3D(
         val.position.set(
           chartPal.clearLabels ? -clearX : narrow ? chartXSpan01(0.76, xInset) : -gutterX,
           centerY,
-          depth / 2 + 0.22,
+          labelZ,
         );
         root.add(val);
         const lb = make3dLabel(st.label, "category", 8);
@@ -853,7 +857,7 @@ export function buildChart3D(
         lb.position.set(
           chartPal.clearLabels ? clearX : narrow ? chartXSpan01(0.24, xInset) : gutterX,
           centerY,
-          depth / 2 + 0.22,
+          labelZ,
         );
         root.add(lb);
         yTop -= segH + gap;

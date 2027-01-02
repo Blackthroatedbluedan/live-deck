@@ -97,6 +97,11 @@ export function placeRoomPanel(
   object.scale.setScalar(scale);
 }
 
+/** Pixels from the chart to the outside of its frame on a phone held sideways. */
+const FRAME_PAD = 9;
+/** Pixels between that frame and the text beside it. */
+const FRAME_GAP = 14;
+
 /** The part of the screen that the headline, race clock, side table and HUD chips leave free. */
 export function freeChartRect(hud: HTMLElement, width: number, height: number, fit: RoomChartFit): ScreenRect {
   const screen = roomScreen(width, height);
@@ -106,15 +111,27 @@ export function freeChartRect(hud: HTMLElement, width: number, height: number, f
   for (const el of hud.querySelectorAll<HTMLElement>(".chart-hero, .chart-race-ui, .chart-side-panel")) {
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) continue;
-    // A ring needs the width that a short headline leaves unused in its column.
-    const right = fit.flat ? Math.max(...textLines(el).map((line) => line.rect.right)) : rect.right;
-    if (screen === "landscape") free.left = Math.max(free.left, right + 14);
+    // A short headline leaves width unused in its column, which the chart may take.
+    const right = el.classList.contains("chart-hero") ? Math.max(...textLines(el).map((line) => line.rect.right)) : rect.right;
+    if (screen === "landscape") free.left = Math.max(free.left, right + FRAME_GAP);
     // A block in the corner beside the chart takes none of its height.
     else if (rect.left > (width * (1 + fit.maxWidth)) / 2 + 14) continue;
     else if (rect.top > height / 2) free.bottom = Math.min(free.bottom, rect.top - 14);
     else free.top = Math.max(free.top, rect.bottom + 14);
   }
-  return free;
+  if (screen !== "landscape" || fit.flat) return free;
+  // Here the chart fills the screen, so it has to leave room for its own frame.
+  return { left: free.left + FRAME_PAD, top: free.top + FRAME_PAD, right: free.right - FRAME_PAD, bottom: free.bottom - FRAME_PAD };
+}
+
+/** Whether the engine lays out the frame around a chart. Elsewhere the world chooses its own margin. */
+export function roomFramesChart(width: number, height: number): boolean {
+  return roomScreen(width, height) === "landscape";
+}
+
+/** Outside of the frame around a chart. */
+export function roomFrameRect(chart: ScreenRect): ScreenRect {
+  return { left: chart.left - FRAME_PAD, top: chart.top - FRAME_PAD, right: chart.right + FRAME_PAD, bottom: chart.bottom + FRAME_PAD };
 }
 
 export interface RoomChartFit {
@@ -208,5 +225,8 @@ export function fitChartToScreen(ctx: RoomChartContext): ScreenBounds | null {
     const x = Math.min(scale.x * Math.max(wide, 0.2), y / low);
     scale.set(x, Math.min(y, x * high));
   }
-  return all;
+  if (fit.flat) return all;
+  mount.scale.set(scale.x, scale.y, scale.x);
+  mount.updateWorldMatrix(true, true);
+  return ctx.withLabels(projectPointsBounds(ctx.vertices(), camera, pixels));
 }
