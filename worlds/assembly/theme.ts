@@ -11,6 +11,7 @@ export const ASSEMBLY_CSS = `
   --cat: 19px;
   --val: 21px;
   --chip: 2px 8px;
+  --img: 300px;
 }
 #canvas-host::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
@@ -46,7 +47,10 @@ export const ASSEMBLY_CSS = `
 .holo-panel-outer .slide-quote blockquote { font-size: 22px; }
 .holo-panel-outer .slide-kpi .kpi-value { color: var(--accent); text-shadow: none; }
 .holo-panel-outer .kpi-delta { color: #ff9a52; }
-.holo-panel-outer .slide-image img { border: 0; }
+/* A fixed box, because the panel is measured before a lazy image has loaded. */
+.holo-panel-outer .slide-image figure { margin: 12px 0 0; }
+.holo-panel-outer .slide-image img { display: block; width: 100%; height: var(--img); max-height: none; object-fit: contain; border: 0; }
+.holo-panel-outer .slide-image figcaption { font-size: 15px; color: var(--muted); margin-top: 8px; }
 .holo-panel-outer .btn { background: var(--accent); color: #1d2026; font-size: 15px; border-radius: 5px; }
 
 #progress { height: 4px; background: var(--accent); }
@@ -111,7 +115,7 @@ export const ASSEMBLY_CSS = `
 .chart-2d-layer .race-label.race-out { background: rgba(26, 30, 37, 0.86); padding: var(--chip); text-shadow: none; }
 
 @media (max-aspect-ratio: 17/20) {
-  :root { --cat: 14px; --val: 14px; --chip: 1px 4px; }
+  :root { --cat: 14px; --val: 14px; --chip: 1px 4px; --img: 160px; }
   .holo-panel-outer .holo-panel-inner { padding: 20px 20px 20px 26px; }
   .holo-panel-outer .slide h1 { font-size: 30px; }
   .holo-panel-outer .slide h2 { font-size: 23px; }
@@ -137,7 +141,8 @@ export const ASSEMBLY_CSS = `
 }
 
 @media (max-height: 459px) and (min-aspect-ratio: 21/20) {
-  :root { --cat: 16px; --val: 16px; --chip: 1px 5px; }
+  :root { --cat: 16px; --val: 16px; --chip: 1px 5px; --img: 140px; }
+  .holo-panel-outer .slide-image figcaption { font-size: 13px; }
   .holo-panel-outer .holo-panel-inner { padding: 16px 20px 16px 26px; }
   .holo-panel-outer .slide h1 { font-size: 26px; }
   .holo-panel-outer .slide h2 { font-size: 21px; }
