@@ -12,7 +12,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 const [work, output] = process.argv.slice(2);
 /** Largest shift of a surface that the version seen from inside the room may have, as a share of the room's width. */
-const NEAR_ERROR = 0.0004;
+const NEAR_ERROR = 0.0005;
 const FAR_ERROR = 0.02;
 const FAR_SHARE = 0.16;
 const FAR_LEAVES = 0.34;

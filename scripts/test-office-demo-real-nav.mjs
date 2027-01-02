@@ -113,7 +113,7 @@ const viewports = [
 ];
 
 const failures = [];
-const size = fs.statSync(html).size / 1024 / 1024;
+const size = fs.statSync(html).size / 1e6;
 if (size > MAX_FILE_MB) failures.push(`office-demo.html is ${size.toFixed(1)} MB (max ${MAX_FILE_MB})`);
 
 const browser = await chromium.launch({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader"] });
