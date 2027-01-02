@@ -21,8 +21,13 @@ const RACE_ROWS = 5;
 const RACE_PLOT_H = CHART_PLOT_H * 0.78;
 const SLOT_H = RACE_PLOT_H / RACE_ROWS;
 const RACE_BASE_Y = CHART_FLOOR_Y + 0.12;
-const LEFT_BASE = -CHART_W / 2 + 0.38;
+/** The mount faces the camera, so chart +x is screen left and bars grow toward -x. */
+const BASELINE_X = CHART_W / 2 - 0.38;
 const TRACK_W = CHART_W - 0.85;
+/** On the face toward the camera, so perspective does not shift labels off the bar. */
+const LABEL_Z = -0.2;
+/** Shorter bars have no room for the name and the value, so the value sits past the end. */
+const MIN_W_FOR_INNER_VALUE = 2.6;
 
 interface BarSlot {
   label: string;
@@ -65,15 +70,12 @@ export function buildBarRace(
     if (slot) return slot;
     const color = colorByLabel.get(label) ?? accent;
     const bar = makeBarMesh(0.4, barH, barDepth, color, meshPal);
-    bar.position.set(LEFT_BASE + 0.2, RACE_BASE_Y + SLOT_H / 2, 0);
+    bar.userData.raceBar = label;
+    bar.position.set(BASELINE_X - 0.2, RACE_BASE_Y + SLOT_H / 2, 0);
     root.add(bar);
     const nameLabel = make3dLabel(label, "category", 9);
-    nameLabel.center.set(0, 0.5);
-    nameLabel.position.set(0.28, 0, 0.12);
     bar.add(nameLabel);
     const valueLabel = make3dLabel("0", "value", 9);
-    valueLabel.center.set(1, 0.5);
-    valueLabel.position.set(0, 0, 0.12);
     bar.add(valueLabel);
     slot = {
       label,
@@ -96,18 +98,12 @@ export function buildBarRace(
     const w = Math.max(0.55, (value / max) * TRACK_W);
     slot.mesh.geometry.dispose();
     slot.mesh.geometry = new THREE.BoxGeometry(w, barH, barDepth);
-    slot.mesh.position.x = LEFT_BASE + w / 2;
-    if (narrow) {
-      slot.nameLabel.center.set(0, 0.5);
-      slot.nameLabel.position.set(0.26, 0, 0.12);
-      slot.valueLabel.center.set(1, 0.5);
-      slot.valueLabel.position.set(-w / 2 - 0.42, 0, 0.14);
-    } else {
-      slot.nameLabel.center.set(0, 0.5);
-      slot.nameLabel.position.set(0.32, 0, 0.12);
-      slot.valueLabel.center.set(1, 0.5);
-      slot.valueLabel.position.set(w / 2 - 0.2, 0, 0.12);
-    }
+    slot.mesh.position.x = BASELINE_X - w / 2;
+    slot.nameLabel.center.set(0, 0.5);
+    slot.nameLabel.position.set(w / 2 - 0.16, 0, LABEL_Z);
+    const valueOutside = narrow || w < MIN_W_FOR_INNER_VALUE;
+    slot.valueLabel.center.set(valueOutside ? 0 : 1, 0.5);
+    slot.valueLabel.position.set(-w / 2 + (valueOutside ? -0.1 : 0.16), 0, LABEL_Z);
     const el = slot.valueLabel.element;
     if (el) el.textContent = String(Math.round(value));
   }
