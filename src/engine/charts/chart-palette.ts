@@ -50,6 +50,21 @@ export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
   },
 };
 
+/** Saturated satin colours for the office tower's dark wall displays. */
+export const OFFICE_CHART_PALETTE: WorldChartPalette = {
+  series: [0x2962ff, 0x00bfa5, 0xffb300, 0xff5252, 0x9fb3c8],
+  accent: 0x2962ff,
+  materialStyle: "matte",
+  boldPieLeaders: true,
+  waterfall: {
+    up: 0x00bfa5,
+    down: 0xff5252,
+    subtotal: 0x37474f,
+    connector: 0x90a4ae,
+    close: 0x37474f,
+  },
+};
+
 export function resolveChartPalette(palette?: WorldChartPalette): WorldChartPalette {
   if (!palette) return DEFAULT_CHART_PALETTE;
   const wf = { ...DEFAULT_CHART_PALETTE.waterfall!, ...palette.waterfall };

@@ -65,6 +65,10 @@ export interface WorldRendering {
   outlinedLabels?: boolean;
   /** Fit laptop pies so the ring spans 45-50% of the width, as on phones. */
   largeLaptopPie?: boolean;
+  /** Charts stand in the world's scenery: no engine stage floor, and floors marked `userData.chartFloor` count as ground. */
+  openStage?: boolean;
+  /** Length of a flight between stops. Setting it also replaces the warp hop with the world's own flight. */
+  flyDurationMs?: number;
 }
 
 /** Adjusts the text-panel camera for one stop. */
@@ -97,7 +101,7 @@ export interface WorldModule {
   build(
     scene: THREE.Scene,
     stopCount: number,
-    options?: { seed?: number; chartStopMask?: boolean[] },
+    options?: { seed?: number; chartStopMask?: boolean[]; slideTypes?: string[] },
   ): WorldStop[];
 
   tick?(elapsed: number, stops: WorldStop[], ctx: WorldTickContext): void;

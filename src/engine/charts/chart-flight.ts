@@ -29,6 +29,13 @@ export function incomingHudAlpha(flightProgress: number): number {
   return (flightProgress - 0.4) / 0.38;
 }
 
+/** Long flights with a wide shot in the middle keep that shot free of text. */
+export function wideShotHudProgress(flightProgress: number): number {
+  if (flightProgress < 0.3) return (flightProgress / 0.3) * 0.4;
+  if (flightProgress < 0.68) return 0.4;
+  return 0.4 + ((flightProgress - 0.68) / 0.32) * 0.6;
+}
+
 export function chartHudAlpha(
   flightProgress: number,
   role: "departing" | "incoming",
@@ -55,6 +62,8 @@ export interface ChartFlightSyncContext {
   ensureChartBuilt: (index: number) => void;
   /** Still fading after a mid-flight navigation interrupt — do not release yet. */
   preserveHostIndices?: number[];
+  /** Fades a chart's labels while the camera is too far away to read them (1 = full). */
+  labelAlpha?: (index: number) => number;
 }
 
 /** Keep outgoing geometry through mid-flight; stage incoming before landing. */
@@ -78,14 +87,15 @@ export function syncChartHostsForFlight(ctx: ChartFlightSyncContext): void {
       }
       const a = incomingChartAlpha(flightProgress);
       host.setMountVisible(a > 0.02);
-      host.setFade(a);
+      host.setFade(a, a * (ctx.labelAlpha?.(i) ?? 1));
       return;
     }
 
     if (flying && departingIndex >= 0 && i === departingIndex) {
       ctx.ensureChartBuilt(i);
       host.setMountVisible(true);
-      host.setFade(departingChartAlpha(flightProgress));
+      const a = departingChartAlpha(flightProgress);
+      host.setFade(a, a * (ctx.labelAlpha?.(i) ?? 1));
       return;
     }
 

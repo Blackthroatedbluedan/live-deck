@@ -36,6 +36,7 @@ import {
   chartHudVisible,
   departingChartAlpha,
   syncChartHostsForFlight,
+  wideShotHudProgress,
 } from "../engine/charts/chart-flight.js";
 import {
   chartFitCorners,
@@ -215,11 +216,14 @@ async function boot() {
   let fromPose: CameraPose | null = null;
   let toPose: CameraPose | null = null;
   let flightMode: TransitionKind = "fly";
-  const FLY_DURATION_MS = 2100;
   const rendering = worldMod.rendering ?? {};
+  const FLY_DURATION_MS = rendering.flyDurationMs ?? 2100;
+  /** Charts stand in the world's own scenery instead of on the engine's stage. */
+  const openStage = deck.meta.world === "golf" || rendering.openStage === true;
   document.body.classList.toggle("outlined-labels", rendering.outlinedLabels === true);
   const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
   const camForward = new THREE.Vector3();
+  const _labelMountPosition = new THREE.Vector3();
 
   const layoutManager = new LayoutManager();
   layoutManager.setMargins({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -252,6 +256,7 @@ async function boot() {
   const stops = worldMod.build(scene, deck.slides.length, {
     seed: hashSeed(deck.meta.title),
     chartStopMask,
+    slideTypes: deck.slides.map((s) => s.type),
   });
   const chartHosts = stops.map((stop) => {
     const host = new ChartHost();
@@ -403,7 +408,7 @@ async function boot() {
     };
   }
 
-  function trimGolfChartStageFloor(root: THREE.Group) {
+  function trimChartStageFloor(root: THREE.Group) {
     const stage = root.getObjectByName("chart-stage");
     if (!stage) return;
     stage.traverse((o) => {
@@ -438,7 +443,7 @@ async function boot() {
           }),
       );
       const root = host.getRoot();
-      if (root && deck.meta.world === "golf") trimGolfChartStageFloor(root);
+      if (root && openStage) trimChartStageFloor(root);
       if (root && renderer.shadowMap.enabled) {
         root.traverse((o) => {
           if (o instanceof THREE.Mesh && o.userData.chartBar) o.castShadow = true;
@@ -503,7 +508,7 @@ async function boot() {
     flightFrom = from;
     flightTo = to;
     flightMode = resolveTransition(deck, from, to);
-    if (reducedMotion) flightMode = "fly";
+    if (reducedMotion || rendering.flyDurationMs) flightMode = "fly";
     recomputePoses();
     fromPose = clonePose(currentPose);
     bakeChartPoseForStop(to);
@@ -756,7 +761,7 @@ async function boot() {
       slideIndex,
       departingSlideIndex,
       flying(),
-      flightProgress,
+      rendering.flyDurationMs ? wideShotHudProgress(flightProgress) : flightProgress,
       deck.slides,
       testMode,
     );
@@ -852,6 +857,15 @@ async function boot() {
     host.setFade(alpha);
   }
 
+  function chartLabelAlpha(index: number): number {
+    const mount = stops[index]?.chartMount;
+    const final = poses[index];
+    if (!mount || !final) return 1;
+    const reach = final.position.distanceTo(mount.getWorldPosition(_labelMountPosition));
+    const now = camera.position.distanceTo(_labelMountPosition);
+    return 1 - THREE.MathUtils.smoothstep(now, reach * 1.25, reach * 1.9);
+  }
+
   function syncChartsForSlide() {
     const preserve: number[] = [];
     if (stackedDeparting) preserve.push(stackedDeparting.index);
@@ -867,6 +881,7 @@ async function boot() {
       reducedMotion: reducedMotion || testMode,
       ensureChartBuilt,
       preserveHostIndices: preserve,
+      labelAlpha: rendering.flyDurationMs ? chartLabelAlpha : undefined,
     });
     applyStackedDepartingChart();
   }
@@ -917,7 +932,7 @@ async function boot() {
       slideIndex,
       departingSlideIndex,
       flying(),
-      flightProgress,
+      rendering.flyDurationMs ? wideShotHudProgress(flightProgress) : flightProgress,
       deck.slides,
       testMode,
     );
@@ -1366,7 +1381,7 @@ async function boot() {
     _terrainRaycaster.far = dist - 0.2;
     const hits = _terrainRaycaster.intersectObjects(scene.children, true);
     for (const h of hits) {
-      if (h.object.userData.golfTerrain || h.object.userData.golfTree) return false;
+      if (h.object.userData.golfTerrain || h.object.userData.golfTree || h.object.userData.chartFloor) return false;
     }
     return true;
   }
@@ -1514,9 +1529,9 @@ async function boot() {
     }
   }
 
-  /** Golf bar/waterfall/etc.: dolly in only until mesh width ≥ 55% (never zoom out). */
+  /** Open-stage bar/waterfall/etc.: dolly in only until mesh width ≥ 55% (never zoom out). */
   function refineGolfNonPieChartDollyIn() {
-    if (deck.meta.world !== "golf") return;
+    if (!openStage) return;
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide) || slide.type === "pie") return;
     const vw = window.innerWidth;
@@ -1559,7 +1574,7 @@ async function boot() {
   function highestTerrainUnder(chartRoot: THREE.Object3D): number {
     const terrain: THREE.Object3D[] = [];
     scene.traverse((o) => {
-      if (o.userData.golfTerrain) terrain.push(o);
+      if (o.userData.golfTerrain || o.userData.chartFloor) terrain.push(o);
     });
     const footprint = new THREE.Box3();
     chartRoot.traverse((o) => {
@@ -1574,7 +1589,8 @@ async function boot() {
       for (let j = 0; j <= steps; j++) {
         _chartRayCenter.set(
           THREE.MathUtils.lerp(footprint.min.x, footprint.max.x, i / steps),
-          50,
+          // Start at the chart, so floors above it in a building do not count as ground.
+          rendering.openStage ? footprint.min.y + 1 : 50,
           THREE.MathUtils.lerp(footprint.min.z, footprint.max.z, j / steps),
         );
         _terrainRaycaster.set(_chartRayCenter, _chartRayDir);
@@ -1609,7 +1625,7 @@ async function boot() {
   function measureGolfChartMeshGroundClearance() {
     const root = chartHosts[slideIndex]?.getRoot();
     const stop = stops[slideIndex];
-    if (deck.meta.world !== "golf" || !root || !stop?.chartStop) {
+    if (!openStage || !root || !stop?.chartStop) {
       return { minMeshWorldY: Infinity, referenceY: GOLF_CHART_DISC_TOP_Y, ok: true };
     }
     scene.updateMatrixWorld(true);
@@ -1819,7 +1835,7 @@ async function boot() {
         frameTopOk =
           screen.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
-      } else if (deck.meta.world === "golf") {
+      } else if (openStage) {
         frameTopOk =
           edgeVert.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
@@ -1866,7 +1882,7 @@ async function boot() {
           : 0.22;
     const chartWidthFrac = chartWidthGateFrac();
     const terrainOcclusionOk =
-      deck.meta.world === "golf" ? chartTerrainOcclusionOk() : true;
+      openStage ? chartTerrainOcclusionOk() : true;
     const pieRingGateOk =
       piePhoneQa && chartWidthFrac >= 0.45 && chartWidthFrac <= 0.505;
     const areaGateOk =
