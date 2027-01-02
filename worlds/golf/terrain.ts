@@ -10,6 +10,8 @@ const ROUGH_MEAN = new THREE.Color().setRGB(68 / 255, 92 / 255, 40 / 255, THREE.
 
 const MASK_RANGE = 4;
 const LAND_MAX_Z = 36;
+/** Turf behind the course reaches this far inland, under the distant woods. */
+const HILLS_MIN_Z = -300;
 
 function turfUniforms(assets: GolfAssets) {
   return {
@@ -24,7 +26,7 @@ function turfUniforms(assets: GolfAssets) {
 
 /**
  * Signed distances to green, fairway and bunker edges. Distances interpolate cleanly,
- * so edges stay sharp up close without a huge texture.
+ * so edges stay sharp up close without a huge texture. Alpha is the shade under trees.
  */
 function createMask(layout: CourseLayout): { texture: THREE.DataTexture; origin: THREE.Vector2; size: THREE.Vector2 } {
   const width = layout.maxX - layout.minX;
@@ -42,6 +44,21 @@ function createMask(layout: CourseLayout): { texture: THREE.DataTexture; origin:
       data[k + 1] = encode(d.fairway);
       data[k + 2] = encode(d.bunker);
       data[k + 3] = 255;
+    }
+  }
+  for (const tree of layout.groves) {
+    // Shade falls away from the sun, which is behind the trees as seen from the fairway.
+    const reach = tree.height * 0.42;
+    const cx = ((tree.x - tree.height * 0.1 - layout.minX) / width) * w;
+    const cz = ((tree.z + tree.height * 0.16 - LAND_MIN_Z) / depth) * h;
+    const rx = (reach / width) * w;
+    const rz = (reach / depth) * h;
+    for (let j = Math.max(0, Math.floor(cz - rz)); j <= Math.min(h - 1, cz + rz); j++) {
+      for (let i = Math.max(0, Math.floor(cx - rx)); i <= Math.min(w - 1, cx + rx); i++) {
+        const d = Math.hypot((i - cx) / rx, (j - cz) / rz);
+        const k = (j * w + i) * 4 + 3;
+        data[k] = Math.round(data[k]! * (1 - 0.5 * (1 - smoothstep(0.25, 1, d))));
+      }
     }
   }
   const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
@@ -103,7 +120,8 @@ function createTurfMaterial(layout: CourseLayout, assets: GolfAssets): THREE.Mes
         "#include <map_fragment>",
         /* glsl */ `
         vec2 gp = vGolfPos.xz;
-        vec3 sd = (texture2D(uMask, (gp - uMaskOrigin) / uMaskSize).rgb - 0.5) * ${(2 * MASK_RANGE).toFixed(1)};
+        vec4 mask = texture2D(uMask, (gp - uMaskOrigin) / uMaskSize);
+        vec3 sd = (mask.rgb - 0.5) * ${(2 * MASK_RANGE).toFixed(1)};
         float px = max(length(fwidth(gp)), 0.02);
         float tufty = (golfNoise(gp * 5.3) - 0.5) * 0.22;
         vec3 shortDetail = turfDetail(uTurfShort, uShortMean, gp, 0.36);
@@ -137,6 +155,7 @@ function createTurfMaterial(layout: CourseLayout, assets: GolfAssets): THREE.Mes
 
         float fescue = (1.0 - smoothstep(0.3, 2.4, vEdge + tufty * 3.0)) * (1.0 - inSand);
         turf = mix(turf, turf * vec3(1.2, 1.06, 0.9), fescue * 0.6);
+        turf *= mix(0.3, 1.0, mask.a);
         diffuseColor.rgb = turf;`,
       );
   };
@@ -148,7 +167,7 @@ function rowPositions(): number[] {
   let z = LAND_MIN_Z;
   while (z < LAND_MAX_Z) {
     rows.push(z);
-    z += z < -28 ? 1.6 : z < -12 ? 0.95 : 0.55;
+    z += z < -70 ? 2 : z < -36 ? 1.3 : z < -12 ? 0.8 : 0.55;
   }
   rows.push(LAND_MAX_Z);
   return rows;
@@ -161,22 +180,26 @@ export function createTurf(layout: CourseLayout, assets: GolfAssets): THREE.Grou
   const rows = rowPositions();
   const half = STOP_SPACING / 2;
   const lastX = layout.stopX(layout.stopCount - 1) + half;
-  const chunks: { from: number; to: number; step: number }[] = [{ from: layout.minX, to: -half, step: 1.5 }];
+  const hillRows = Array.from({ length: 41 }, (_, k) => HILLS_MIN_Z + ((LAND_MIN_Z - HILLS_MIN_Z) * k) / 40);
+  const chunks: { from: number; to: number; step: number; rows: number[] }[] = [
+    { from: layout.minX, to: layout.maxX, step: 5, rows: hillRows },
+    { from: layout.minX, to: -half, step: 1.5, rows },
+  ];
   for (let i = 0; i < layout.stopCount; i++) {
-    chunks.push({ from: layout.stopX(i) - half, to: layout.stopX(i) + half, step: 0.55 });
+    chunks.push({ from: layout.stopX(i) - half, to: layout.stopX(i) + half, step: 0.55, rows });
   }
-  chunks.push({ from: lastX, to: layout.maxX, step: 1.5 });
+  chunks.push({ from: lastX, to: layout.maxX, step: 1.5, rows });
 
   for (const chunk of chunks) {
     const cols = Math.round((chunk.to - chunk.from) / chunk.step);
     const nx = cols + 1;
-    const nz = rows.length;
+    const nz = chunk.rows.length;
     const position = new Float32Array(nx * nz * 3);
     const normal = new Float32Array(nx * nz * 3);
     const edge = new Float32Array(nx * nz);
     const e = 0.35;
     for (let j = 0; j < nz; j++) {
-      const z = rows[j]!;
+      const z = chunk.rows[j]!;
       for (let i = 0; i < nx; i++) {
         const x = chunk.from + ((chunk.to - chunk.from) * i) / cols;
         const k = j * nx + i;

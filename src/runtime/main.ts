@@ -38,10 +38,9 @@ import {
   syncChartHostsForFlight,
 } from "../engine/charts/chart-flight.js";
 import {
-  chartContentWorldBox,
+  chartFitCorners,
   computeChartCamera,
   computeChartCameraForContent,
-  projectionFitBox,
 } from "../engine/charts/chart-camera.js";
 import { chartHudLayoutFor, chartHudMargins, largeLaptopPieActive } from "../engine/charts/chart-hud-layout.js";
 import { renderChartHudLayers } from "../engine/charts/chart-hud.js";
@@ -1120,29 +1119,9 @@ async function boot() {
     }
     const chartRoot = chartHosts[slideIndex]?.getRoot();
     if (!chartRoot) return null;
-    let worldBox = chartContentWorldBox(chartRoot);
-    if (!worldBox.isEmpty()) worldBox = projectionFitBox(worldBox);
-    if (worldBox.isEmpty()) {
-      const box = new THREE.Box3();
-      chartRoot.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        if (o.userData.excludeBounds) return;
-        box.expandByObject(o);
-      });
-      if (box.isEmpty()) return null;
-      return projectBoxBounds(box, camera, { width: vw, height: vh });
-    }
-    const pts = [
-      new THREE.Vector3(worldBox.min.x, worldBox.min.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.min.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.max.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.min.x, worldBox.max.y, worldBox.min.z),
-      new THREE.Vector3(worldBox.min.x, worldBox.min.y, worldBox.max.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.min.y, worldBox.max.z),
-      new THREE.Vector3(worldBox.max.x, worldBox.max.y, worldBox.max.z),
-      new THREE.Vector3(worldBox.min.x, worldBox.max.y, worldBox.max.z),
-    ];
-    return projectPointsBounds(pts, camera, { width: vw, height: vh });
+    const mount = stops[slideIndex]?.chartMount;
+    const corners = mount ? chartFitCorners(mount, chartRoot) : [];
+    return corners.length ? projectPointsBounds(corners, camera, { width: vw, height: vh }) : null;
   }
 
   function chartCompositeScreenBounds() {

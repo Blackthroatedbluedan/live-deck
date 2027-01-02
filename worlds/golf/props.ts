@@ -284,7 +284,191 @@ export function createCypresses(layout: CourseLayout, assets: GolfAssets): THREE
   return group;
 }
 
-/** Long fescue along the cliff edge and bunker lips. */
+/**
+ * Grove tree, one unit tall: short trunk and a crown of overlapping leafy lumps. The crown is solid, so
+ * a wood costs little to draw; a few leaf cards break up its outline.
+ */
+function buildGroveTree(rng: Rng, lumps: number, cards: number, facets = 2): { solid: THREE.BufferGeometry; leaves: THREE.BufferGeometry | null } {
+  const solid = { position: [] as number[], normal: [] as number[], color: [] as number[] };
+  const leaf = { position: [] as number[], normal: [] as number[], uv: [] as number[], color: [] as number[], index: [] as number[] };
+  const trunk = new THREE.CylinderGeometry(0.016, 0.034, 0.5, 6, 1, true).toNonIndexed();
+  trunk.translate(0, 0.2, 0);
+  for (let i = 0; i < trunk.attributes.position!.count; i++) {
+    solid.position.push(trunk.attributes.position!.getX(i), trunk.attributes.position!.getY(i), trunk.attributes.position!.getZ(i));
+    solid.normal.push(trunk.attributes.normal!.getX(i), trunk.attributes.normal!.getY(i), trunk.attributes.normal!.getZ(i));
+    solid.color.push(0, 0, 0);
+  }
+  const ball = new THREE.IcosahedronGeometry(1, facets);
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const middle = new THREE.Vector3(0, 0.58, 0);
+  for (let l = 0; l < lumps; l++) {
+    const t = lumps === 1 ? 0.5 : l / (lumps - 1);
+    const a = l * 2.39996 + rng() * 0.8;
+    const spread = 0.17 * Math.sin(Math.PI * (0.18 + t * 0.78));
+    const centre = new THREE.Vector3(Math.cos(a) * spread, 0.36 + t * 0.48, Math.sin(a) * spread);
+    const rx = (0.2 - 0.09 * t) * (0.85 + rng() * 0.35);
+    const ry = rx * 0.78;
+    const seed = rng() * 50;
+    for (let i = 0; i < ball.attributes.position!.count; i++) {
+      v.fromBufferAttribute(ball.attributes.position!, i);
+      const bump = 1 + (fbm(v.x * 2.4 + v.y * 1.7 + seed, v.z * 2.4 - v.y * 1.3, 2) - 0.5) * 0.9;
+      n.copy(v);
+      v.set(centre.x + v.x * rx * bump, centre.y + v.y * ry * bump, centre.z + v.z * rx * bump);
+      solid.position.push(v.x, v.y, v.z);
+      n.multiplyScalar(0.7).addScaledVector(v.clone().sub(middle).normalize(), 0.6).normalize();
+      solid.normal.push(n.x, n.y, n.z);
+      const shade = 0.5 + 0.5 * THREE.MathUtils.clamp((v.y - centre.y) / ry * 0.5 + 0.5, 0, 1);
+      solid.color.push(shade, 1, 0);
+    }
+    for (let c = 0; c < cards / lumps; c++) {
+      const u = rng() * 2 - 0.75;
+      const b = rng() * Math.PI * 2;
+      const ring = Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(u)) ** 2));
+      const out = new THREE.Vector3(Math.cos(b) * ring, Math.min(1, u), Math.sin(b) * ring).normalize();
+      const at = new THREE.Vector3(centre.x + out.x * rx * 1.04, centre.y + out.y * ry * 1.04, centre.z + out.z * rx * 1.04);
+      // Sprays lie roughly on the crown, lifting off it at odd angles.
+      const facing = new THREE.Vector3(rng() - 0.5, rng() * 0.7, rng() - 0.5).multiplyScalar(1.3).add(out).normalize();
+      const ax = new THREE.Vector3().crossVectors(facing, UP).normalize();
+      const ay = new THREE.Vector3().crossVectors(ax, facing).normalize();
+      const size = rx * (0.5 + rng() * 0.4);
+      const base = leaf.position.length / 3;
+      for (const [cu, cv] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
+        v.copy(at).addScaledVector(ax, (cu - 0.5) * size * 1.5).addScaledVector(ay, (cv - 0.5) * size * 1.15);
+        leaf.position.push(v.x, v.y, v.z);
+        n.copy(out).multiplyScalar(0.8).add(UP.clone().multiplyScalar(0.45)).normalize();
+        leaf.normal.push(n.x, n.y, n.z);
+        leaf.uv.push(cu, cv);
+        const shade = 0.62 + 0.38 * THREE.MathUtils.clamp(out.y * 0.5 + 0.5, 0, 1);
+        leaf.color.push(shade, shade, shade);
+      }
+      leaf.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const solidGeo = new THREE.BufferGeometry();
+  solidGeo.setAttribute("position", new THREE.Float32BufferAttribute(solid.position, 3));
+  solidGeo.setAttribute("normal", new THREE.Float32BufferAttribute(solid.normal, 3));
+  solidGeo.setAttribute("aCrown", new THREE.Float32BufferAttribute(solid.color, 3));
+  if (!leaf.index.length) return { solid: solidGeo, leaves: null };
+  const leaves = new THREE.BufferGeometry();
+  leaves.setAttribute("position", new THREE.Float32BufferAttribute(leaf.position, 3));
+  leaves.setAttribute("normal", new THREE.Float32BufferAttribute(leaf.normal, 3));
+  leaves.setAttribute("uv", new THREE.Float32BufferAttribute(leaf.uv, 2));
+  leaves.setAttribute("color", new THREE.Float32BufferAttribute(leaf.color, 3));
+  leaves.setIndex(leaf.index);
+  return { solid: solidGeo, leaves };
+}
+
+/** Value noise in 3D, so foliage does not streak along any face of a crown. */
+const CROWN_NOISE_GLSL = /* glsl */ `
+float crownHash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1) * 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float crownNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(crownHash(i), crownHash(i + vec3(1, 0, 0)), f.x), mix(crownHash(i + vec3(0, 1, 0)), crownHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(crownHash(i + vec3(0, 0, 1)), crownHash(i + vec3(1, 0, 1)), f.x), mix(crownHash(i + vec3(0, 1, 1)), crownHash(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z);
+}`;
+
+/** Trunk and crown in one material: bark below, mottled foliage above. */
+function createGroveMaterial(): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.6, alphaToCoverage: true });
+  mat.onBeforeCompile = (shader) => {
+    addWorldVaryings(shader);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec3 aCrown;\nvarying vec2 vCrown;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCrown = aCrown.xy;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${NOISE_GLSL}\nvarying vec2 vCrown;\n${CROWN_NOISE_GLSL}`)
+      .replace(
+        "#include <color_fragment>",
+        /* glsl */ `
+        // Leaf clusters, fading to an even tone with distance so far woods do not shimmer.
+        vec3 q = vGolfPos * 3.4;
+        float leafPx = max(length(fwidth(q)), 0.001);
+        float near = 1.0 - smoothstep(0.4, 1.7, leafPx);
+        float sprigs = crownNoise(q * 3.3 + 4.1);
+        float clusters = crownNoise(q) * 0.5 + sprigs * 0.5;
+        // Gaps between leaf clusters open up where the crown turns away, so its outline is ragged.
+        float rim = abs(dot(normalize(vNormal), normalize(vViewPosition))) - (clusters - 0.3) * 1.25 * near;
+        if (vCrown.y > 0.5) diffuseColor.a = clamp(rim / max(fwidth(rim), 0.001) + 0.5, 0.0, 1.0);
+        if (diffuseColor.a < 0.1) discard;
+        // Clusters shade whatever lies behind them, seen from the sun.
+        float relief = (sprigs - crownNoise(q * 3.3 + 4.1 + vec3(0.33, 0.44, -0.37))) * near;
+        vec3 crown = mix(vec3(0.016, 0.036, 0.012), vec3(0.14, 0.205, 0.058), smoothstep(0.28, 0.74, mix(0.5, clusters, near)));
+        crown *= 1.0 + clamp(relief * 1.3, -0.6, 0.9);
+        #ifdef USE_COLOR
+          crown *= vColor;
+        #endif
+        diffuseColor.rgb = mix(vec3(0.105, 0.078, 0.056), crown * vCrown.x * 1.25, step(0.5, vCrown.y));`,
+      );
+  };
+  return mat;
+}
+
+/** Woods beside the fairways and on the hills behind the course. */
+export function createGroves(layout: CourseLayout, assets: GolfAssets): THREE.Group {
+  const group = new THREE.Group();
+  const solidMat = createGroveMaterial();
+  const leafMat = new THREE.MeshStandardMaterial({
+    map: assets.textures.cypressSpray,
+    color: new THREE.Color(0.98, 1.2, 0.86),
+    vertexColors: true,
+    alphaTest: 0.38,
+    alphaToCoverage: true,
+    side: THREE.DoubleSide,
+    roughness: 0.95,
+    metalness: 0,
+    envMapIntensity: 0.6,
+  });
+  useCanopyNormals(leafMat);
+  const nearShapes = [buildGroveTree(mulberry32(53), 7, 112), buildGroveTree(mulberry32(88), 6, 96), buildGroveTree(mulberry32(12), 8, 120)];
+  const hillShapes = [buildGroveTree(mulberry32(64), 3, 0, 1), buildGroveTree(mulberry32(21), 3, 0, 1)];
+  const rng = mulberry32(417);
+  const buckets = new Map<string, { shape: ReturnType<typeof buildGroveTree>; near: boolean; matrices: THREE.Matrix4[]; tints: THREE.Color[] }>();
+  for (const tree of layout.groves) {
+    const options = tree.distant ? hillShapes : nearShapes;
+    const pick = Math.floor(rng() * options.length);
+    const key = `${tree.distant}:${Math.round(tree.x / STOP_SPACING)}:${pick}`;
+    const bucket = buckets.get(key) ?? { shape: options[pick]!, near: !tree.distant, matrices: [], tints: [] };
+    buckets.set(key, bucket);
+    const width = tree.height * (1.1 + rng() * 0.45);
+    bucket.matrices.push(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(tree.x, layout.height(tree.x, tree.z) - 0.15, tree.z),
+        new THREE.Quaternion().setFromAxisAngle(UP, rng() * Math.PI * 2),
+        new THREE.Vector3(width, tree.height, width),
+      ),
+    );
+    const light = 0.8 + rng() * 0.45;
+    bucket.tints.push(new THREE.Color(light * (0.9 + rng() * 0.35), light, light * (0.7 + rng() * 0.3)));
+  }
+  for (const { shape, near, matrices, tints } of buckets.values()) {
+    for (const [geo, mat] of [[shape.solid, solidMat], [shape.leaves, leafMat]] as const) {
+      if (!geo) continue;
+      const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
+      matrices.forEach((m, k) => {
+        mesh.setMatrixAt(k, m);
+        mesh.setColorAt(k, tints[k]!);
+      });
+      // The turf mask carries their shadows, so the woods stay out of the shadow pass.
+      mesh.receiveShadow = near;
+      // Leaf cards go last, so the solid crowns hide most of them before they are shaded.
+      mesh.renderOrder = mat === leafMat ? 1 : 0;
+      mesh.userData.golfTree = true;
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+    }
+  }
+  return group;
+}
+
+/** Long fescue along the cliff edge and in the rough beside inland fairways. */
 export function createFescue(layout: CourseLayout, assets: GolfAssets): THREE.Group {
   const group = new THREE.Group();
   const geo = new THREE.BufferGeometry();
@@ -344,6 +528,17 @@ export function createFescue(layout: CourseLayout, assets: GolfAssets): THREE.Gr
       place(x, z, (0.18 + rng() * 0.24) * (1 - inland * 0.16));
     }
   }
+  layout.plans.forEach((plan, i) => {
+    if (!plan.woods) return;
+    for (let k = 0; k < 2600; k++) {
+      const x = layout.stopX(i) + (rng() - 0.5) * 60;
+      const z = -7 - rng() ** 1.3 * 52;
+      const turf = layout.turfDistances(x, z);
+      if (turf.fairway > -2 || turf.green > -2.2 || turf.bunker > -0.25) continue;
+      if (fbm(x * 0.16 + 20, z * 0.16, 2) < 0.52) continue;
+      place(x, z, 0.3 + rng() * 0.4);
+    }
+  });
   for (const matrices of buckets.values()) {
     const mesh = new THREE.InstancedMesh(geo, material, matrices.length);
     matrices.forEach((m, k) => mesh.setMatrixAt(k, m));
@@ -409,10 +604,11 @@ export function createFlags(layout: CourseLayout): Flags {
     cup.position.y = 0.015;
     flag.add(pole, cloth, cup);
     flag.position.set(x, y, z);
-    flag.rotation.y = Math.PI - 0.35;
+    const look = plan.chartLook ?? [0, 1];
+    flag.rotation.y = Math.PI - 0.35 + Math.atan2(look[0], look[1]);
     group.add(flag);
 
-    const tee = plan.fairway[Math.min(1, plan.fairway.length - 1)]!;
+    const tee = plan.tee ?? plan.fairway[Math.min(1, plan.fairway.length - 1)]!;
     for (const side of [-1, 1]) {
       const mx = layout.stopX(i) + tee[0] + side * 1.5;
       const marker = new THREE.Mesh(markerGeo, markerMat);
