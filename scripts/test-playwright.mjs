@@ -14,11 +14,19 @@ const VIEWPORTS = [
   { name: "mobile-landscape", width: 844, height: 390 },
 ];
 
-const decks = fs.readdirSync(examplesDir).filter((f) => f.endsWith(".html"));
-if (!decks.length) {
+const allDecks = fs.readdirSync(examplesDir).filter((f) => f.endsWith(".html")).sort();
+if (!allDecks.length) {
   console.error("No built decks in examples/dist — run npm run build:examples");
   process.exit(1);
 }
+const shardArg = process.argv[2] ?? "1/1";
+const [shard, shards] = shardArg.split("/").map(Number);
+if (!(shard >= 1 && shard <= shards)) {
+  console.error(`Usage: node scripts/test-playwright.mjs [shard/shards], got ${shardArg}`);
+  process.exit(1);
+}
+const decks = allDecks.filter((_, i) => i % shards === shard - 1);
+console.log(`Decks: ${decks.join(", ")}`);
 
 const browser = await chromium.launch({
   headless: true,

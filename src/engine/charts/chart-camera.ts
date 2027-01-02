@@ -92,15 +92,8 @@ function poseFromMount(
   return { position: _pos.clone(), target: targetWorld.clone() };
 }
 
-function elevationRad(
-  layout: ChartHudLayoutOptions,
-  worldId?: string,
-  viewport?: ViewportInfo,
-): number {
-  let deg = layout.elevationDeg ?? ELEV_DEG;
-  const shortWide =
-    viewport && viewport.height < 460 && viewport.width > viewport.height * 1.05;
-  if (worldId === "assembly" && shortWide) deg = 26;
+function elevationRad(layout: ChartHudLayoutOptions): number {
+  const deg = layout.elevationDeg ?? ELEV_DEG;
   return (deg * Math.PI) / 180;
 }
 
@@ -137,10 +130,9 @@ function fitCameraDistance(
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
   targetWorld: THREE.Vector3,
-  worldId?: string,
 ): number {
   const margins = chartHudMargins(viewport, layout);
-  const elevRad = elevationRad(layout, worldId, viewport);
+  const elevRad = elevationRad(layout);
 
   // Opposite corners of the box.
   const radius = corners[0]!.distanceTo(corners[6]!) / 2;
@@ -169,7 +161,7 @@ function fitCameraDistance(
   if (layout.barRace) {
     const shortWide =
       viewport.height < 460 && viewport.width > viewport.height * 1.05;
-    if (shortWide) dist *= worldId === "assembly" ? 0.64 : 0.86;
+    if (shortWide) dist *= 0.86;
     else if (viewport.height < 460) dist *= 1.48;
     else dist *= 1.18;
   }
@@ -177,9 +169,6 @@ function fitCameraDistance(
   if (layout.pieChart) {
     dist *= viewport.width < 420 ? 0.8 : largeLaptopPieActive(layout, viewport) ? 0.4 : 0.66;
   }
-
-  const shortWide = viewport.height < 460 && viewport.width > viewport.height * 1.05;
-  if (worldId === "assembly" && shortWide && !layout.pieChart) dist *= 1.55;
 
   return dist;
 }
@@ -189,9 +178,8 @@ function buildPose(
   corners: THREE.Vector3[],
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
-  worldId?: string,
 ): PanelCameraResult {
-  const elevRad = elevationRad(layout, worldId, viewport);
+  const elevRad = elevationRad(layout);
   const targetWorld = corners[0]!.clone().lerp(corners[6]!, 0.5);
   const margins = chartHudMargins(viewport, layout);
   const vw = viewport.width;
@@ -202,14 +190,9 @@ function buildPose(
   _up.set(0, 1, 0).transformDirection(chartMount.matrixWorld).normalize();
   _forward.set(1, 0, 0).transformDirection(chartMount.matrixWorld).normalize();
   const panScale = vh < 520 ? 0.0024 : 0.0011;
-  const shortWide = vh < 460 && vw > vh * 1.05;
   targetWorld.addScaledVector(_up, (availCy - vh / 2) * panScale);
   targetWorld.addScaledVector(_forward, (availCx - vw / 2) * panScale);
-  if (worldId === "assembly" && layout.barRace && shortWide) {
-    targetWorld.addScaledVector(_up, -0.85);
-    targetWorld.addScaledVector(_forward, 0.35);
-  }
-  const bestDist = fitCameraDistance(chartMount, corners, viewport, layout, targetWorld, worldId);
+  const bestDist = fitCameraDistance(chartMount, corners, viewport, layout, targetWorld);
   const { position, target } = poseFromMount(chartMount, bestDist, elevRad, targetWorld);
   return {
     worldScale: 0.001,
@@ -227,10 +210,9 @@ export function computeChartCamera(
   chartMount: THREE.Object3D,
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
-  worldId?: string,
 ): PanelCameraResult {
   stageBoxWorldCorners(chartMount, _corners);
-  return buildPose(chartMount, _corners, viewport, layout, worldId);
+  return buildPose(chartMount, _corners, viewport, layout);
 }
 
 /** Re-fit once chart geometry exists — uses mesh world bounds. */
@@ -239,7 +221,6 @@ export function computeChartCameraForContent(
   chartRoot: THREE.Object3D,
   viewport: ViewportInfo,
   layout: ChartHudLayoutOptions,
-  worldId?: string,
 ): PanelCameraResult {
   let boundsRoot: THREE.Object3D = chartRoot;
   if (layout.pieChart) {
@@ -247,6 +228,6 @@ export function computeChartCameraForContent(
     if (pieOnly) boundsRoot = pieOnly;
   }
   const corners = chartFitCorners(chartMount, boundsRoot);
-  if (!corners.length) return computeChartCamera(chartMount, viewport, layout, worldId);
-  return buildPose(chartMount, corners, viewport, layout, worldId);
+  if (!corners.length) return computeChartCamera(chartMount, viewport, layout);
+  return buildPose(chartMount, corners, viewport, layout);
 }

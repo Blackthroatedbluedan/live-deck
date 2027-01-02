@@ -34,22 +34,6 @@ export const DEFAULT_CHART_PALETTE: WorldChartPalette = {
   },
 };
 
-/** Bright factory line — safety yellow, steel blue, signal orange (no teal/cyan). */
-export const ASSEMBLY_LINE_CHART_PALETTE: WorldChartPalette = {
-  series: [0xffcc00, 0x3d5a80, 0xf28c28, 0x4a4e57, 0xf4f1ea],
-  accent: 0x3d5a80,
-  materialStyle: "matte",
-  boldPieLeaders: true,
-  grassBackground: 0xdce0e6,
-  waterfall: {
-    up: 0x3d5a80,
-    down: 0xf28c28,
-    subtotal: 0x4a4e57,
-    connector: 0xf4f1ea,
-    close: 0x4a4e57,
-  },
-};
-
 /** Sunny coastal links — satin chart objects on bright fairways. */
 export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
   series: [0x1e88e5, 0x4dd0e1, 0xf2c14e, 0xe53935, 0xf5f1e6],
@@ -63,6 +47,22 @@ export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
     subtotal: 0x1a3a6b,
     connector: 0x4dd0e1,
     close: 0x1a3a6b,
+  },
+};
+
+/** Factory floor: safety yellow, steel blue, signal orange, graphite and off-white on a dark station display. */
+export const ASSEMBLY_LINE_CHART_PALETTE: WorldChartPalette = {
+  series: [0xffc20e, 0x4a6fb0, 0xff6a1a, 0x6f757e, 0xf1ede3],
+  accent: 0xffc20e,
+  materialStyle: "matte",
+  boldPieLeaders: true,
+  grassBackground: 0x1f242c,
+  waterfall: {
+    up: 0x4a6fb0,
+    down: 0xff6a1a,
+    subtotal: 0x6f757e,
+    connector: 0xf1ede3,
+    close: 0xffc20e,
   },
 };
 

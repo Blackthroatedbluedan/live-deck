@@ -41,7 +41,7 @@ await esbuild.build({
   outfile: path.join(engineDir, "world-assembly.js"),
   minify: true,
   target: ["es2020"],
-  loader: { ".jpg": "dataurl", ".png": "dataurl", ".hdr": "dataurl", ".glb": "dataurl" },
+  loader: { ".jpg": "dataurl", ".png": "dataurl", ".hdr": "dataurl", ".bin": "dataurl" },
 });
 
 await esbuild.build({

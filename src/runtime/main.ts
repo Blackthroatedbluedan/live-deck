@@ -57,7 +57,6 @@ import {
   CHART_GRASS_SEPARATION_MIN,
   chartSeriesSeparateFromGrass,
 } from "../engine/charts/chart-grass-contrast.js";
-import { ASSEMBLY_CHART_PAD_TOP_Y } from "../../worlds/assembly/index.js";
 import { GOLF_CHART_DISC_TOP_Y } from "../../worlds/golf/constants.js";
 import type { CameraPose } from "../../worlds/types.js";
 
@@ -121,6 +120,8 @@ export interface LiveDeckApi {
     ok: boolean;
   };
   measureChartGrassColorSeparation: () => { ok: boolean; worst: number; minRequired: number };
+  /** Layout and scenery problems found by a world that stages its own slides. */
+  measureStageIssues: () => string[];
   measureRendererStats: () => { drawCalls: number; triangles: number };
   measureFrameFps: (sampleMs?: number) => Promise<number>;
   setFlightScrubPaused: (paused: boolean) => void;
@@ -216,7 +217,8 @@ async function boot() {
   let fromPose: CameraPose | null = null;
   let toPose: CameraPose | null = null;
   let flightMode: TransitionKind = "fly";
-  const FLY_DURATION_MS = 2100;
+  const stage = worldMod.stage;
+  const FLY_DURATION_MS = stage?.flyMs ?? 2100;
   const rendering = worldMod.rendering ?? {};
   document.body.classList.toggle("outlined-labels", rendering.outlinedLabels === true);
   const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
@@ -263,6 +265,14 @@ async function boot() {
 
   const holo = new HoloSlidePanel();
   cssScene.add(holo.object);
+  if (stage) {
+    holo.updateOrientation = (cam, _mount, _progress, inFlight) =>
+      stage.placePanel(holo.object, cam, inFlight ? poses[slideIndex] ?? null : null, holo.getPanelCssPx());
+    // The default reveal clears the transform that places the panel.
+    holo.setReveal = (progress, inFlight, still) => {
+      holo.element.style.opacity = inFlight && !still ? String(THREE.MathUtils.smoothstep(progress, 0.6, 1)) : "1";
+    };
+  }
 
   const usePostFx = rendering.postFx ?? true;
   const composer = usePostFx ? new EffectComposer(renderer) : null;
@@ -290,13 +300,12 @@ async function boot() {
       return { pose: poses[index] ?? currentPose, worldScale: worldScales[index] ?? 0.008 };
     }
     const slide = deck.slides[index];
+    if (stage) {
+      const pose = worldMod.getCameraPose(stop, vp);
+      return { pose, worldScale: stage.panelScale(pose.fov, vp.height) };
+    }
     if (slide && isChartSlide(slide) && stop.chartMount) {
-      return computeChartCamera(
-        stop.chartMount,
-        vp,
-        chartHudLayoutFor(slide, rendering.largeLaptopPie),
-        deck.meta.world,
-      );
+      return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
     }
     const mount = stop.panelMount ?? stop.group!;
     return computePanelCamera(mount, stop.group!, vp, holo.getPanelCssPx(), stop.panelView);
@@ -309,12 +318,17 @@ async function boot() {
     const h = window.innerHeight;
     const shortWide = h < 460 && w > h * 1.05;
     holo.element.classList.toggle("holo-compact-landscape", shortWide);
+    if (stage) {
+      const limits = stage.panelLimits(w, h);
+      return holo.fitContent(limits.width, limits.min, limits.max);
+    }
     const maxW = getPanelWidthMax(w, h);
     const limits = getPanelHeightLimits(w, h);
     return holo.fitContent(maxW, limits.min, limits.max);
   }
 
   function applyChartMountScale(_vp: ReturnType<typeof getViewportInfo>) {
+    if (stage) return;
     for (const stop of stops) {
       stop.chartMount?.scale.setScalar(0.48);
     }
@@ -331,13 +345,12 @@ async function boot() {
     for (let i = 0; i < stops.length; i++) {
       const stop = stops[i]!;
       const slide = deck.slides[i]!;
-      if (isChartSlide(slide) && stop.chartMount) {
-        const { pose, worldScale: s } = computeChartCamera(
-          stop.chartMount,
-          vp,
-          chartHudLayoutFor(slide, rendering.largeLaptopPie),
-          deck.meta.world,
-        );
+      if (stage) {
+        const view = cameraForStop(i);
+        worldScales.push(view.worldScale);
+        poses.push(view.pose);
+      } else if (isChartSlide(slide) && stop.chartMount) {
+        const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
         worldScales.push(s);
         poses.push(pose);
       } else {
@@ -414,7 +427,7 @@ async function boot() {
     };
   }
 
-  function trimBrightWorldChartStageFloor(root: THREE.Group) {
+  function trimGolfChartStageFloor(root: THREE.Group) {
     const stage = root.getObjectByName("chart-stage");
     if (!stage) return;
     stage.traverse((o) => {
@@ -449,9 +462,8 @@ async function boot() {
           }),
       );
       const root = host.getRoot();
-      if (root && (deck.meta.world === "golf" || deck.meta.world === "assembly")) {
-        trimBrightWorldChartStageFloor(root);
-      }
+      if (root && deck.meta.world === "golf") trimGolfChartStageFloor(root);
+      if (root && stage) stage.prepareChart(root, slide);
       if (root && renderer.shadowMap.enabled) {
         root.traverse((o) => {
           if (o instanceof THREE.Mesh && o.userData.chartBar) o.castShadow = true;
@@ -516,7 +528,7 @@ async function boot() {
     flightFrom = from;
     flightTo = to;
     flightMode = resolveTransition(deck, from, to);
-    if (reducedMotion) flightMode = "fly";
+    if (reducedMotion || stage) flightMode = "fly";
     recomputePoses();
     fromPose = clonePose(currentPose);
     bakeChartPoseForStop(to);
@@ -539,12 +551,25 @@ async function boot() {
   function settleChartCamera() {
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
+    if (stage) {
+      const stop = stops[slideIndex]!;
+      const root = chartHosts[slideIndex]?.getRoot();
+      const { pose, worldScale } = cameraForStop(slideIndex);
+      poses[slideIndex] = pose;
+      worldScales[slideIndex] = worldScale;
+      applyCameraPose(camera, pose);
+      camera.updateMatrixWorld();
+      settleChartForLayout(slideIndex, { layoutMeasure: true });
+      if (root && stop.chartMount) {
+        stage.fitChart({ stop, slide, mount: stop.chartMount, root, camera, hud: chartHudEl, drawLabels: () => labelRenderer.render(scene, camera) });
+      }
+      return;
+    }
     const shortWide =
       window.innerHeight < 460 &&
       window.innerWidth > window.innerHeight * 1.05;
     const skipFitPan = slide.type === "bar-race" && shortWide;
-    const attempts =
-      slide.type === "bar-race" ? 10 : deck.meta.world === "assembly" ? 10 : 4;
+    const attempts = slide.type === "bar-race" ? 10 : 4;
     for (let attempt = 0; attempt < attempts; attempt++) {
       // Snap first: a race that has not ticked yet has all its bars stacked in one row.
       settleChartForLayout(slideIndex, { layoutMeasure: true });
@@ -562,33 +587,6 @@ async function boot() {
     if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
     refinePhonePieRingDollyIn();
     refineGolfNonPieChartDollyIn();
-    if (deck.meta.world === "assembly" && shortWide && !skipFitPan) {
-      fitChartValueLabelsInFrame();
-      fitChartContentInFrame();
-      fitChartContentInFrame();
-      if (poses[slideIndex]) applyCameraPose(camera, poses[slideIndex]!);
-    }
-    if (
-      deck.meta.world === "assembly" &&
-      slide.type === "bar-race" &&
-      shortWide &&
-      poses[slideIndex] &&
-      stops[slideIndex]?.chartMount
-    ) {
-      const stop = stops[slideIndex]!;
-      const pose = poses[slideIndex]!;
-      stop.chartMount!.updateWorldMatrix(true, false);
-      _chartPanUp.set(0, 1, 0).transformDirection(stop.chartMount!.matrixWorld).normalize();
-      pose.target.addScaledVector(_chartPanUp, 0.16);
-      pose.position.addScaledVector(_chartPanUp, 0.16);
-      poses[slideIndex] = {
-        position: pose.position.clone(),
-        target: pose.target.clone(),
-        fov: pose.fov,
-        roll: pose.roll,
-      };
-      applyCameraPose(camera, poses[slideIndex]!);
-    }
   }
 
   function finishFlightLanding() {
@@ -1160,6 +1158,7 @@ async function boot() {
     }
     const chartRoot = chartHosts[slideIndex]?.getRoot();
     if (!chartRoot) return null;
+    if (stage) return projectPointsBounds(stage.chartPoints(chartRoot), camera, { width: vw, height: vh });
     const mount = stops[slideIndex]?.chartMount;
     const corners = mount ? chartFitCorners(mount, chartRoot) : [];
     return corners.length ? projectPointsBounds(corners, camera, { width: vw, height: vh }) : null;
@@ -1201,12 +1200,8 @@ async function boot() {
     const pad = vw < 420 ? 16 : shortWide ? 6 : vw < 768 ? 10 : 12;
     const topPad = chartFitTopEdgePad(slide, vw, vh);
     const minInsideTarget = shortWide ? 0.9 : vw < 420 || vh < 460 ? 0.94 : 0.97;
-    const assemblyBarRaceFit =
-      deck.meta.world === "assembly" && slide.type === "bar-race" && shortWide;
 
-    const maxFitIters =
-      deck.meta.world === "assembly" && shortWide ? 42 : 28;
-    for (let iter = 0; iter < maxFitIters; iter++) {
+    for (let iter = 0; iter < 28; iter++) {
       const screen = chartCompositeScreenBounds();
       if (!screen) return;
       const meshBounds = chartMeshScreenBounds();
@@ -1248,9 +1243,7 @@ async function boot() {
           ? vw < 420
             ? 0.0075
             : shortWide
-              ? assemblyBarRaceFit
-                ? 0.0065
-                : 0.0038
+              ? 0.0038
               : 0.0034
           : vw < 420
             ? 0.0055
@@ -1258,20 +1251,14 @@ async function boot() {
               ? 0.0022
               : 0.0015;
       const panBoost = Math.max(1, Math.abs(dx) / 80, Math.abs(dy) / 80);
-      const assemblyPan =
-        deck.meta.world === "assembly" && shortWide ? 1.4 : 1;
-      pose.target.addScaledVector(_chartPanFwd, dx * panScale * panBoost * assemblyPan);
-      pose.target.addScaledVector(_chartPanUp, -dy * panScale * panBoost * assemblyPan);
+      pose.target.addScaledVector(_chartPanFwd, dx * panScale * panBoost);
+      pose.target.addScaledVector(_chartPanUp, -dy * panScale * panBoost);
 
       const dir = pose.position.clone().sub(pose.target);
       const dist = dir.length();
       if (dist > 0.01) {
         dir.normalize();
-        if (
-          !assemblyBarRaceFit &&
-          !piePhone &&
-          (!edgesOk || cov.insideViewportFrac < minInsideTarget)
-        ) {
+        if (!piePhone && (!edgesOk || cov.insideViewportFrac < minInsideTarget)) {
           const clipX = screen.left < pad || screen.right > vw - pad;
           const clipY = topEdge < topPad || screen.bottom > vh - pad;
           let zoom = 0.98;
@@ -1282,9 +1269,6 @@ async function boot() {
               screen.height < vh * 0.12;
             if (wideRaceTiny) zoom = 0.93;
             else if (slide.type === "bar-race" && topEdge < topPad) zoom = 1.14;
-            else if (clipY && deck.meta.world === "assembly") {
-              zoom = topEdge < topPad && screen.bottom <= vh - pad ? 1.08 : 1.12;
-            }
             else if (clipX && screen.left < pad) zoom = 1.07;
             else zoom = 1.055;
           }
@@ -1332,7 +1316,6 @@ async function boot() {
         chartRoot,
         vp,
         chartHudLayoutFor(slide, rendering.largeLaptopPie),
-        deck.meta.world,
       );
     }
     poses[index] = {
@@ -1387,9 +1370,7 @@ async function boot() {
 
   function chartBarContrastOk(chartRoot: THREE.Object3D): boolean {
     const grass =
-      deck.meta.world === "golf" || deck.meta.world === "assembly"
-        ? worldMod.chartPalette?.grassBackground
-        : undefined;
+      deck.meta.world === "golf" || stage ? worldMod.chartPalette?.grassBackground : undefined;
     if (grass !== undefined) {
       return chartSeriesSeparateFromGrass(chartRoot, grass).ok;
     }
@@ -1416,6 +1397,10 @@ async function boot() {
     const stop = stops[slideIndex];
     if (!stop?.chartMount) return true;
     scene.updateMatrixWorld(true);
+    if (stage) {
+      const root = chartHosts[slideIndex]?.getRoot();
+      return !root || stage.chartClear(root, camera);
+    }
     _chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld);
     _chartRayDir.copy(_chartRayCenter).sub(camera.position);
     const dist = _chartRayDir.length();
@@ -1425,13 +1410,7 @@ async function boot() {
     _terrainRaycaster.far = dist - 0.2;
     const hits = _terrainRaycaster.intersectObjects(scene.children, true);
     for (const h of hits) {
-      if (
-        h.object.userData.golfTerrain ||
-        h.object.userData.golfTree ||
-        h.object.userData.assemblyOccluder
-      ) {
-        return false;
-      }
+      if (h.object.userData.golfTerrain || h.object.userData.golfTree) return false;
     }
     return true;
   }
@@ -1581,14 +1560,12 @@ async function boot() {
 
   /** Golf bar/waterfall/etc.: dolly in only until mesh width ≥ 55% (never zoom out). */
   function refineGolfNonPieChartDollyIn() {
-    if (deck.meta.world !== "golf" && deck.meta.world !== "assembly") return;
+    if (deck.meta.world !== "golf") return;
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide) || slide.type === "pie") return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const shortWide = vh < 460 && vw > vh * 1.05;
-    if (shortWide && deck.meta.world !== "assembly") return;
-    if (deck.meta.world === "assembly" && slide.type === "bar-race" && shortWide) return;
+    if (vh < 460 && vw > vh * 1.05) return;
     const min = 0.55;
     let pose = poses[slideIndex];
     if (!pose) return;
@@ -1607,23 +1584,7 @@ async function boot() {
         };
         return;
       }
-      if (widthFrac >= min) {
-        if (deck.meta.world === "assembly" && shortWide) {
-          fitChartContentInFrame();
-          labelRenderer.render(scene, camera);
-          const retry = measureChartQuality();
-          if (retry.chartOk && retry.labelsOk) {
-            poses[slideIndex] = {
-              position: pose.position.clone(),
-              target: pose.target.clone(),
-              fov: pose.fov,
-              roll: pose.roll,
-            };
-            return;
-          }
-        }
-        break;
-      }
+      if (widthFrac >= min) break;
       const dist = pose.position.distanceTo(pose.target);
       if (dist < 0.12) break;
       const dir = pose.position.clone().sub(pose.target).normalize();
@@ -1692,23 +1653,12 @@ async function boot() {
   function measureGolfChartMeshGroundClearance() {
     const root = chartHosts[slideIndex]?.getRoot();
     const stop = stops[slideIndex];
-    if (
-      (deck.meta.world !== "golf" && deck.meta.world !== "assembly") ||
-      !root ||
-      !stop?.chartStop ||
-      !stop.group
-    ) {
+    if (stage && root) return stage.chartGround(root);
+    if (deck.meta.world !== "golf" || !root || !stop?.chartStop) {
       return { minMeshWorldY: Infinity, referenceY: GOLF_CHART_DISC_TOP_Y, ok: true };
     }
     scene.updateMatrixWorld(true);
-    let padTop =
-      deck.meta.world === "golf" ? GOLF_CHART_DISC_TOP_Y : ASSEMBLY_CHART_PAD_TOP_Y;
-    stop.group.traverse((o) => {
-      if (deck.meta.world === "assembly" && o.userData.assemblyChartPad && o instanceof THREE.Mesh) {
-        padTop = Math.max(padTop, new THREE.Box3().setFromObject(o).max.y);
-      }
-    });
-    const groundTop = Math.max(padTop, highestTerrainUnder(root));
+    const groundTop = Math.max(GOLF_CHART_DISC_TOP_Y, highestTerrainUnder(root));
     const slide = deck.slides[slideIndex]!;
     let minY = Infinity;
     const groundMesh = (o: THREE.Object3D): o is THREE.Mesh =>
@@ -1739,9 +1689,7 @@ async function boot() {
 
   function measureChartGrassColorSeparation() {
     const grass =
-      deck.meta.world === "golf" || deck.meta.world === "assembly"
-        ? worldMod.chartPalette?.grassBackground
-        : undefined;
+      deck.meta.world === "golf" || stage ? worldMod.chartPalette?.grassBackground : undefined;
     const root = chartHosts[slideIndex]?.getRoot();
     if (!grass || !root) {
       return { ok: true, worst: 1, minRequired: CHART_GRASS_SEPARATION_MIN };
@@ -1916,7 +1864,7 @@ async function boot() {
         frameTopOk =
           screen.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
-      } else if (deck.meta.world === "golf" || deck.meta.world === "assembly") {
+      } else if (deck.meta.world === "golf") {
         frameTopOk =
           edgeVert.top >= edgePad - edgeSlack &&
           edgeVert.bottom <= vh - edgePad + edgeSlack;
@@ -1963,9 +1911,7 @@ async function boot() {
           : 0.22;
     const chartWidthFrac = chartWidthGateFrac();
     const terrainOcclusionOk =
-      deck.meta.world === "golf" || deck.meta.world === "assembly"
-        ? chartTerrainOcclusionOk()
-        : true;
+      deck.meta.world === "golf" || stage ? chartTerrainOcclusionOk() : true;
     const pieRingGateOk =
       piePhoneQa && chartWidthFrac >= 0.45 && chartWidthFrac <= 0.505;
     const areaGateOk =
@@ -2120,7 +2066,8 @@ async function boot() {
     registerPanelLayoutRects();
     const m = layoutManager.measure(pw, ph, null);
     const innerOverflow =
-      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4;
+      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4 ||
+      (stage !== undefined && !flying() && stage.overflow(holo.element).length > 0);
 
     return {
       slideId: slideId(slide, slideIndex),
@@ -2230,6 +2177,14 @@ async function boot() {
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
     measureGolfChartMeshGroundClearance: () => measureGolfChartMeshGroundClearance(),
     measureChartGrassColorSeparation,
+    measureStageIssues: () => {
+      if (!stage) return [];
+      const slide = deck.slides[slideIndex]!;
+      if (isChartSlide(slide)) settleChartForLayout(slideIndex, { layoutMeasure: true });
+      scene.updateMatrixWorld(true);
+      labelRenderer.render(scene, camera);
+      return stage.inspect({ slide, panel: holo.element, hud: chartHudEl, root: chartHosts[slideIndex]?.getRoot() ?? null, camera });
+    },
     measureRendererStats,
     measureFrameFps,
     setFlightScrubPaused(paused: boolean) {

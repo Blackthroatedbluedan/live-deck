@@ -1,22 +1,23 @@
 meta:
-  title: Assembly Line Demo
-  subtitle: Fictional factory telemetry — one station per slide
+  title: Brightforge Line Tour
+  subtitle: Fictional factory telemetry, one station per slide
   world: assembly
 
 slides:
   - type: title
     id: intro
-    title: Assembly Line Demo
-    subtitle: Ride the belt — invented metrics only
-    badge: FACTORY · DEMO
+    title: Brightforge Line Tour
+    subtitle: One shift on a made-up drive assembly line
+    badge: PLANT 7 · LINE 2
 
   - type: bullets
     id: agenda
     title: Shift overview
+    fragment: false
     bullets:
-      - Throughput and scrap by station
-      - Mix and bridge charts on the line
-      - Funnel and trend views from the plant floor
+      - Cycle time and downtime at each cell
+      - Output and throughput through the shift
+      - Yield from raw lots to dispatch
 
   - type: bar
     id: bar-grouped
@@ -24,8 +25,8 @@ slides:
     variant: grouped
     categories: [Pick, Place, QC]
     series:
-      - { name: AM, values: [42, 38, 28], color: "#3d5a80" }
-      - { name: PM, values: [39, 35, 26], color: "#ffcc00" }
+      - { name: AM, values: [42, 38, 28] }
+      - { name: PM, values: [39, 35, 26] }
 
   - type: pie
     id: pie-mix
@@ -53,7 +54,7 @@ slides:
     fill: true
     labels: [H1, H2, H3, H4, H5, H6]
     series:
-      - { name: Units, values: [88, 94, 91, 102, 97, 108], color: "#f28c28" }
+      - { name: Units, values: [88, 94, 91, 102, 97, 108] }
 
   - type: funnel
     id: funnel-yield
@@ -66,37 +67,37 @@ slides:
 
   - type: bar-race
     id: station-race
-    title: Fictional line brands
-    subtitle: Demo race — not real vendors
-    durationMs: 14000
+    title: Units built by cell
+    subtitle: Invented counts over four batches
+    durationMs: 8000
     autoplay: true
     frames:
       - time: Batch 1
         entries:
-          - { label: Voltex, value: 40 }
-          - { label: Axion, value: 36 }
-          - { label: Helix, value: 32 }
-          - { label: Qoro, value: 28 }
+          - { label: Cell A, value: 40 }
+          - { label: Cell B, value: 36 }
+          - { label: Cell C, value: 32 }
+          - { label: Cell D, value: 28 }
       - time: Batch 2
         entries:
-          - { label: Voltex, value: 46 }
-          - { label: Axion, value: 44 }
-          - { label: Helix, value: 39 }
-          - { label: Qoro, value: 33 }
+          - { label: Cell A, value: 46 }
+          - { label: Cell B, value: 44 }
+          - { label: Cell C, value: 39 }
+          - { label: Cell D, value: 33 }
       - time: Batch 3
         entries:
-          - { label: Axion, value: 54 }
-          - { label: Voltex, value: 51 }
-          - { label: Helix, value: 47 }
-          - { label: Qoro, value: 41 }
+          - { label: Cell B, value: 54 }
+          - { label: Cell A, value: 51 }
+          - { label: Cell C, value: 47 }
+          - { label: Cell D, value: 41 }
       - time: Batch 4
         entries:
-          - { label: Axion, value: 61 }
-          - { label: Voltex, value: 58 }
-          - { label: Helix, value: 52 }
-          - { label: Qoro, value: 45 }
+          - { label: Cell B, value: 61 }
+          - { label: Cell A, value: 58 }
+          - { label: Cell C, value: 52 }
+          - { label: Cell D, value: 45 }
 
   - type: closing
     id: close
     title: Line clear
-    subtitle: Ship your own YAML — data stays offline
+    subtitle: Every number on this tour is invented

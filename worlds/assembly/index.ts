@@ -1,31 +1,41 @@
 import * as THREE from "three";
+import type { WorldModule, WorldStop } from "../types.js";
 import { ASSEMBLY_LINE_CHART_PALETTE } from "../../src/engine/charts/chart-palette.js";
-import { computePanelCamera } from "../../src/engine/panel-camera.js";
-import { attachStopMounts } from "../shared/stop-kit.js";
-import type { WorldModule, WorldStop, WorldTickContext } from "../types.js";
+import { departingChartAlpha, incomingChartAlpha } from "../../src/engine/charts/chart-flight.js";
 import { loadAssemblyAssets, type AssemblyAssets } from "./asset-store.js";
-import { STATION_SPACING, STEEL_BLUE } from "./constants.js";
-import { LineLayout } from "./line-layout.js";
-import { buildConveyorRun, buildHallShell, buildStation } from "./props.js";
-
-export { ASSEMBLY_CHART_PAD_TOP_Y } from "./constants.js";
-
-const ACCENTS = [0xffcc00, 0x3d5a80, 0xf28c28, 0x4a4e57, 0xf4f1ea, 0x8a9098];
-
-interface AssemblyEnv {
-  beltItems: THREE.InstancedMesh | null;
-  beltCount: number;
-  beltPhase: number;
-  beltLength: number;
-  armPivots: THREE.Object3D[];
-  weldLights: THREE.PointLight[];
-}
+import { buildFactory, type Factory } from "./factory.js";
+import { flightBetween, HALL_END, planStations, stationPose, type Station } from "./layout.js";
+import { AssemblyStage } from "./stage.js";
 
 let assets: AssemblyAssets | null = null;
-let env: AssemblyEnv = { beltItems: null, beltCount: 0, beltPhase: 0, beltLength: 1, armPivots: [], weldLights: [] };
+let renderer: THREE.WebGLRenderer | null = null;
+let factory: Factory | null = null;
+let stations: Station[] = [];
+let active = 0;
+let departing = -1;
+const stage = new AssemblyStage();
+const ray = new THREE.Ray();
+const hit = new THREE.Vector3();
+const lens = new THREE.PerspectiveCamera(90, 1, 0.1, 200);
+const frustum = new THREE.Frustum();
+const clip = new THREE.Matrix4();
+let shadowPending = true;
+let cheap = false;
+let lastFlight: THREE.Vector3[] = [];
 
-function skyTint(): THREE.Color {
-  return new THREE.Color(0xe8eef5);
+/** Layout tests in software GL only need the geometry, so they get diffuse shading. */
+function cheapen(root: THREE.Object3D) {
+  const swapped = new Map<THREE.Material, THREE.Material>();
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
+    const m = o.material;
+    let to = swapped.get(m);
+    if (!to) {
+      to = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, vertexColors: m.vertexColors, side: m.side, transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, emissive: m.emissive });
+      swapped.set(m, to);
+    }
+    o.material = to;
+  });
 }
 
 export const assemblyWorld: WorldModule = {
@@ -33,230 +43,129 @@ export const assemblyWorld: WorldModule = {
   displayName: "Assembly line",
   themeId: "bright-factory",
   chartPalette: ASSEMBLY_LINE_CHART_PALETTE,
-  rendering: {
-    exposure: 1.05,
-    postFx: false,
-    maxPixelRatio: 2,
-    cameraFar: 420,
-    chartStageLights: false,
-    largeLaptopPie: true,
-    outlinedLabels: true,
+  rendering: { exposure: 1, postFx: false, maxPixelRatio: 1.5, cameraFar: 200, chartStageLights: false },
+  stage,
+
+  async load(r) {
+    renderer = r;
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.autoUpdate = false;
+    assets = await loadAssemblyAssets(r);
+    // Software rasterizers (CI, machines without a GPU) draw the hall at reduced resolution unless ?quality=high.
+    const gl = r.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const gpu = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "");
+    const query = new URLSearchParams(location.search);
+    if (query.get("quality") !== "high" && /swiftshader|llvmpipe|software/i.test(gpu)) {
+      const set = r.setPixelRatio.bind(r);
+      r.setPixelRatio = () => set(Math.min(1, Math.sqrt(420000 / (window.innerWidth * window.innerHeight))));
+      cheap = query.get("test") === "1";
+    }
   },
 
-  async load(renderer) {
-    renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    assets = await loadAssemblyAssets(renderer);
-  },
-
-  build(scene, stopCount, options = {}) {
-    if (!assets) throw new Error("assembly: load() must finish before build()");
-    const chartStopMask = options.chartStopMask ?? [];
-    const layout = new LineLayout(Math.max(1, stopCount));
-    const lineLen = layout.lineLength();
-    env = { beltItems: null, beltCount: 0, beltPhase: 0, beltLength: lineLen, armPivots: [], weldLights: [] };
-
-    scene.background = skyTint();
-    scene.fog = new THREE.Fog(skyTint().getHex(), 55, 220);
+  build(scene, stopCount, options) {
+    if (!assets) throw new Error("Assembly world used before load()");
     scene.environment = assets.environment;
-    scene.environmentIntensity = 0.95;
+    scene.environmentIntensity = 0.9;
+    scene.background = new THREE.Color(0xd9d7d2);
+    scene.fog = new THREE.Fog(0xe4e0d8, 40, 160);
+    factory = buildFactory(assets, options?.seed ?? 1);
+    if (cheap) cheapen(factory.root);
+    scene.add(factory.root);
+    shadowPending = true;
 
-    scene.add(new THREE.HemisphereLight(0xdce8ff, 0x3a4048, 0.55));
-    const sun = new THREE.DirectionalLight(0xfff7ec, 2.6);
-    sun.position.set(28, 42, 18);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 4;
-    sun.shadow.camera.far = 140;
-    const span = lineLen * 0.55;
-    sun.shadow.camera.left = -span;
-    sun.shadow.camera.right = span;
-    sun.shadow.camera.top = 40;
-    sun.shadow.camera.bottom = -40;
-    sun.shadow.bias = -0.00035;
-    scene.add(sun);
+    const slides = window.__LIVE_DECK_DATA__?.slides ?? [];
+    stations = planStations(stopCount, Array.from({ length: stopCount }, (_, i) => slides[i]?.type ?? (options?.chartStopMask?.[i] ? "bar" : "title")));
+    stage.reset();
+    const solids = factory.solids;
+    stage.host = {
+      scene,
+      blocked(from, to) {
+        const d = from.distanceTo(to);
+        ray.set(from, to.clone().sub(from).normalize());
+        return solids.some((b) => ray.intersectBox(b, hit) !== null && hit.distanceTo(from) < d - 0.05);
+      },
+      occupied: (box) => solids.some((b) => b.intersectsBox(box)),
+      sceneryIssues(camera) {
+        const out: string[] = [];
+        if (solids.some((b) => b.min.y < -0.02)) out.push("scenery is below the floor");
+        const inside = (p: THREE.Vector3) => p.y < 0.5 || p.y > 10 || Math.abs(p.x) > 11 || Math.abs(p.z) > HALL_END - 0.5 || solids.some((b) => b.distanceToPoint(p) < 0.3);
+        if (inside(camera.position)) out.push("camera is inside scenery");
+        if (lastFlight.some(inside)) out.push("the flight here passed through scenery");
+        return out;
+      },
+    };
+    active = 0;
+    lastFlight = [];
+    departing = -1;
 
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: assets.textures.floorConcrete,
-      roughness: 0.38,
-      metalness: 0.08,
-    });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(lineLen + 30, 52), floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    floor.position.set(((stopCount - 1) * STATION_SPACING) / 2, 0, 0);
-    floor.userData.assemblyFloor = true;
-    scene.add(floor);
-
-    const lane = new THREE.Mesh(
-      new THREE.PlaneGeometry(lineLen - 6, 3.2),
-      new THREE.MeshStandardMaterial({
-        map: assets.textures.floorLane,
-        roughness: 0.42,
-        metalness: 0.05,
-        transparent: true,
-        opacity: 0.92,
-      }),
-    );
-    lane.rotation.x = -Math.PI / 2;
-    lane.position.set(((stopCount - 1) * STATION_SPACING) / 2, 0.02, 0);
-    scene.add(lane);
-
-    const clerestoryMat = new THREE.MeshBasicMaterial({
-      map: assets.textures.clerestoryBand,
-      fog: false,
-      side: THREE.BackSide,
-    });
-    const clerestory = new THREE.Mesh(new THREE.CylinderGeometry(lineLen * 0.55, lineLen * 0.55, 14, 48, 1, true), clerestoryMat);
-    clerestory.rotation.x = Math.PI / 2;
-    clerestory.position.set(((stopCount - 1) * STATION_SPACING) / 2, 7, 0);
-    scene.add(clerestory);
-
-    buildHallShell(scene, assets, lineLen);
-    const mainBelt = new THREE.Group();
-    mainBelt.position.set(0, 0, 0);
-    scene.add(mainBelt);
-    buildConveyorRun(mainBelt, assets, lineLen - 12);
-    mainBelt.position.set(((stopCount - 1) * STATION_SPACING) / 2 - lineLen / 2 + 6, 0, 0);
-
-    const crateGeo = new THREE.BoxGeometry(0.55, 0.42, 0.55);
-    const crateMat = new THREE.MeshStandardMaterial({ color: 0x8a939f, metalness: 0.35, roughness: 0.5 });
-    const beltCount = Math.min(40, stopCount * 5 + 6);
-    const beltItems = new THREE.InstancedMesh(crateGeo, crateMat, beltCount);
-    beltItems.castShadow = true;
-    beltItems.name = "belt-items";
-    scene.add(beltItems);
-    env.beltItems = beltItems;
-    env.beltCount = beltCount;
-
-    const stops: WorldStop[] = [];
-    for (let i = 0; i < stopCount; i++) {
-      const x = layout.stopX(i);
-      const plan = layout.plans[i]!;
-      const isChart = chartStopMask[i] ?? false;
-      const point = new THREE.Vector3(x, 0, 0);
+    return stations.map((s): WorldStop => {
       const group = new THREE.Group();
-      group.position.copy(point);
-      const facing = new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        Math.atan2(-plan.panelLook[0], -plan.panelLook[1]),
-      );
-      group.quaternion.copy(facing);
-      const facingInv = facing.clone().invert();
-
-      const { panelMount, chartMount } = attachStopMounts(group, facing, 0.4, {
-        skipPanelBackdrop: isChart,
-      });
-      const chartTurn = new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        Math.atan2((plan.chartLook ?? plan.panelLook)[0], (plan.chartLook ?? plan.panelLook)[1]),
-      );
-      chartMount.position.set(0, 0.14, 0.52).applyQuaternion(facingInv);
-      chartMount.quaternion.multiply(chartTurn);
-      panelMount.position.set(1.4, 5.2, 4.3).applyQuaternion(facingInv);
-
-      const built = buildStation(group, assets, plan, i);
-      if (built.armPivot) env.armPivots.push(built.armPivot);
-      if (built.weldGlow) env.weldLights.push(built.weldGlow);
-
-      buildConveyorRun(group, assets, STATION_SPACING * 0.85);
-
+      const panelMount = new THREE.Group();
+      const chartMount = new THREE.Group();
+      group.add(panelMount, chartMount);
       scene.add(group);
-      const centre = new THREE.Vector3(x, 1.2, 5.5);
-      stops.push({
-        index: i,
-        id: `station-${i + 1}`,
-        focus: centre,
-        bounds: new THREE.Box3().setFromCenterAndSize(centre, new THREE.Vector3(16, 10, 14)),
+      const focus = new THREE.Vector3(0, 1, s.z);
+      return {
+        index: s.index,
+        id: `station-${s.index + 1}`,
+        focus,
+        bounds: new THREE.Box3().setFromCenterAndSize(focus, new THREE.Vector3(4, 3, 4)),
         group,
         panelMount,
         chartMount,
-        panelView: { lift: plan.lift, roll: -0.045, fill: 0.58 },
-        accent: ACCENTS[i % ACCENTS.length] ?? STEEL_BLUE,
-        chartStop: isChart,
-      });
-    }
-
-    return stops;
+        accent: ASSEMBLY_LINE_CHART_PALETTE.accent,
+        chartStop: options?.chartStopMask?.[s.index] ?? false,
+      };
+    });
   },
 
-  buildSegmentFlight(from, to, fromStop, toStop) {
-    const a = fromStop.group!.position;
-    const b = toStop.group!.position;
-    const along = b.clone().sub(a);
-    const dist = along.length() || 1;
-    along.normalize();
-    const side = new THREE.Vector3().crossVectors(along, new THREE.Vector3(0, 1, 0)).normalize();
-
-    const rideH = 1.25 + Math.min(dist * 0.028, 1.05);
-    const approach = a.clone().add(along.clone().multiplyScalar(-4.5));
-    approach.y = rideH;
-    approach.add(side.clone().multiplyScalar(1.8));
-    const mid = a.clone().lerp(b, 0.5);
-    mid.y = rideH + 0.45;
-    const depart = b.clone().add(along.clone().multiplyScalar(-3.8));
-    depart.y = rideH + 0.2;
-
-    return {
-      segment: new THREE.CatmullRomCurve3(
-        [from.position.clone(), approach, mid, depart, to.position.clone()],
-        false,
-        "centripetal",
-      ),
-      target: new THREE.CatmullRomCurve3(
-        [from.target, fromStop.focus.clone(), fromStop.focus.clone().lerp(toStop.focus, 0.5), toStop.focus, to.target],
-        false,
-        "centripetal",
-      ),
-    };
-  },
-
-  tick(elapsed, stops, ctx: WorldTickContext) {
-    const t = elapsed * 0.001;
-    env.beltPhase = (t * 2.6) % env.beltLength;
-    if (env.beltItems && env.beltCount > 0) {
-      const dummy = new THREE.Object3D();
-      const originX = stops[0]?.group?.position.x ?? 0;
-      for (let i = 0; i < env.beltCount; i++) {
-        const phase = ((i / env.beltCount) * env.beltLength + env.beltPhase) % env.beltLength;
-        dummy.position.set(originX + phase - env.beltLength * 0.35, 0.78, ((i * 3) % 5) * 0.28 - 0.56);
-        dummy.rotation.y = t * 0.7 + i * 0.4;
-        dummy.updateMatrix();
-        env.beltItems.setMatrixAt(i, dummy.matrix);
+  tick(elapsed, _stops, ctx) {
+    if (factory && renderer) {
+      if (shadowPending) {
+        // The one shadow pass needs every prop, in view or not.
+        factory.cull(null);
+        renderer.shadowMap.needsUpdate = true;
+        shadowPending = false;
+      } else {
+        const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+        lens.aspect = aspect;
+        lens.fov = (aspect < 0.85 ? 70 : 54) + 8;
+        lens.updateProjectionMatrix();
+        lens.position.copy(ctx.cameraPosition);
+        lens.lookAt(hit.copy(ctx.cameraPosition).add(ctx.cameraForward));
+        lens.updateMatrixWorld();
+        factory.cull(frustum.setFromProjectionMatrix(clip.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse)));
       }
-      env.beltItems.instanceMatrix.needsUpdate = true;
+      factory.update(elapsed / 1000 + 2.6, ctx.cameraPosition);
     }
-
-    for (let i = 0; i < env.armPivots.length; i++) {
-      const pivot = env.armPivots[i]!;
-      pivot.rotation.z = (i === ctx.activeIndex ? Math.sin(t * 2.2) * 0.38 : 0.06) + (i % 2 ? 0.15 : -0.08);
+    if (ctx.activeIndex !== active) {
+      departing = active;
+      active = ctx.activeIndex;
     }
-    for (const light of env.weldLights) {
-      light.intensity = 1.8 + Math.sin(t * 14) * 0.9;
-    }
-
-    for (let i = 0; i < stops.length; i++) {
-      const decor = stops[i]?.group?.getObjectByName("stop-decor");
-      if (decor) {
-        const chartStop = stops[i]?.chartStop;
-        decor.visible = i === ctx.activeIndex && !(chartStop && ctx.chartStageActive);
-      }
+    if (!ctx.flying) departing = -1;
+    for (const [i, c] of stage.carriers) {
+      const a = i === active ? (ctx.flying ? incomingChartAlpha(ctx.flightProgress) : 1) : i === departing ? departingChartAlpha(ctx.flightProgress) : 0;
+      c.display?.show(a);
+      c.table?.show(a);
     }
   },
 
   getCameraPose(stop, viewport) {
-    return computePanelCamera(
-      stop.panelMount ?? stop.group!,
-      stop.group!,
-      viewport,
-      viewport.panelPx,
-      stop.panelView,
-    ).pose;
+    return stationPose(stations[stop.index]!, viewport.width, viewport.height);
+  },
+
+  buildSegmentFlight(from, to) {
+    const path = flightBetween(from, to);
+    lastFlight = path.segment.getPoints(60);
+    return path;
   },
 
   dispose() {
-    assets = null;
-    env = { beltItems: null, beltCount: 0, beltPhase: 0, beltLength: 1, armPivots: [], weldLights: [] };
+    stage.reset();
+    factory?.root.removeFromParent();
+    factory = null;
   },
 };
