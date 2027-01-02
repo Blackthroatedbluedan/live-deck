@@ -80,22 +80,27 @@ export class StationDisplay extends Carrier {
     this.group.quaternion.copy(turn);
     this.face.scale.set(w, h, 1);
     const u = Math.min(w, h) / 40;
+    // On a tilted board the legs stay plumb, so they are built in an upright frame.
+    const down = new THREE.Vector3(0, -1, 0).applyQuaternion(turn.clone().invert());
+    const plumb = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), down));
     const box = (bw: number, bh: number, bd: number, x: number, y: number, z = 0) =>
       new RoundedBoxGeometry(bw, bh, bd, 2, Math.min(bw, bh, bd) * 0.3).translate(x, y, z);
     const set = (mesh: THREE.Mesh, parts: THREE.BufferGeometry[]) => {
       mesh.geometry.dispose();
       mesh.geometry = mergeGeometries(parts);
     };
-    const floor = -center.y;
     const t = u * 0.55;
     const frame: THREE.BufferGeometry[] = [];
     const trim: THREE.BufferGeometry[] = [];
+    const foot = new THREE.Vector3(0, -h / 2, 0);
+    const drop = Math.max(foot.clone().applyQuaternion(turn).y + center.y, u * 3);
+    const leg = (g: THREE.BufferGeometry) => g.applyMatrix4(plumb).translate(foot.x, foot.y, foot.z);
     for (const s of [-1, 1]) {
       const x = s * (w / 2 + t / 2);
-      const tall = h / 2 - floor;
-      frame.push(box(t, tall, t * 1.3, x, floor + tall / 2));
-      trim.push(box(t * 2, u * 0.9, u * 6, x, floor + u * 1.1));
-      for (const e of [-1, 1]) trim.push(new THREE.CylinderGeometry(u * 0.6, u * 0.6, u * 0.7, 14).rotateZ(Math.PI / 2).toNonIndexed().translate(x, floor + u * 0.6, e * u * 2.3));
+      frame.push(box(t, h + t, t * 1.3, x, 0));
+      frame.push(leg(box(t * 0.95, drop, t * 1.25, x, -drop / 2)));
+      trim.push(leg(box(t * 2, u * 0.9, u * 6, x, -drop + u * 1.1)));
+      for (const e of [-1, 1]) trim.push(leg(new THREE.CylinderGeometry(u * 0.6, u * 0.6, u * 0.7, 14).rotateZ(Math.PI / 2).toNonIndexed().translate(x, -drop + u * 0.6, e * u * 2.3)));
       frame.push(box(w + t, t, t * 1.1, 0, s * (h / 2 + t / 2)));
     }
     // Header housing with a signal lamp, and a shelf under the glass.

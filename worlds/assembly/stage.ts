@@ -293,6 +293,11 @@ export class AssemblyStage implements WorldStage {
     // Chart +z points away from the viewer. A few degrees of yaw shows the bars' depth.
     const yaw = slide.type === "bar-race" ? 0 : screen === "portrait" ? -0.06 : -0.12;
     mount.quaternion.setFromAxisAngle(UP, Math.atan2(flat.x, flat.z) + yaw);
+    // A race board tilts square to the camera so every bar starts on the same vertical line.
+    if (slide.type === "bar-race") {
+      flat.copy(fwd);
+      mount.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.PI));
+    }
     const depth = 8;
     const perPx = (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / H;
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(flat, camera.position.clone().addScaledVector(flat, depth));
@@ -383,12 +388,13 @@ export class AssemblyStage implements WorldStage {
     const across = new THREE.Vector3(1, 0, 0).applyQuaternion(mount.quaternion);
     const corners = [box.left, box.right].flatMap((x) => [box.top, box.bottom].map((y) => at(x, y)));
     const us = corners.map((p) => p.dot(across));
-    const vs = corners.map((p) => p.y);
+    const rise = new THREE.Vector3(0, 1, 0).applyQuaternion(mount.quaternion);
+    const vs = corners.map((p) => p.dot(rise));
     const width = Math.max(...us) - Math.min(...us);
     const height = Math.max(...vs) - Math.min(...vs);
     const c = at(cx(box), cy(box));
     c.addScaledVector(across, (Math.max(...us) + Math.min(...us)) / 2 - c.dot(across));
-    c.y = (Math.max(...vs) + Math.min(...vs)) / 2;
+    c.addScaledVector(rise, (Math.max(...vs) + Math.min(...vs)) / 2 - c.dot(rise));
 
     // Scaling everything about the eye keeps the picture identical, so pick the depth where the screen stands clear.
     const eye = camera.position;
