@@ -88,9 +88,15 @@ function createTurfMaterial(layout: CourseLayout, assets: GolfAssets): THREE.Mes
         uniform vec3 uCollar;
         uniform vec3 uSandTint;
         varying float vEdge;
-        float mowStripe(float d, float width) {
-          float w = clamp(fwidth(d) / width * 2.2, 0.06, 1.0);
-          return 0.5 + 0.5 * clamp(sin(d * 3.14159 / width) / w, -1.0, 1.0) * (1.0 - smoothstep(0.5, 1.0, w));
+        // p.x runs across the stripes. Widths drift from pass to pass, lines wander a little, and each
+        // pass is cut slightly lighter or darker than the last.
+        float mowStripe(vec2 p, float width) {
+          float u = p.x / width;
+          u += (golfNoise(vec2(u * 0.55, 3.7)) - 0.5) * 0.9 + (golfNoise(p * vec2(0.05, 0.11) + 19.0) - 0.5) * 0.45;
+          float w = clamp(fwidth(u) * 2.2, 0.06, 1.0);
+          float band = clamp(sin(u * 3.14159) / w, -1.0, 1.0);
+          float pass = golfHash(vec2(floor(u), 7.0)) - 0.5;
+          return 0.5 + (0.42 * band + 0.3 * pass * abs(band)) * (1.0 - smoothstep(0.5, 1.0, w));
         }`,
       )
       .replace(
@@ -106,14 +112,18 @@ function createTurfMaterial(layout: CourseLayout, assets: GolfAssets): THREE.Mes
         vec3 turf = roughTurf(gp);
         vec3 firstCut = mix(uFairwayB, uRoughLight, 0.7) * shortDetail;
         turf = mix(turf, firstCut, smoothstep(-px - 0.15, px + 0.15, sd.g + 1.1 + tufty * 1.6) * 0.8);
-        float stripeF = mowStripe(dot(gp, vec2(0.94, 0.34)), 2.3);
+        float stripeF = mowStripe(vec2(dot(gp, vec2(0.94, 0.34)), dot(gp, vec2(-0.34, 0.94))), 2.3);
         vec3 fairway = mix(uFairwayB, uFairwayA, stripeF) * mix(vec3(1.0), shortDetail, 0.85);
         turf = mix(turf, fairway, smoothstep(-px, px, sd.g + tufty * 0.5));
         turf = mix(turf, uCollar * mix(vec3(1.0), shortDetail, 0.8), smoothstep(-px, px, sd.r + 0.95 + tufty * 0.35));
-        float stripeG = mowStripe(dot(gp, vec2(0.5, 0.866)), 1.15);
+        float stripeG = mowStripe(vec2(dot(gp, vec2(0.5, 0.866)), dot(gp, vec2(-0.866, 0.5))), 1.15);
         vec3 green = mix(uGreenB, uGreenA, stripeG) * mix(vec3(1.0), shortDetail, 0.5);
         turf = mix(turf, green, smoothstep(-px * 0.7, px * 0.7, sd.r));
         turf *= tone;
+        // Broad drifts of drier, yellower grass and lusher, cooler grass.
+        float dry = smoothstep(0.34, 0.68, golfFbm(gp * 0.085 + 40.0));
+        float lush = smoothstep(0.4, 0.72, golfFbm(gp * 0.21 + 71.0));
+        turf *= mix(vec3(1.0), vec3(1.12, 1.03, 0.9), dry) * mix(vec3(1.0), vec3(0.86, 0.94, 0.9), lush);
 
         float lip = smoothstep(-0.45, -0.05, sd.b + tufty * 0.4);
         turf = mix(turf, uRoughDark * 0.85 * shortDetail, lip * 0.75);
