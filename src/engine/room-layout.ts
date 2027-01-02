@@ -109,6 +109,8 @@ export function freeChartRect(hud: HTMLElement, width: number, height: number, f
     // A ring needs the width that a short headline leaves unused in its column.
     const right = fit.flat ? Math.max(...textLines(el).map((line) => line.rect.right)) : rect.right;
     if (screen === "landscape") free.left = Math.max(free.left, right + 14);
+    // A block in the corner beside the chart takes none of its height.
+    else if (rect.left > (width * (1 + fit.maxWidth)) / 2 + 14) continue;
     else if (rect.top > height / 2) free.bottom = Math.min(free.bottom, rect.top - 14);
     else free.top = Math.max(free.top, rect.bottom + 14);
   }
