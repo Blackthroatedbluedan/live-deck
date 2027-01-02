@@ -457,19 +457,19 @@ export function buildChart3D(
         const tube = makeSolidMesh(
           new THREE.TubeGeometry(curve, n * 5, 0.065, 12, false),
           color,
-          { chartBar: true },
+          { chartBar: true, ...meshPal },
         );
         root.add(tube);
         const crest = makeSolidMesh(
           new THREE.TubeGeometry(curve, n * 5, 0.028, 8, false),
           0xffffff,
-          { chartBar: true },
+          { chartBar: true, ...meshPal },
         );
         crest.position.z = 0.05;
         root.add(crest);
         s.values.forEach((v, i) => {
           const p = pts[i]!;
-          const dot = makeSolidMesh(new THREE.SphereGeometry(0.1, 14, 14), color, { chartBar: true });
+          const dot = makeSolidMesh(new THREE.SphereGeometry(0.1, 14, 14), color, { chartBar: true, ...meshPal });
           dot.position.set(p.x, p.y, p.z + 0.12);
           root.add(dot);
           const vLabel = make3dLabel(String(v), "value", 8);
@@ -485,7 +485,7 @@ export function buildChart3D(
           const fill = makeSolidMesh(
             new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false }),
             color,
-            { chartBar: true },
+            { chartBar: true, ...meshPal },
           );
           fill.position.z = depth - 0.05;
           root.add(fill);
@@ -495,7 +495,7 @@ export function buildChart3D(
         leg.position.set(chartXSpan01(0.06, xInset), legendY, 0);
         if (several) {
           leg.center.set(0, 0.5);
-          const key = makeSolidMesh(new THREE.SphereGeometry(0.11, 14, 14), color, { chartBar: true });
+          const key = makeSolidMesh(new THREE.SphereGeometry(0.11, 14, 14), color, { chartBar: true, ...meshPal });
           key.position.set(chartXSpan01(0.02, xInset), legendY, 0);
           root.add(key);
         }
