@@ -43,6 +43,16 @@ import {
   computeChartCameraForContent,
 } from "../engine/charts/chart-camera.js";
 import { chartHudLayoutFor, chartHudMargins, largeLaptopPieActive } from "../engine/charts/chart-hud-layout.js";
+import { collisions, panelOverflow, textLines, type NamedRect } from "../engine/layout-issues.js";
+import {
+  fitChartToScreen,
+  freeChartRect,
+  hudChips,
+  placeRoomPanel,
+  roomChartFit,
+  roomPanelScale,
+  roomPanelSize,
+} from "../engine/room-layout.js";
 import { renderChartHudLayers } from "../engine/charts/chart-hud.js";
 import {
   projectedCoverage,
@@ -120,6 +130,8 @@ export interface LiveDeckApi {
     ok: boolean;
   };
   measureChartGrassColorSeparation: () => { ok: boolean; worst: number; minRequired: number };
+  /** Text, bars and HUD that cover each other, run out of their panel or sit behind a wall. Empty when all is clear. */
+  measureLayoutIssues: () => string[];
   measureRendererStats: () => { drawCalls: number; triangles: number };
   measureFrameFps: (sampleMs?: number) => Promise<number>;
   setFlightScrubPaused: (paused: boolean) => void;
@@ -219,6 +231,9 @@ async function boot() {
   const FLY_DURATION_MS = rendering.flyDurationMs ?? 2100;
   /** Charts stand in the world's own scenery instead of on the engine's stage. */
   const openStage = deck.meta.world === "golf" || rendering.openStage === true;
+  const roomView = worldMod.roomView?.bind(worldMod);
+  document.body.classList.toggle("room-view", roomView !== undefined);
+  for (const [name, value] of Object.entries(worldMod.theme ?? {})) document.documentElement.style.setProperty(name, value);
   document.body.classList.toggle("outlined-labels", rendering.outlinedLabels === true);
   const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
   const camForward = new THREE.Vector3();
@@ -258,6 +273,7 @@ async function boot() {
     if (stop.chartMount) host.attach(stop.chartMount);
     return host;
   });
+  const chartHomes = stops.map((stop) => stop.chartMount?.position.clone() ?? new THREE.Vector3());
   let lastRaceLabelRefresh = 0;
 
   const holo = new HoloSlidePanel();
@@ -290,6 +306,10 @@ async function boot() {
       return { pose: poses[index] ?? currentPose, worldScale: worldScales[index] ?? 0.008 };
     }
     const slide = deck.slides[index];
+    if (roomView && slide) {
+      const pose = roomView(stop, vp, slide.type);
+      return { pose, worldScale: roomPanelScale(pose.fov, vp.height) };
+    }
     if (slide && isChartSlide(slide) && stop.chartMount) {
       return computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
     }
@@ -304,12 +324,17 @@ async function boot() {
     const h = window.innerHeight;
     const shortWide = h < 460 && w > h * 1.05;
     holo.element.classList.toggle("holo-compact-landscape", shortWide);
+    if (roomView) {
+      const size = roomPanelSize(w, h);
+      return holo.fitContent(size.width, size.minHeight, Infinity);
+    }
     const maxW = getPanelWidthMax(w, h);
     const limits = getPanelHeightLimits(w, h);
     return holo.fitContent(maxW, limits.min, limits.max);
   }
 
   function applyChartMountScale(_vp: ReturnType<typeof getViewportInfo>) {
+    if (roomView) return;
     for (const stop of stops) {
       stop.chartMount?.scale.setScalar(0.48);
     }
@@ -326,7 +351,11 @@ async function boot() {
     for (let i = 0; i < stops.length; i++) {
       const stop = stops[i]!;
       const slide = deck.slides[i]!;
-      if (isChartSlide(slide) && stop.chartMount) {
+      if (roomView) {
+        const view = cameraForStop(i);
+        worldScales.push(view.worldScale);
+        poses.push(view.pose);
+      } else if (isChartSlide(slide) && stop.chartMount) {
         const { pose, worldScale: s } = computeChartCamera(stop.chartMount, vp, chartHudLayoutFor(slide, rendering.largeLaptopPie));
         worldScales.push(s);
         poses.push(pose);
@@ -339,6 +368,71 @@ async function boot() {
     }
     const activeScale = worldScales[slideIndex] ?? worldScales[worldScales.length - 1] ?? 0.008;
     holo.setWorldScale(activeScale);
+  }
+
+  const _panelCamera = new THREE.PerspectiveCamera();
+
+  /** Turns the text panel to the viewer. In a room view it hangs where the landed camera will see it, then stays with the camera. */
+  function orientPanel(mount: THREE.Object3D, progress: number, inFlight: boolean) {
+    const landing = poses[slideIndex];
+    if (!roomView || !landing) {
+      holo.updateOrientation(camera, mount, progress, inFlight);
+      return;
+    }
+    let viewer = camera;
+    if (inFlight) {
+      viewer = _panelCamera.copy(camera);
+      applyCameraPose(viewer, landing);
+    }
+    placeRoomPanel(holo.object, viewer, holo.getPanelCssPx(), window.innerWidth, window.innerHeight);
+  }
+
+  /** Every line of text a chart draws in the scene. */
+  const CHART_TEXT = ".chart-3d-label";
+
+  /** Keeps the camera where the room looks right and fits the chart to the free part of the screen. */
+  function fitChartInRoom(index: number) {
+    const stop = stops[index];
+    const mount = stop?.chartMount;
+    const root = chartHosts[index]?.getRoot();
+    if (!roomView || !stop || !mount || !root) return;
+    const { pose, worldScale } = cameraForStop(index);
+    poses[index] = pose;
+    worldScales[index] = worldScale;
+    applyCameraPose(camera, pose);
+    camera.updateMatrixWorld();
+    settleChartForLayout(index, { layoutMeasure: true });
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const points: THREE.Vector3[] = [];
+    const fit = roomChartFit(deck.slides[index]!.type, width, height);
+    const extent = fitChartToScreen({
+      mount,
+      home: chartHomes[index]!,
+      camera,
+      width,
+      height,
+      free: freeChartRect(chartHudEl, width, height, fit),
+      fit,
+      vertices: () => {
+        collectBarWorldVerts(root, points);
+        return points;
+      },
+      withLabels: (bounds) => {
+        labelRenderer.render(scene, camera);
+        return unionDomLabelBounds(bounds, { width, height }, CHART_TEXT);
+      },
+    });
+    if (!extent) return;
+    worldMod.chartPlaced?.(stop, (z) => {
+      const box = new THREE.Box2();
+      for (const [x, y] of [[extent.left, extent.top], [extent.right, extent.bottom]] as const) {
+        const ray = new THREE.Vector3((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position);
+        ray.multiplyScalar((z - camera.position.z) / ray.z).add(camera.position);
+        box.expandByPoint(new THREE.Vector2(ray.x, ray.y));
+      }
+      return box;
+    });
   }
 
   const clock = new THREE.Clock();
@@ -417,6 +511,10 @@ async function boot() {
     });
   }
 
+  function chartAccent(index: number): number {
+    return stops[index]?.accent ?? worldMod.chartPalette?.accent ?? 0x6ee7ff;
+  }
+
   function ensureChartBuilt(index: number) {
     const slide = deck.slides[index]!;
     const stop = stops[index];
@@ -425,7 +523,7 @@ async function boot() {
     if (!host.getRoot()) {
       host.setSlide(
         slide,
-        stop.accent ?? worldMod.chartPalette?.accent ?? 0x6ee7ff,
+        chartAccent(index),
         testMode || reducedMotion,
         {
           width: window.innerWidth,
@@ -527,6 +625,10 @@ async function boot() {
   function settleChartCamera() {
     const slide = deck.slides[slideIndex]!;
     if (!isChartSlide(slide)) return;
+    if (roomView) {
+      fitChartInRoom(slideIndex);
+      return;
+    }
     const shortWide =
       window.innerHeight < 460 &&
       window.innerWidth > window.innerHeight * 1.05;
@@ -935,7 +1037,7 @@ async function boot() {
     chartHudEl.classList.toggle("visible", showHud);
     chartHudEl.style.opacity = "1";
     if (showHud) {
-      chartHudEl.innerHTML = renderChartHudLayers(layers, deck.slides, (i) =>
+      chartHudEl.innerHTML = renderChartHudLayers(layers, deck.slides, chartAccent, worldMod.chartPalette, (i) =>
         chartHosts[i]?.getRaceState(),
       );
     } else {
@@ -988,7 +1090,7 @@ async function boot() {
         applyStopCamera(slideIndex, idleTimeMs);
         const mount = stops[slideIndex]?.panelMount;
         if (mount) {
-          holo.updateOrientation(camera, mount, flightProgress, flying());
+          orientPanel(mount, flightProgress, flying());
           holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
         }
         renderPanelLayer();
@@ -1129,6 +1231,10 @@ async function boot() {
     }
     const chartRoot = chartHosts[slideIndex]?.getRoot();
     if (!chartRoot) return null;
+    if (roomView) {
+      const points: THREE.Vector3[] = [];
+      return collectBarWorldVerts(chartRoot, points) ? projectPointsBounds(points, camera, { width: vw, height: vh }) : null;
+    }
     const mount = stops[slideIndex]?.chartMount;
     const corners = mount ? chartFitCorners(mount, chartRoot) : [];
     return corners.length ? projectPointsBounds(corners, camera, { width: vw, height: vh }) : null;
@@ -1367,7 +1473,23 @@ async function boot() {
     const stop = stops[slideIndex];
     if (!stop?.chartMount) return true;
     scene.updateMatrixWorld(true);
-    _chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld);
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (roomView && root) return barCentres(root).every(sightClear);
+    return sightClear(_chartRayCenter.set(0, 0.55, 0).applyMatrix4(stop.chartMount.matrixWorld));
+  }
+
+  function barCentres(root: THREE.Object3D): THREE.Vector3[] {
+    const centres: THREE.Vector3[] = [];
+    root.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar || o.userData.excludeBounds) return;
+      centres.push(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+    });
+    return centres;
+  }
+
+  /** True when no ground or tree stands between the camera and the point. */
+  function sightClear(point: THREE.Vector3): boolean {
+    _chartRayCenter.copy(point);
     _chartRayDir.copy(_chartRayCenter).sub(camera.position);
     const dist = _chartRayDir.length();
     if (dist < 0.4) return true;
@@ -1962,6 +2084,80 @@ async function boot() {
     };
   }
 
+  /** Screen boxes of the chart's bars, one per mesh. */
+  function barRects(root: THREE.Object3D): NamedRect[] {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const rects: NamedRect[] = [];
+    const points: THREE.Vector3[] = [];
+    root.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.userData.chartBar || o.userData.excludeBounds) return;
+      const pos = o.geometry.getAttribute("position");
+      points.length = 0;
+      for (let i = 0; i < pos.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+      rects.push({ name: "a bar", rect: projectPointsBounds(points, camera, viewport) });
+    });
+    return rects;
+  }
+
+  /** True when the cut edge of a floor or ceiling covers part of the chart or its text. */
+  function floorEdgeCrosses(area: ReturnType<typeof projectBoxBounds>): boolean {
+    const edges: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (o.userData.floorEdge) edges.push(o);
+    });
+    const steps = 8;
+    _terrainRaycaster.far = Infinity;
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps; j++) {
+        const x = THREE.MathUtils.lerp(area.left, area.right, i / steps) / window.innerWidth;
+        const y = THREE.MathUtils.lerp(area.top, area.bottom, j / steps) / window.innerHeight;
+        _terrainRaycaster.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), camera);
+        if (_terrainRaycaster.intersectObjects(edges, false).length) return true;
+      }
+    }
+    return false;
+  }
+
+  function measureLayoutIssues(): string[] {
+    const slide = deck.slides[slideIndex]!;
+    const chips = hudChips();
+    if (!isChartSlide(slide)) {
+      const panel: NamedRect = { name: "the text panel", rect: holo.element.getBoundingClientRect() };
+      return [...panelOverflow(holo.element), ...collisions([panel], chips)];
+    }
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!root) return ["the chart is missing"];
+    settleChartForLayout(slideIndex, { layoutMeasure: true });
+    scene.updateMatrixWorld(true);
+    labelRenderer.render(scene, camera);
+    const boxes = [...chartHudEl.querySelectorAll<HTMLElement>(".chart-race-period, .chart-race-progress, .chart-race-replay, .chart-side-panel")]
+      .map((el): NamedRect => ({ name: `.${el.className}`, rect: el.getBoundingClientRect() }));
+    // The headline paints nothing but its text.
+    const headline = [...chartHudEl.querySelectorAll(".chart-hero")].flatMap(textLines);
+    const blocks = [...headline, ...boxes];
+    const shown = [...document.querySelectorAll<HTMLElement>(CHART_TEXT)].filter((el) => el.checkVisibility());
+    const text = (els: HTMLElement[]) => els.flatMap((el) => textLines(el));
+    const labels = text(shown);
+    const bars = barRects(root);
+    const issues = [
+      ...collisions(blocks, chips),
+      ...collisions(labels, chips),
+      ...collisions(bars, chips),
+      ...collisions(labels, blocks),
+      ...collisions(bars, blocks),
+      ...collisions(headline, boxes),
+      ...boxes.flatMap((box, i) => collisions([box], boxes.slice(i + 1))),
+      ...[...chartHudEl.querySelectorAll<HTMLElement>(".chart-side-panel")].flatMap(panelOverflow),
+    ];
+    // Race names stand on their bars, and pie labels hang over the corners of a round ring's box.
+    if (slide.type === "bar" || slide.type === "waterfall" || slide.type === "funnel" || slide.type === "line-area") {
+      issues.push(...collisions(text(shown.filter((el) => el.classList.contains("chart-3d-label-category"))), bars));
+    }
+    const area = chartCompositeScreenBounds();
+    if (area && floorEdgeCrosses(area)) issues.push("the edge of a floor crosses the chart");
+    return [...new Set(issues)];
+  }
+
   type MeasureReportExt = MeasureReport & {
     holoOcclusionOk?: boolean;
   };
@@ -1978,7 +2174,7 @@ async function boot() {
     const onChart = isChartSlide(slide);
     const mount = stops[slideIndex]?.panelMount;
     if (mount && !onChart) {
-      holo.updateOrientation(camera, mount, flightProgress, flightProgress < 1);
+      orientPanel(mount, flightProgress, flightProgress < 1);
       holo.setReveal(flightProgress, flightProgress < 1, reducedMotion || testMode);
       renderPanelLayer();
     }
@@ -2032,7 +2228,7 @@ async function boot() {
     registerPanelLayoutRects();
     const m = layoutManager.measure(pw, ph, null);
     const innerOverflow =
-      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4;
+      holo.inner.scrollWidth > pw + 4 || holo.inner.scrollHeight > ph + 4 || (!flying() && panelOverflow(holo.element).length > 0);
 
     return {
       slideId: slideId(slide, slideIndex),
@@ -2078,7 +2274,7 @@ async function boot() {
         applyStopCamera(slideIndex);
         if (!isChartSlide(deck.slides[slideIndex]!)) {
           const mount = stops[slideIndex]?.panelMount;
-          if (mount) holo.updateOrientation(camera, mount, 1, false);
+          if (mount) orientPanel(mount, 1, false);
           renderPanelLayer();
         }
       }
@@ -2142,6 +2338,7 @@ async function boot() {
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
     measureGolfChartMeshGroundClearance: () => measureGolfChartMeshGroundClearance(),
     measureChartGrassColorSeparation,
+    measureLayoutIssues,
     measureRendererStats,
     measureFrameFps,
     setFlightScrubPaused(paused: boolean) {
@@ -2255,7 +2452,7 @@ async function boot() {
     const mount = stops[slideIndex]?.panelMount;
     const onChartFrame = isChartSlide(deck.slides[slideIndex]!);
     if (mount && !onChartFrame) {
-      holo.updateOrientation(camera, mount, flightProgress, flying());
+      orientPanel(mount, flightProgress, flying());
       if (!flying()) {
         holo.element.style.opacity = "1";
         holo.setReveal(1, false, reducedMotion || testMode);

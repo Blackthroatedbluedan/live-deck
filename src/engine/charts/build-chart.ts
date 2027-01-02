@@ -421,8 +421,8 @@ export function buildChart3D(
             const catLb = make3dLabel(cat, "category", 8);
             catLb.position.set(
               chartSlotX(c, cats, xInset),
-              baseline - 0.24,
-              CHART_D / 2 + 0.1,
+              chartPal.clearLabels ? baseline - negSpan - 0.28 : baseline - 0.24,
+              chartPal.clearLabels ? -CHART_D / 2 : CHART_D / 2 + 0.1,
             );
             root.add(catLb);
             tagCategoryIndex(catLb, c);
@@ -501,8 +501,10 @@ export function buildChart3D(
         }
         root.add(leg);
       });
+      const sixShort = chartPal.clearLabels && n === 6 && slide.labels.every((label) => label.length <= 4);
+      const crowded = n > 5 && !sixShort;
       slide.labels.forEach((lb, i) => {
-        if (i % 2 !== 0 && n > 5) return;
+        if (i % 2 !== 0 && crowded) return;
         const x = chartXSpan01(i / Math.max(n - 1, 1), xInset);
         const cat = make3dLabel(lb, "category", 7);
         cat.position.set(x, CHART_FLOOR_Y - 0.2, 0);
@@ -602,7 +604,9 @@ export function buildChart3D(
         let lz: number;
         if (phonePie) {
           const slot = PIE_LABEL_SLOTS[phoneSlots[i]!]!;
-          lx = ox + slot.x * R;
+          // The near labels look furthest apart, and there they sit below the ring, so they can come in under it.
+          const near = chartPal.clearLabels && slot.z < 0;
+          lx = ox + slot.x * (near ? 0.88 : 1) * R;
           // Bold leaders need some length above and below the ring, or the label hides them.
           const slotZ = bold && slot.x === 0 ? slot.z + Math.sign(slot.z) * 0.4 : slot.z;
           lz = oz + slotZ * R;
@@ -646,6 +650,9 @@ export function buildChart3D(
     }
 
     case "waterfall": {
+      // Names hang below the bars when labels must stay clear of them.
+      const nameAnchor = chartPal.clearLabels ? 0 : 1;
+      const nameZ = chartPal.clearLabels ? -CHART_D / 2 : 0;
       const steps = slide.steps;
       const n = steps.length;
       const barW = narrow ? 0.48 : 0.62;
@@ -678,11 +685,11 @@ export function buildChart3D(
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
-          if (narrow) {
-            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
+          if (narrow || chartPal.clearLabels) {
+            const wl = make3dLabel(narrow ? waterfallPhoneCategoryLabel(st.label) : st.label, "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
-            wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0);
+            wl.center.set(0.5, nameAnchor);
+            wl.position.set(x, chartPal.clearLabels ? CHART_FLOOR_Y - 0.14 : CHART_FLOOR_Y - 0.56, nameZ);
             root.add(wl);
           } else attachCategoryLabel(mesh, st.label, CHART_D);
           prevX = x;
@@ -696,11 +703,11 @@ export function buildChart3D(
           tagCategoryIndex(mesh, i);
           growBar(mesh);
           attachValueLabel(mesh, String(Math.round(running)));
-          if (narrow) {
-            const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
+          if (narrow || chartPal.clearLabels) {
+            const wl = make3dLabel(narrow ? waterfallPhoneCategoryLabel(st.label) : st.label, "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
-            wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0);
+            wl.center.set(0.5, nameAnchor);
+            wl.position.set(x, chartPal.clearLabels ? CHART_FLOOR_Y - 0.14 : CHART_FLOOR_Y - 0.56, nameZ);
             root.add(wl);
           } else attachCategoryLabel(mesh, st.label, CHART_D);
         } else {
@@ -725,14 +732,14 @@ export function buildChart3D(
           if (narrow) {
             const wl = make3dLabel(waterfallPhoneCategoryLabel(st.label), "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
-            wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.56, 0);
+            wl.center.set(0.5, nameAnchor);
+            wl.position.set(x, chartPal.clearLabels ? CHART_FLOOR_Y - 0.14 : CHART_FLOOR_Y - 0.56, nameZ);
             root.add(wl);
           } else {
             const wl = make3dLabel(st.label, "category", 8);
             wl.element.classList.add("chart-3d-label-wrap", "chart-waterfall-category");
-            wl.center.set(0.5, 1);
-            wl.position.set(x, CHART_FLOOR_Y - 0.52, 0.72);
+            wl.center.set(0.5, nameAnchor);
+            wl.position.set(x, chartPal.clearLabels ? CHART_FLOOR_Y - 0.14 : CHART_FLOOR_Y - 0.52, chartPal.clearLabels ? nameZ : 0.72);
             root.add(wl);
           }
           prevX = x;
@@ -813,6 +820,7 @@ export function buildChart3D(
       const depth = CHART_D * 1.15;
       const widthScale = narrow ? 0.52 : 0.64;
       const gutterX = narrow ? 0 : CHART_W * 0.4 + 0.52;
+      const clearX = (CHART_W * widthScale) / 2 + 0.4;
       slide.stages.forEach((st, i) => {
         const nextVal = slide.stages[i + 1]?.value ?? st.value * 0.68;
         const topW = (st.value / max) * CHART_W * widthScale;
@@ -832,18 +840,18 @@ export function buildChart3D(
         root.add(mesh);
         const val = make3dLabel(String(st.value), "value", 9);
         val.element.classList.add("chart-funnel-label");
-        val.center.set(narrow ? 0 : 1, 0.5);
+        val.center.set(narrow || chartPal.clearLabels ? 0 : 1, 0.5);
         val.position.set(
-          narrow ? chartXSpan01(0.76, xInset) : -gutterX,
+          chartPal.clearLabels ? -clearX : narrow ? chartXSpan01(0.76, xInset) : -gutterX,
           centerY,
           depth / 2 + 0.22,
         );
         root.add(val);
         const lb = make3dLabel(st.label, "category", 8);
         lb.element.classList.add("chart-funnel-label");
-        lb.center.set(narrow ? 1 : 0, 0.5);
+        lb.center.set(narrow || chartPal.clearLabels ? 1 : 0, 0.5);
         lb.position.set(
-          narrow ? chartXSpan01(0.24, xInset) : gutterX,
+          chartPal.clearLabels ? clearX : narrow ? chartXSpan01(0.24, xInset) : gutterX,
           centerY,
           depth / 2 + 0.22,
         );

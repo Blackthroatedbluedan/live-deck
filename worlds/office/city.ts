@@ -14,7 +14,7 @@ interface FacadeSpec {
 }
 
 const FACADES: Record<FacadeName, FacadeSpec> = {
-  facade001: { width: 30, height: 36, tints: [0xffffff, 0xd6ecff, 0xe2fff6], trim: [0xdfe5e8, 0x9aa6ae], glassy: true },
+  facade001: { width: 30, height: 36, tints: [0xffffff, 0xe6ecf6, 0xffefdf], trim: [0xdfe5e8, 0x9aa6ae], glassy: true },
   facade006: { width: 27, height: 29, tints: [0xffffff, 0xf4fbff], trim: [0xf1f0ea, 0xe6e9ea], glassy: true },
   facade018a: { width: 24, height: 21.6, tints: [0xffe6d8, 0xffffff, 0xffd9bd], trim: [0xe6d5c2, 0xcdb7a2], glassy: false },
   facade019a: { width: 24, height: 21.6, tints: [0xffffff, 0xfff3e0], trim: [0xded9cf, 0xbfc2c2], glassy: false },
@@ -104,7 +104,7 @@ function addBuilding(b: CityBuilders, rng: () => number, f: Footprint, height: n
 
   // Shop floor: recessed dark glass under a continuous canopy.
   const shop = ground + 5;
-  const glass = new THREE.Color(0xb9d3dc);
+  const glass = new THREE.Color(0xc6cbd6);
   b.facades.facade001.sides(f.x0 + 0.5, f.z0 + 0.5, f.x1 - 0.5, f.z1 - 0.5, ground, shop, 18, 30, glass, [0, 0], 0.55, 0.9);
   b.plain.box(f.x0 - 0.9, f.z0 - 0.9, f.x1 + 0.9, f.z1 + 0.9, shop - 0.35, shop + 0.25, 4, trim);
   if (detail) {

@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { OFFICE_CHART_PALETTE } from "../../src/engine/charts/chart-palette.js";
-import { computePanelCamera } from "../../src/engine/panel-camera.js";
+import { roomScreen } from "../../src/engine/room-layout.js";
 import { attachStopMounts, mulberry32 } from "../shared/stop-kit.js";
-import type { WorldModule, WorldStop } from "../types.js";
+import type { CameraPose, WorldModule, WorldStop } from "../types.js";
 import { loadOfficeAssets, type OfficeAssets } from "./asset-store.js";
 import { createCity } from "./city.js";
 import { createSky, HAZE, SUN_DIRECTION } from "./sky.js";
@@ -11,12 +11,21 @@ import { createTower, type Tower } from "./tower.js";
 import { planTower, type Level } from "./tower-plan.js";
 import { createTrees } from "./trees.js";
 
-const ACCENTS = [0x2962ff, 0x00bfa5, 0xffb300, 0xff5252];
 /** Chart mounts face -z; this turns them towards the cut side of the tower. */
 const TOWARDS_VIEWER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-const CHART = new THREE.Vector3(0, 0.84, -4.15);
-/** Pies lie flat and are seen from higher up, so they float nearer the cut, above the table. */
-const PIE = new THREE.Vector3(0, 0.9, -2.35);
+/** Charts stand just inside the cut, in front of the furniture. */
+const CHART = new THREE.Vector3(0, 1.2, -1.5);
+/** Pies lie flat above the boardroom table. */
+const PIE = new THREE.Vector3(0, 0.72, -2.4);
+const LOBBY_CLEAR = 6.5;
+const STOREY_CLEAR = 4.5;
+
+/** Width of the view and how far down it looks, in degrees. */
+const VIEWS = {
+  portrait: { fov: 62, chart: 4, pie: 30, text: 7 },
+  landscape: { fov: 48, chart: 3, pie: 27, text: 3 },
+  laptop: { fov: 46, chart: 4, pie: 27, text: 4 },
+};
 
 interface OfficeScene {
   tower: Tower;
@@ -27,6 +36,7 @@ interface OfficeScene {
 let assets: OfficeAssets | null = null;
 let office: OfficeScene | null = null;
 let renderer: THREE.WebGLRenderer | null = null;
+let rooms = new Map<number, Level>();
 /** Width over height of the window, so a phone pulls out far enough to show the city too. */
 let aspect = 1.6;
 
@@ -54,6 +64,18 @@ export const officeWorld: WorldModule = {
   displayName: "Office tower cutaway",
   themeId: "office-tower",
   chartPalette: OFFICE_CHART_PALETTE,
+  theme: {
+    "--text": "#f7f0e3",
+    "--muted": "#d3c6b0",
+    "--accent": "#e3b45a",
+    "--accent2": "#c9694a",
+    "--border": "rgba(227, 180, 90, 0.35)",
+    "--panel-edge": "rgba(227, 180, 90, 0.5)",
+    "--panel-glow": "0 0 0 transparent",
+    "--panel-fill": "linear-gradient(165deg, rgba(46, 37, 30, 0.95), rgba(31, 25, 21, 0.95))",
+    "--kpi": "#f3cf85",
+    "--kpi-glow": "none",
+  },
   rendering: {
     exposure: 1,
     postFx: false,
@@ -99,22 +121,23 @@ export const officeWorld: WorldModule = {
     probe.position.set(0, roofY * 0.5, -7);
     probe.update(renderer, scene);
 
-    const tower = createTower(levels, chartStopMask, assets, probe.renderTarget.texture, rng);
+    // A pie lies over the boardroom table, where a board would cut the table in two.
+    const boardStops = chartStopMask.map((chart, i) => chart && slideTypes[i] !== "pie");
+    const tower = createTower(levels, boardStops, assets, probe.renderTarget.texture, rng);
     scene.add(tower.group);
     sun.shadow.needsUpdate = true;
     office = { tower, street, sun };
 
-    const levelOf = new Map<number, Level>();
-    for (const level of levels) if (level.stop !== undefined) levelOf.set(level.stop, level);
+    rooms = new Map();
+    for (const level of levels) if (level.stop !== undefined) rooms.set(level.stop, level);
 
     return Array.from({ length: stopCount }, (_, i): WorldStop => {
-      const level = levelOf.get(i)!;
+      const level = rooms.get(i)!;
       const group = new THREE.Group();
       group.position.set(0, level.y, 0);
       const { panelMount, chartMount } = attachStopMounts(group, TOWARDS_VIEWER, 0.48, { skipPanelBackdrop: true });
       chartMount.position.copy(slideTypes[i] === "pie" ? PIE : CHART);
-      const roof = level.room === "roof";
-      panelMount.position.set(0, level.room === "lobby" ? 3.05 : roof ? 2.7 : 2.3, -0.4);
+      panelMount.position.set(0, 2.3, -0.4);
       scene.add(group);
 
       const focus = new THREE.Vector3(0, level.y + 2.2, -3);
@@ -126,8 +149,6 @@ export const officeWorld: WorldModule = {
         group,
         panelMount,
         chartMount,
-        panelView: { lift: roof ? 1.1 : 0.5, roll: 0, fill: 0.62 },
-        accent: ACCENTS[i % ACCENTS.length]!,
         chartStop: chartStopMask[i] ?? false,
       };
     });
@@ -179,13 +200,39 @@ export const officeWorld: WorldModule = {
   },
 
   getCameraPose(stop, viewport) {
+    return this.roomView!(stop, viewport, "");
+  },
+
+  /**
+   * As far back as the camera can stand with the floor and ceiling edges still outside the picture, so the
+   * open side of the room fills the window exactly.
+   */
+  roomView(stop, viewport, slideType): CameraPose {
     aspect = viewport.width / Math.max(viewport.height, 1);
-    return computePanelCamera(stop.panelMount ?? stop.group!, stop.group!, viewport, viewport.panelPx, stop.panelView).pose;
+    const level = rooms.get(stop.index)!;
+    const view = VIEWS[roomScreen(viewport.width, viewport.height)];
+    const pie = slideType === "pie";
+    const pitch = THREE.MathUtils.degToRad(pie ? view.pie : stop.chartStop ? view.chart : level.room === "lobby" ? -view.text : view.text);
+    const half = THREE.MathUtils.degToRad(view.fov / 2);
+    const below = Math.tan(half + pitch);
+    const above = Math.tan(half - pitch);
+    const clear = level.room === "lobby" ? LOBBY_CLEAR : STOREY_CLEAR;
+    let height = pie ? clear - 0.3 : (clear * below) / (above + below);
+    if (level.room === "roof") height = 3.6;
+    const back = (height / below) * 0.94;
+    const position = new THREE.Vector3(0, level.y + height, back);
+    const target = new THREE.Vector3(0, position.y - Math.sin(pitch) * 8, back - Math.cos(pitch) * 8);
+    return { position, target, fov: view.fov };
+  },
+
+  chartPlaced(stop, extentAt) {
+    office?.tower.placeBoard(stop.index, extentAt);
   },
 
   dispose() {
     office = null;
     assets = null;
     renderer = null;
+    rooms.clear();
   },
 };

@@ -7,23 +7,27 @@ import { DEPTH, HALF_WIDTH, SLAB, type Level } from "./tower-plan.js";
 
 /** Interiors nearer than this use the detailed furniture. */
 const NEAR_DISTANCE = 30;
-const SCREEN = { width: 5.9, height: 3.95, top: 4.24, z: -5.15 };
+/** The glass board hangs this far behind the cut, behind the chart. */
+const BOARD_Z = -2.05;
+const BOARD_MARGIN = 0.16;
 
 interface Floor {
   level: Level;
   near: THREE.Object3D[];
   far: THREE.Object3D[];
-  screen?: Screen;
+  board?: Board;
 }
 
 export interface Tower {
   group: THREE.Group;
   top: number;
+  /** Sizes the glass board on a stop's floor to the chart in front of it. */
+  placeBoard(stop: number, extentAt: (z: number) => THREE.Box2): void;
   update(ctx: WorldTickContext): void;
 }
 
 interface RoomKit {
-  surfaces: { geometry: THREE.BufferGeometry; material: THREE.Material; floor: boolean }[];
+  surfaces: { geometry: THREE.BufferGeometry; material: THREE.Material; floor: boolean; edge: boolean }[];
   data: RoomData;
 }
 
@@ -44,63 +48,56 @@ function roomKit(name: RoomName, assets: OfficeAssets): RoomKit {
       geometry: surfaceGeometry(geometry, surfaceTileSize(surface)),
       material: createSurfaceMaterial(surface, assets, data.lightmap),
       floor: geometry.normal[1] === 1 && Math.abs(geometry.position[1]!) < 0.2,
+      edge: surface === "section",
     })),
   };
 }
 
-interface Screen {
+interface Board {
   group: THREE.Group;
-  /** 0 is rolled up under the ceiling, 1 is fully down. */
-  lower(amount: number): void;
+  place(extent: THREE.Box2): void;
+  show(amount: number): void;
 }
 
-/** Projection screen that comes down behind a chart: mid-toned, so white labels, slate totals and every series colour all stand out. */
-function createScreen(): Screen {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 560;
-  const ctx = canvas.getContext("2d")!;
-  const glow = ctx.createRadialGradient(512, 200, 40, 512, 280, 640);
-  glow.addColorStop(0, "#8ba1b4");
-  glow.addColorStop(0.5, "#6c8397");
-  glow.addColorStop(1, "#445a6e");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, 1024, 560);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.075)";
-  for (let x = 32; x < 1024; x += 32) for (let y = 24; y < 560; y += 32) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-  const sheen = ctx.createLinearGradient(0, 560, 760, 0);
-  sheen.addColorStop(0.42, "rgba(255, 255, 255, 0)");
-  sheen.addColorStop(0.43, "rgba(255, 255, 255, 0.05)");
-  sheen.addColorStop(0.6, "rgba(255, 255, 255, 0.02)");
-  sheen.addColorStop(0.61, "rgba(255, 255, 255, 0)");
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, 1024, 560);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-
+/** Smoked-glass board in a thin brass frame. The room shows through it, and white labels still read. */
+function createBoard(): Board {
   const group = new THREE.Group();
-  group.name = "display-wall";
-  group.position.set(0, SCREEN.top, SCREEN.z);
-  const metal = new THREE.MeshStandardMaterial({ color: 0xc3cacf, roughness: 0.32, metalness: 0.9 });
-  const housing = new THREE.Mesh(new THREE.BoxGeometry(SCREEN.width + 0.3, 0.17, 0.17), metal);
-  housing.position.y = 0.085;
-  const sheet = new THREE.Mesh(
-    new THREE.PlaneGeometry(SCREEN.width, SCREEN.height).translate(0, -SCREEN.height / 2, 0),
-    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+  group.name = "glass-board";
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ color: 0x1d1713, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
   );
-  const weight = new THREE.Mesh(new THREE.BoxGeometry(SCREEN.width + 0.06, 0.055, 0.055), metal);
-  group.add(housing, sheet, weight);
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc79a4b, roughness: 0.35, metalness: 0.85, transparent: true });
+  const bars = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), brass));
+  group.add(glass, ...bars);
   return {
     group,
-    lower(amount) {
-      sheet.scale.y = Math.max(amount, 0.004);
-      weight.position.y = -SCREEN.height * sheet.scale.y;
+    place(extent) {
+      const centre = extent.getCenter(new THREE.Vector2());
+      const size = extent.getSize(new THREE.Vector2()).addScalar(BOARD_MARGIN * 2);
+      const rail = 0.035;
+      group.position.set(centre.x, centre.y, BOARD_Z);
+      glass.scale.set(size.x, size.y, 1);
+      bars.forEach((bar, i) => {
+        const side = i % 2 === 0 ? 1 : -1;
+        if (i < 2) {
+          bar.scale.set(size.x + rail, rail, rail);
+          bar.position.set(0, (side * size.y) / 2, 0);
+        } else {
+          bar.scale.set(rail, size.y + rail, rail);
+          bar.position.set((side * size.x) / 2, 0, 0);
+        }
+      });
+    },
+    show(amount) {
+      group.visible = amount > 0.01;
+      glass.material.opacity = 0.45 * amount;
+      brass.opacity = amount;
     },
   };
 }
 
-export function createTower(levels: readonly Level[], chartStopMask: readonly boolean[], assets: OfficeAssets, reflection: THREE.CubeTexture, rng: () => number): Tower {
+export function createTower(levels: readonly Level[], boardStops: readonly boolean[], assets: OfficeAssets, reflection: THREE.CubeTexture, rng: () => number): Tower {
   const group = new THREE.Group();
   group.name = "office-tower";
   const furniture = createFurnitureMaterials(assets);
@@ -121,6 +118,7 @@ export function createTower(levels: readonly Level[], chartStopMask: readonly bo
     for (const surface of kit.surfaces) {
       const mesh = new THREE.Mesh(surface.geometry, surface.material);
       mesh.userData.chartFloor = surface.floor;
+      mesh.userData.floorEdge = surface.edge;
       storey.add(mesh);
     }
     const near: THREE.Object3D[] = [];
@@ -131,8 +129,8 @@ export function createTower(levels: readonly Level[], chartStopMask: readonly bo
       far.push(new THREE.Mesh(detail.far, material));
     }
     storey.add(...near, ...far);
-    const screen = level.stop !== undefined && chartStopMask[level.stop] ? createScreen() : undefined;
-    if (screen) storey.add(screen.group);
+    const board = level.stop !== undefined && boardStops[level.stop] ? createBoard() : undefined;
+    if (board) group.add(board.group);
 
     for (const pane of data.glass) panes.add(pane.map(([x, y, z]) => corner(x!, y! + level.y, z!)), 1);
     if (level.room !== "roof") {
@@ -143,7 +141,7 @@ export function createTower(levels: readonly Level[], chartStopMask: readonly bo
       panes.wall(corner(-5.5, base, -DEPTH + 0.02), corner(-HALF_WIDTH, base, -DEPTH + 0.02), height, 3, 0.72);
       panes.wall(corner(HALF_WIDTH, base, -DEPTH + 0.02), corner(5.5, base, -DEPTH + 0.02), height, 3, 0.72);
     }
-    return { level, near, far, screen };
+    return { level, near, far, board };
   });
 
   group.add(panes.build(reflection));
@@ -164,22 +162,25 @@ export function createTower(levels: readonly Level[], chartStopMask: readonly bo
   return {
     group,
     top: roof.y,
+    placeBoard(stop, extentAt) {
+      floors.find(({ level }) => level.stop === stop)?.board?.place(extentAt(BOARD_Z));
+    },
     update({ cameraPosition: camera, activeIndex, flying, flightProgress }) {
       if (activeIndex !== active) {
         left = active;
         active = activeIndex;
       }
       exposeInterior(camera.z);
-      for (const { level, near, far, screen } of floors) {
+      for (const { level, near, far, board } of floors) {
         const arriving = level.stop === activeIndex;
         const dy = camera.y - level.y - 2;
         const distance = Math.hypot(camera.x, dy, camera.z + 5);
         const detailed = distance < NEAR_DISTANCE && (arriving || Math.abs(dy) < 3.4);
         for (const mesh of near) mesh.visible = detailed;
         for (const mesh of far) mesh.visible = !detailed;
-        if (!screen) continue;
-        if (arriving) screen.lower(flying ? smooth(flightProgress, 0.66, 0.92) : 1);
-        else screen.lower(flying && level.stop === left ? 1 - smooth(flightProgress, 0.05, 0.3) : 0);
+        if (!board) continue;
+        if (arriving) board.show(flying ? smooth(flightProgress, 0.66, 0.92) : 1);
+        else board.show(flying && level.stop === left ? 1 - smooth(flightProgress, 0.05, 0.3) : 0);
       }
     },
   };

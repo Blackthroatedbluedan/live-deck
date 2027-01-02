@@ -95,6 +95,9 @@ export interface WorldModule {
 
   readonly rendering?: WorldRendering;
 
+  /** CSS custom properties that recolour text panels, buttons and the progress bar. */
+  readonly theme?: Readonly<Record<`--${string}`, string>>;
+
   /** Load textures and set up the renderer. Resolves before `build` and the first frame. */
   load?(renderer: THREE.WebGLRenderer): Promise<void>;
 
@@ -107,6 +110,15 @@ export interface WorldModule {
   tick?(elapsed: number, stops: WorldStop[], ctx: WorldTickContext): void;
 
   getCameraPose(stop: WorldStop, viewport: ViewportInfo): CameraPose;
+
+  /**
+   * Fixed viewpoint for a stop. With this, the engine leaves the camera there and instead sizes and places
+   * the chart or text panel to fit the part of the screen that the HUD leaves free.
+   */
+  roomView?(stop: WorldStop, viewport: ViewportInfo, slideType: string): CameraPose;
+
+  /** Called with the chart's extent, text included, on the world plane at depth `z`. Only with `roomView`. */
+  chartPlaced?(stop: WorldStop, extentAt: (z: number) => THREE.Box2): void;
 
   /** Optional low-level fairway-style path between stops (timing still from main). */
   buildSegmentFlight?(

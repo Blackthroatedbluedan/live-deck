@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { OfficeAssets, StreetName } from "./asset-store.js";
 import { blockAt, GRID, GROUND_Y, isPark, KERB, onPlazaFloor, PLANTERS, splitAtCut, streetCentresX, streetCentresZ, STREET } from "./city-plan.js";
 
-const PAINTS = [0xf4f5f5, 0xe9ecee, 0xc9d0d5, 0x8d979f, 0x3b444d, 0x20262c, 0x2a5f9e, 0xa83a32, 0xd8b04a, 0x2f7a6b];
+const PAINTS = [0xf4f5f5, 0xe9ecee, 0xc9d0d5, 0x8d979f, 0x3b444d, 0x20262c, 0x2a5f9e, 0xa83a32, 0xd8b04a, 0x4a5a3c];
 const CLOTHES = [0xe8e2d6, 0x3d5a80, 0xc96f4a, 0x4b5563, 0x6b8f71, 0xd9a441, 0x8e5a6b, 0x9fb3c8, 0x2b2f36];
 const PAVEMENT = GROUND_Y + KERB;
 /** Traffic leaves the scene behind the outer blocks and comes back at the other end. */

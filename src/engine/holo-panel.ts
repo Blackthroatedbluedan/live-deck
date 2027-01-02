@@ -28,28 +28,23 @@ export class HoloSlidePanel {
     return { ...this.panelCss };
   }
 
-  /** Fit panel box to HTML content within width / height clamps. */
+  /** Sizes the panel to its content. Content taller than `maxHeight` makes a taller panel, never clipped text. */
   fitContent(maxWidth: number, minHeight: number, maxHeight: number) {
     const compact = this.element.classList.contains("holo-compact-landscape");
-    let targetW = maxWidth;
-    let targetMax = maxHeight;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      this.element.style.width = `${targetW}px`;
+    const framePad = compact ? 2 : 4;
+    let best = { width: maxWidth, height: Infinity };
+    for (const width of [maxWidth, Math.round(maxWidth * 1.12), Math.round(maxWidth * 1.25)]) {
+      this.element.style.width = `${width}px`;
       this.element.style.height = "auto";
       this.inner.style.width = "100%";
       this.inner.style.height = "auto";
-      const innerH = this.inner.scrollHeight;
-      const borderPad = compact ? 4 : 6;
-      const height = Math.min(targetMax, Math.max(minHeight, innerH + borderPad));
-      if (!compact || innerH + borderPad <= targetMax + 1 || attempt === 4) {
-        this.element.style.height = `${height}px`;
-        this.panelCss = { width: targetW, height };
-        return this.panelCss;
-      }
-      targetW = Math.round(targetW * 0.94);
-      targetMax = Math.round(targetMax * 0.97);
+      const height = Math.max(minHeight, this.inner.scrollHeight + framePad);
+      if (height < best.height) best = { width, height };
+      if (height <= maxHeight) break;
     }
-    this.panelCss = { width: maxWidth, height: minHeight };
+    this.element.style.width = `${best.width}px`;
+    this.element.style.height = `${best.height}px`;
+    this.panelCss = best;
     return this.panelCss;
   }
 
