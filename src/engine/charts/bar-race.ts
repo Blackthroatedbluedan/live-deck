@@ -18,6 +18,8 @@ import {
 type BarRaceSlide = z.infer<typeof barRaceChartSchema>;
 
 const RACE_ROWS = 5;
+/** How fast a bar glides to its new row, per second. */
+const ROW_GLIDE = 10.5;
 const RACE_PLOT_H = CHART_PLOT_H * 0.78;
 const SLOT_H = RACE_PLOT_H / RACE_ROWS;
 const RACE_BASE_Y = CHART_FLOOR_Y + 0.12;
@@ -134,6 +136,7 @@ export function buildBarRace(
   }
 
   let startMs = 0;
+  let lastMs = 0;
   const duration = testMode || slide.autoplay === false ? 0 : slide.durationMs;
   applyFrame(frames.length - 1);
   raceState.progress = 1;
@@ -156,11 +159,13 @@ export function buildBarRace(
       snapToFinalFrame(a >= 1 ? 1 : a);
       return;
     }
-    if (!startMs || elapsedMs < startMs) startMs = elapsedMs;
+    if (!startMs || elapsedMs < startMs) startMs = lastMs = elapsedMs;
+    const glide = 1 - Math.exp((-ROW_GLIDE * (elapsedMs - lastMs)) / 1000);
+    lastMs = elapsedMs;
     const prog = Math.min(1, (elapsedMs - startMs) / duration);
     applyFrame(prog * (frames.length - 1));
     for (const slot of slots.values()) {
-      slot.currentY += (slot.targetY - slot.currentY) * 0.16;
+      slot.currentY += (slot.targetY - slot.currentY) * glide;
       slot.mesh.position.y = slot.currentY * a + (1 - a) * slot.mesh.position.y;
       slot.mesh.scale.y = Math.max(0.01, a);
     }
