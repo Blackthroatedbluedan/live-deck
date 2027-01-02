@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { mulberry32 } from "../shared/stop-kit.js";
 import type { GolfAssets } from "./asset-store.js";
 import { SEA_LEVEL, STOP_SPACING } from "./constants.js";
@@ -345,10 +346,11 @@ function buildGroveTree(rng: Rng, lumps: number, cards: number, facets = 2): { s
       leaf.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
-  const solidGeo = new THREE.BufferGeometry();
+  let solidGeo = new THREE.BufferGeometry();
   solidGeo.setAttribute("position", new THREE.Float32BufferAttribute(solid.position, 3));
   solidGeo.setAttribute("normal", new THREE.Float32BufferAttribute(solid.normal, 3));
   solidGeo.setAttribute("aCrown", new THREE.Float32BufferAttribute(solid.color, 3));
+  solidGeo = mergeVertices(solidGeo);
   if (!leaf.index.length) return { solid: solidGeo, leaves: null };
   const leaves = new THREE.BufferGeometry();
   leaves.setAttribute("position", new THREE.Float32BufferAttribute(leaf.position, 3));
@@ -359,27 +361,38 @@ function buildGroveTree(rng: Rng, lumps: number, cards: number, facets = 2): { s
   return { solid: solidGeo, leaves };
 }
 
+const CROWN_NOISE_SIZE = 32;
+
 /** Value noise in 3D, so foliage does not streak along any face of a crown. */
 const CROWN_NOISE_GLSL = /* glsl */ `
-float crownHash(vec3 p) {
-  p = fract(p * 0.3183099 + 0.1) * 17.0;
-  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
+uniform sampler3D uCrownNoise;
 float crownNoise(vec3 p) {
   vec3 i = floor(p);
-  vec3 f = fract(p);
+  vec3 f = p - i;
   f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(crownHash(i), crownHash(i + vec3(1, 0, 0)), f.x), mix(crownHash(i + vec3(0, 1, 0)), crownHash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(crownHash(i + vec3(0, 0, 1)), crownHash(i + vec3(1, 0, 1)), f.x), mix(crownHash(i + vec3(0, 1, 1)), crownHash(i + vec3(1, 1, 1)), f.x), f.y),
-    f.z);
+  return texture(uCrownNoise, (i + f + 0.5) / ${CROWN_NOISE_SIZE}.0).r;
 }`;
+
+function createCrownNoise(): THREE.Data3DTexture {
+  const rng = mulberry32(3301);
+  const size = CROWN_NOISE_SIZE;
+  const texture = new THREE.Data3DTexture(Uint8Array.from({ length: size ** 3 }, () => rng() * 256), size, size, size);
+  texture.format = THREE.RedFormat;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = texture.wrapT = texture.wrapR = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 /** Trunk and crown in one material: bark below, mottled foliage above. */
 function createGroveMaterial(): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.6, alphaToCoverage: true });
+  const noise = createCrownNoise();
+  mat.addEventListener("dispose", () => noise.dispose());
   mat.onBeforeCompile = (shader) => {
     addWorldVaryings(shader);
+    shader.uniforms.uCrownNoise = { value: noise };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 aCrown;\nvarying vec2 vCrown;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCrown = aCrown.xy;");
@@ -392,14 +405,18 @@ function createGroveMaterial(): THREE.MeshStandardMaterial {
         vec3 q = vGolfPos * 3.4;
         float leafPx = max(length(fwidth(q)), 0.001);
         float near = 1.0 - smoothstep(0.4, 1.7, leafPx);
-        float sprigs = crownNoise(q * 3.3 + 4.1);
-        float clusters = crownNoise(q) * 0.5 + sprigs * 0.5;
-        // Gaps between leaf clusters open up where the crown turns away, so its outline is ragged.
-        float rim = abs(dot(normalize(vNormal), normalize(vViewPosition))) - (clusters - 0.3) * 1.25 * near;
-        if (vCrown.y > 0.5) diffuseColor.a = clamp(rim / max(fwidth(rim), 0.001) + 0.5, 0.0, 1.0);
-        if (diffuseColor.a < 0.1) discard;
-        // Clusters shade whatever lies behind them, seen from the sun.
-        float relief = (sprigs - crownNoise(q * 3.3 + 4.1 + vec3(0.33, 0.44, -0.37))) * near;
+        float clusters = 0.5;
+        float relief = 0.0;
+        if (near > 0.0 && vCrown.y > 0.5) {
+          float sprigs = crownNoise(q * 3.3 + 4.1);
+          clusters = crownNoise(q) * 0.5 + sprigs * 0.5;
+          // Gaps between leaf clusters open up where the crown turns away, so its outline is ragged.
+          float rim = abs(dot(normalize(vNormal), normalize(vViewPosition))) - (clusters - 0.3) * 1.25 * near;
+          diffuseColor.a = smoothstep(-0.04, 0.04, rim);
+          if (diffuseColor.a < 0.1) discard;
+          // Clusters shade whatever lies behind them, seen from the sun.
+          relief = (sprigs - crownNoise(q * 3.3 + 4.1 + vec3(0.33, 0.44, -0.37))) * near;
+        }
         vec3 crown = mix(vec3(0.016, 0.036, 0.012), vec3(0.14, 0.205, 0.058), smoothstep(0.28, 0.74, mix(0.5, clusters, near)));
         crown *= 1.0 + clamp(relief * 1.3, -0.6, 0.9);
         #ifdef USE_COLOR
@@ -428,13 +445,16 @@ export function createGroves(layout: CourseLayout, assets: GolfAssets): THREE.Gr
   });
   useCanopyNormals(leafMat);
   const nearShapes = [buildGroveTree(mulberry32(53), 7, 112), buildGroveTree(mulberry32(88), 6, 96), buildGroveTree(mulberry32(12), 8, 120)];
+  const midShapes = [buildGroveTree(mulberry32(35), 6, 42, 1), buildGroveTree(mulberry32(71), 7, 49, 1)];
   const hillShapes = [buildGroveTree(mulberry32(64), 3, 0, 1), buildGroveTree(mulberry32(21), 3, 0, 1)];
   const rng = mulberry32(417);
   const buckets = new Map<string, { shape: ReturnType<typeof buildGroveTree>; near: boolean; matrices: THREE.Matrix4[]; tints: THREE.Color[] }>();
-  for (const tree of layout.groves) {
-    const options = tree.distant ? hillShapes : nearShapes;
+  // Nearest first, and before the turf, so hidden foliage and hidden ground are never shaded.
+  for (const tree of [...layout.groves].sort((a, b) => b.z - a.z)) {
+    const tier = tree.distant ? "hill" : tree.z < -40 ? "mid" : "near";
+    const options = { near: nearShapes, mid: midShapes, hill: hillShapes }[tier];
     const pick = Math.floor(rng() * options.length);
-    const key = `${tree.distant}:${Math.round(tree.x / STOP_SPACING)}:${pick}`;
+    const key = `${tier}:${Math.round(tree.x / STOP_SPACING)}:${pick}`;
     const bucket = buckets.get(key) ?? { shape: options[pick]!, near: !tree.distant, matrices: [], tints: [] };
     buckets.set(key, bucket);
     const width = tree.height * (1.1 + rng() * 0.45);
@@ -459,7 +479,7 @@ export function createGroves(layout: CourseLayout, assets: GolfAssets): THREE.Gr
       // The turf mask carries their shadows, so the woods stay out of the shadow pass.
       mesh.receiveShadow = near;
       // Leaf cards go last, so the solid crowns hide most of them before they are shaded.
-      mesh.renderOrder = mat === leafMat ? 1 : 0;
+      mesh.renderOrder = mat === leafMat ? 1 : near ? -2 : -1;
       mesh.userData.golfTree = true;
       mesh.computeBoundingSphere();
       group.add(mesh);

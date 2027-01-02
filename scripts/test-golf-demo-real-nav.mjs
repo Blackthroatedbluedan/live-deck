@@ -227,7 +227,7 @@ for (const vp of viewports) {
       dir,
       `slide-${String(i + 1).padStart(2, "0")}-${slide.id ?? slide.type}.png`,
     );
-    await page.screenshot({ path: shot });
+    await page.screenshot({ path: shot, timeout: 180000 });
   }
 
   if (vp.width === 390) {

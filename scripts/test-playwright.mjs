@@ -141,7 +141,7 @@ for (const deckFile of decks) {
       results.push(row);
 
       const shot = path.join(sub, `slide-${String(i + 1).padStart(2, "0")}-${measure.slideId}.png`);
-      await page.screenshot({ path: shot, fullPage: false });
+      await page.screenshot({ path: shot, fullPage: false, timeout: 180000 });
     }
 
     // Navigation smoke test (close slide page first — golf WebGL is heavy)
