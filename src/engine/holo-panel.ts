@@ -1,15 +1,17 @@
 import * as THREE from "three";
-import { CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
 import { easeOutQuart } from "./camera-fit.js";
 
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _scale = new THREE.Vector3();
+const _screen = new THREE.Matrix4();
+/** CSS measures y downwards. */
+const FLIP_Y = new THREE.Matrix4().makeScale(1, -1, 1);
 
 export class HoloSlidePanel {
   readonly element: HTMLDivElement;
   readonly inner: HTMLDivElement;
-  readonly object: CSS3DObject;
+  readonly object = new THREE.Object3D();
 
   constructor() {
     this.element = document.createElement("div");
@@ -17,7 +19,6 @@ export class HoloSlidePanel {
     this.inner = document.createElement("div");
     this.inner.className = "holo-panel-inner";
     this.element.appendChild(this.inner);
-    this.object = new CSS3DObject(this.element);
     this.object.rotation.order = "YXZ";
   }
 
@@ -52,6 +53,28 @@ export class HoloSlidePanel {
     return this.panelCss;
   }
 
+  /**
+   * Places the panel with one matrix from panel pixels to screen pixels. WebKit loses or misplaces
+   * panels drawn through nested CSS 3D elements.
+   */
+  project(camera: THREE.PerspectiveCamera, width: number, height: number) {
+    this.object.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    _screen
+      .makeScale(width / 2, -height / 2, 1)
+      .setPosition(width / 2, height / 2, 0)
+      .multiply(camera.projectionMatrix)
+      .multiply(camera.matrixWorldInverse)
+      .multiply(this.object.matrixWorld)
+      .multiply(FLIP_Y);
+    const m = _screen.elements;
+    const depth = m[15]!;
+    this.element.style.visibility = depth > camera.near ? "" : "hidden";
+    if (depth <= camera.near) return;
+    const [xx, xy, xw, yx, yy, yw, px, py] = [m[0], m[1], m[3], m[4], m[5], m[7], m[12], m[13]].map((v) => v! / depth);
+    this.element.style.transform = `matrix3d(${xx},${xy},0,${xw},${yx},${yy},0,${yw},0,0,1,0,${px},${py},0,1) translate(-50%,-50%)`;
+  }
+
   setWorldScale(scale: number) {
     this.object.scale.set(scale, scale, scale);
   }
@@ -82,7 +105,6 @@ export class HoloSlidePanel {
   setReveal(flightProgress: number, flying: boolean, reducedMotion: boolean) {
     if (reducedMotion) {
       this.element.style.opacity = "1";
-      this.element.style.transform = "none";
       return;
     }
     if (flying && flightProgress < 0.7) {

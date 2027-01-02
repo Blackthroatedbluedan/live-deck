@@ -44,12 +44,6 @@ body {
   overflow: hidden;
 }
 
-.css3d-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
 @media (max-width: 480px) {
   .holo-panel-outer {
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
@@ -66,6 +60,10 @@ body {
 }
 
 .holo-panel-outer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
   display: grid;
   pointer-events: auto;
   border-radius: 14px;
@@ -80,7 +78,7 @@ body {
     0 0 40px rgba(110, 231, 255, 0.15),
     0 12px 48px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(2px);
-  transition: opacity 0.35s ease, transform 0.45s ease;
+  transition: opacity 0.35s ease;
 }
 
 .holo-compact-landscape .holo-panel-inner {

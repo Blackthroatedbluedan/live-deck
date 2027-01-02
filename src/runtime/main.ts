@@ -4,7 +4,6 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
-import { CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Deck } from "../schema/deck.js";
 import { buildSegmentFlight, sampleSegmentFlight } from "../engine/camera-flight.js";
@@ -237,8 +236,6 @@ async function boot() {
   renderer.toneMappingExposure = rendering.exposure ?? 1.15;
   await worldMod.load?.(renderer);
 
-  const cssRenderer = new CSS3DRenderer();
-  cssRenderer.domElement.className = "css3d-layer";
   const labelRenderer = new CSS2DRenderer();
   labelRenderer.domElement.className = "chart-2d-layer";
     labelRenderer.domElement.style.pointerEvents = "none";
@@ -246,11 +243,9 @@ async function boot() {
   labelRenderer.domElement.style.inset = "0";
 
   canvasHost.appendChild(renderer.domElement);
-  cssHost.appendChild(cssRenderer.domElement);
   canvasHost.appendChild(labelRenderer.domElement);
 
   const scene = new THREE.Scene();
-  const cssScene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, rendering.cameraFar ?? 500);
   const chartStopMask = deck.slides.map((s) => isChartSlide(s));
   const stops = worldMod.build(scene, deck.slides.length, {
@@ -266,7 +261,8 @@ async function boot() {
   let lastRaceLabelRefresh = 0;
 
   const holo = new HoloSlidePanel();
-  cssScene.add(holo.object);
+  cssHost.appendChild(holo.element);
+  const renderPanelLayer = () => holo.project(camera, window.innerWidth, window.innerHeight);
 
   const usePostFx = rendering.postFx ?? true;
   const composer = usePostFx ? new EffectComposer(renderer) : null;
@@ -569,7 +565,7 @@ async function boot() {
       updateSlideDom();
       holo.element.style.opacity = "1";
       holo.setReveal(1, false, reducedMotion || testMode);
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     }
   }
 
@@ -581,7 +577,6 @@ async function boot() {
       : adaptivePixelRatio(w, window.devicePixelRatio);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
-    cssRenderer.setSize(w, h);
     labelRenderer.setSize(w, h);
     renderer.domElement.style.width = `${w}px`;
     renderer.domElement.style.height = `${h}px`;
@@ -822,7 +817,7 @@ async function boot() {
       currentPose = clonePose(pose);
       tickChartHostsForFrame(1_000_000);
       renderWebGL();
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
       labelRenderer.render(scene, camera);
       return;
     }
@@ -834,7 +829,7 @@ async function boot() {
     tickChartHostsForFrame(1_000_000);
     scene.updateMatrixWorld(true);
     renderWebGL();
-    cssRenderer.render(cssScene, camera);
+    renderPanelLayer();
     labelRenderer.render(scene, camera);
   }
 
@@ -963,7 +958,7 @@ async function boot() {
       holo.element.style.opacity = "0";
       holo.element.style.pointerEvents = "none";
       holo.setHtml("");
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     } else {
       holo.element.style.display = "";
       holo.element.style.pointerEvents = "";
@@ -971,7 +966,7 @@ async function boot() {
         holo.element.style.opacity = "1";
       }
       holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     }
     hud.textContent = `${slideIndex + 1} / ${deck.slides.length}`;
     progress.style.width = `${((slideIndex + 1) / deck.slides.length) * 100}%`;
@@ -996,7 +991,7 @@ async function boot() {
           holo.updateOrientation(camera, mount, flightProgress, flying());
           holo.setReveal(flightProgress, flying(), reducedMotion || testMode);
         }
-        cssRenderer.render(cssScene, camera);
+        renderPanelLayer();
       }
       measureDom();
     });
@@ -1985,7 +1980,7 @@ async function boot() {
     if (mount && !onChart) {
       holo.updateOrientation(camera, mount, flightProgress, flightProgress < 1);
       holo.setReveal(flightProgress, flightProgress < 1, reducedMotion || testMode);
-      cssRenderer.render(cssScene, camera);
+      renderPanelLayer();
     }
     if (onChart) {
       settleChartForLayout(slideIndex, { layoutMeasure: true });
@@ -2084,7 +2079,7 @@ async function boot() {
         if (!isChartSlide(deck.slides[slideIndex]!)) {
           const mount = stops[slideIndex]?.panelMount;
           if (mount) holo.updateOrientation(camera, mount, 1, false);
-          cssRenderer.render(cssScene, camera);
+          renderPanelLayer();
         }
       }
       // Framing the chart takes time; leave it out of the flight's first step.
@@ -2281,7 +2276,7 @@ async function boot() {
     }
 
     renderWebGL();
-    cssRenderer.render(cssScene, camera);
+    renderPanelLayer();
     labelRenderer.setSize(window.innerWidth, window.innerHeight);
     labelRenderer.render(scene, camera);
   }
