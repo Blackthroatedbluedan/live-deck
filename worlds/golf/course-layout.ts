@@ -27,7 +27,10 @@ export const STOP_KINDS: readonly StopKind[] = [
 type Circle = readonly [x: number, z: number, r: number];
 
 export interface StopPlan {
-  /** Coastline, x from -32 to 32, both ends at z = 15 so neighbours join. */
+  /**
+   * Coastline, x from -32 to 32, both ends at z = 15 so neighbours join. It may double back to form a
+   * headland across an inlet, which turns a cliff face toward the camera.
+   */
   coast: readonly (readonly [number, number])[];
   /** Circles blended into one organic outline. */
   green: readonly Circle[];
@@ -78,7 +81,7 @@ export const STOP_PLANS: Record<StopKind, StopPlan> = {
     panel: { mount: [0, 5.2, -4.5], look: [0.1, 1], lift: 1.9 },
   },
   "chasm-carry": {
-    coast: [[-32, 15], [-22, 13], [-13, 11.5], [-5, 11.8], [2, 11.4], [7, 8.6], [10, 2], [13, -6], [17, -13], [21, -15], [25, -10], [27, 1], [32, 15]],
+    coast: [[-32, 15], [-31, 24], [-24, 30], [-12, 30], [-4.5, 27], [-3.6, 23], [-9, 21], [-16, 20], [-21.5, 16.5], [-20, 12], [-13, 10.4], [-5, 11.6], [2, 11.4], [7, 8.6], [10, 2], [13, -6], [17, -13], [21, -15], [25, -10], [27, 1], [32, 15]],
     green: [[-2.5, 0, 5.8], [2.2, 0.6, 5.4]],
     bunkers: [[[-8.4, 3.4, 1.5], [-7.6, 5.4, 1.3]], [[6.6, -5.4, 1.5], [7.4, -7.2, 1.2]]],
     fairway: APPROACH,
@@ -106,7 +109,7 @@ export const STOP_PLANS: Record<StopKind, StopPlan> = {
     panel: { mount: [0, 5.2, -4.5], look: [-0.25, 1], lift: 1.9 },
   },
   "seawall-close": {
-    coast: [[-32, 15], [-22, 13], [-12, 10], [-2, 8.5], [8, 9.5], [20, 13], [32, 15]],
+    coast: [[-32, 15], [-31, 24], [-22, 31], [-12, 31], [-7, 27.5], [-8, 22.5], [-14, 20.5], [-21, 19], [-25.5, 15.5], [-22, 11.8], [-12, 10], [-2, 8.5], [8, 9.5], [20, 13], [32, 15]],
     green: [[-27, 5, 5.6], [-22, 3.6, 4.8]],
     bunkers: [[[-17.4, 7, 1.7], [-15.4, 7.6, 1.3]], [[-20, -3.6, 1.9], [-17.4, -4.2, 1.4]]],
     fairway: [[30, -12, 8], [12, -8, 8], [-4, -3.5, 7.5], [-16, 1, 6.5]],
@@ -331,7 +334,7 @@ export class CourseLayout {
     };
   }
 
-  /** Turf height. Level under charts, rolling elsewhere, rounding over at the cliff edge. */
+  /** Turf height. Level under charts, gently contoured on greens, rolling elsewhere, rounding over at the cliff edge. */
   height(x: number, z: number): number {
     const edge = this.coastDistance(x, z);
     const { green, bunker } = this.turfDistances(x, z);
@@ -339,7 +342,9 @@ export class CourseLayout {
     const stageDistance = Math.hypot((x - i * STOP_SPACING) / 1.15, z - 0.5);
     const roll = smoothstep(7, 18, stageDistance) * (1 - smoothstep(-5, 0.5, green));
     const swell = (fbm(x * 0.045 + 4, z * 0.06, 3) - 0.5) * 2.6 + (fbm(x * 0.15, z * 0.17 + 8, 2) - 0.5) * 0.5;
-    let y = GOLF_CHART_DISC_TOP_Y - 0.02 + swell * roll;
+    // Greens undulate too, but stay level under the chart.
+    const contour = (fbm(x * 0.13 + 31, z * 0.15 + 5, 2) - 0.5) * 1.1 * smoothstep(3.2, 8, stageDistance) * smoothstep(-2, 1, green);
+    let y = GOLF_CHART_DISC_TOP_Y - 0.02 + swell * roll + contour;
     y -= smoothstep(0.4, -3.2, green) * 0.3 * (1 - smoothstep(0.6, 1, roll));
     y += smoothstep(-2, -0.2, bunker) * 0.1 - smoothstep(-0.5, 1.3, bunker) * 0.62;
     y -= (1 - smoothstep(0, 2.6, edge)) ** 2 * 0.55;
