@@ -14,7 +14,7 @@ Registered worlds:
 |----|-------------|
 | `dark-space` | Procedural starfield journey (default) |
 | `golf` | Coastal links in daylight: clifftop greens above open ocean, one hole per slide |
-| `assembly` | Factory floor with animated conveyor |
+| `assembly` | Bright factory line (Kenney CC0 models + warehouse HDRI) |
 | `office` | Cutaway building — one room per slide |
 
 Example decks: `examples/lumen-world-*.yaml`. Art notes: `docs/THIRD_PARTY_ASSETS.md`.

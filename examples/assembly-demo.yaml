@@ -1,0 +1,102 @@
+meta:
+  title: Assembly Line Demo
+  subtitle: Fictional factory telemetry — one station per slide
+  world: assembly
+
+slides:
+  - type: title
+    id: intro
+    title: Assembly Line Demo
+    subtitle: Ride the belt — invented metrics only
+    badge: FACTORY · DEMO
+
+  - type: bullets
+    id: agenda
+    title: Shift overview
+    bullets:
+      - Throughput and scrap by station
+      - Mix and bridge charts on the line
+      - Funnel and trend views from the plant floor
+
+  - type: bar
+    id: bar-grouped
+    title: Cycle time by cell
+    variant: grouped
+    categories: [Pick, Place, QC]
+    series:
+      - { name: AM, values: [42, 38, 28], color: "#3d5a80" }
+      - { name: PM, values: [39, 35, 26], color: "#ffcc00" }
+
+  - type: pie
+    id: pie-mix
+    title: Downtime mix
+    donut: true
+    slices:
+      - { label: Changeover, value: 32 }
+      - { label: Sensor, value: 24 }
+      - { label: Belt, value: 18 }
+      - { label: Other, value: 26 }
+
+  - type: waterfall
+    id: waterfall-shift
+    title: Shift output bridge
+    steps:
+      - { label: Open WIP, value: 100, subtotal: true }
+      - { label: Built, value: 52 }
+      - { label: Rework, value: -11 }
+      - { label: Scrap, value: -8 }
+      - { label: Close WIP, value: 0, subtotal: true }
+
+  - type: line-area
+    id: line-throughput
+    title: Hourly throughput
+    fill: true
+    labels: [H1, H2, H3, H4, H5, H6]
+    series:
+      - { name: Units, values: [88, 94, 91, 102, 97, 108], color: "#f28c28" }
+
+  - type: funnel
+    id: funnel-yield
+    title: Lot yield funnel
+    stages:
+      - { label: Raw lots, value: 500 }
+      - { label: Kitted, value: 410 }
+      - { label: Tested, value: 352 }
+      - { label: Shipped, value: 318 }
+
+  - type: bar-race
+    id: station-race
+    title: Fictional line brands
+    subtitle: Demo race — not real vendors
+    durationMs: 14000
+    autoplay: true
+    frames:
+      - time: Batch 1
+        entries:
+          - { label: Voltex, value: 40 }
+          - { label: Axion, value: 36 }
+          - { label: Helix, value: 32 }
+          - { label: Qoro, value: 28 }
+      - time: Batch 2
+        entries:
+          - { label: Voltex, value: 46 }
+          - { label: Axion, value: 44 }
+          - { label: Helix, value: 39 }
+          - { label: Qoro, value: 33 }
+      - time: Batch 3
+        entries:
+          - { label: Axion, value: 54 }
+          - { label: Voltex, value: 51 }
+          - { label: Helix, value: 47 }
+          - { label: Qoro, value: 41 }
+      - time: Batch 4
+        entries:
+          - { label: Axion, value: 61 }
+          - { label: Voltex, value: 58 }
+          - { label: Helix, value: 52 }
+          - { label: Qoro, value: 45 }
+
+  - type: closing
+    id: close
+    title: Line clear
+    subtitle: Ship your own YAML — data stays offline
