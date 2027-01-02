@@ -126,7 +126,7 @@ export const officeWorld: WorldModule = {
         group,
         panelMount,
         chartMount,
-        panelView: { lift: roof ? 1.1 : 0.5, roll: 0, fill: 0.58 },
+        panelView: { lift: roof ? 1.1 : 0.5, roll: 0, fill: 0.62 },
         accent: ACCENTS[i % ACCENTS.length]!,
         chartStop: chartStopMask[i] ?? false,
       };
