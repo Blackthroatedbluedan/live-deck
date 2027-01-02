@@ -1,0 +1,155 @@
+# Every company, product and figure in this deck is invented.
+meta:
+  title: Quillmere Works quarterly review
+  subtitle: A fictional review in the clean studio
+  author: Quillmere Works (fictional)
+  world: clean
+
+slides:
+  - type: title
+    id: intro
+    title: Quarterly business review
+    subtitle: Quillmere Works, third quarter
+    caption: Fictional company and figures, prepared for demonstration
+    notes: Welcome everyone. All numbers in this deck are made up.
+
+  - type: bullets
+    id: summary
+    title: Summary
+    subtitle: Three things to take away
+    caption: Compared with the same quarter last year
+    fragment: false
+    bullets:
+      - Revenue grew in every region, led by renewals
+      - Unit costs fell for the third quarter in a row
+      - The new service line reached break-even early
+
+  - type: bar
+    id: revenue
+    title: Revenue by region
+    caption: USD millions, third quarter. Source — invented finance ledger
+    variant: grouped
+    categories: [North, South, East, West]
+    series:
+      - { name: This year, values: [48, 36, 41, 27] }
+      - { name: Last year, values: [39, 33, 30, 25] }
+    headline: "$152M"
+    panel:
+      title: Regional detail
+      headers: [Region, This year, Last year, Change]
+      rows:
+        - [North, 48, 39, "+23%"]
+        - [South, 36, 33, "+9%"]
+        - [East, 41, 30, "+37%"]
+        - [West, 27, 25, "+8%"]
+
+  - type: bar-race
+    id: race
+    title: Orders by product line
+    subtitle: Cumulative orders, thousands
+    caption: Drag the slider to inspect a month
+    orientation: vertical
+    unit: orders
+    panel:
+      title: Running total
+      headers: [Product line, Since April, Total]
+    durationMs: 9000
+    autoplay: true
+    frames:
+      - time: April
+        entries:
+          - { label: Kestrel, value: 42 }
+          - { label: Marlow, value: 38 }
+          - { label: Juniper, value: 31 }
+          - { label: Tamsin, value: 26 }
+      - time: May
+        entries:
+          - { label: Kestrel, value: 51 }
+          - { label: Marlow, value: 49 }
+          - { label: Juniper, value: 40 }
+          - { label: Tamsin, value: 33 }
+      - time: June
+        entries:
+          - { label: Marlow, value: 63 }
+          - { label: Kestrel, value: 59 }
+          - { label: Juniper, value: 52 }
+          - { label: Tamsin, value: 41 }
+      - time: July
+        entries:
+          - { label: Marlow, value: 74 }
+          - { label: Juniper, value: 68 }
+          - { label: Kestrel, value: 65 }
+          - { label: Tamsin, value: 50 }
+      - time: August
+        entries:
+          - { label: Juniper, value: 86 }
+          - { label: Marlow, value: 83 }
+          - { label: Kestrel, value: 72 }
+          - { label: Tamsin, value: 60 }
+      - time: September
+        entries:
+          - { label: Juniper, value: 104 }
+          - { label: Marlow, value: 93 }
+          - { label: Kestrel, value: 80 }
+          - { label: Tamsin, value: 71 }
+
+  - type: pie
+    id: mix
+    title: Operating cost mix
+    caption: Share of USD 240M total spend
+    headline: "$240M"
+    donut: true
+    slices:
+      - { label: People, value: 108 }
+      - { label: Materials, value: 60 }
+      - { label: Logistics, value: 43 }
+      - { label: Facilities, value: 29 }
+
+  - type: waterfall
+    id: bridge
+    title: Operating profit bridge
+    caption: USD millions, second to third quarter
+    headline: "$64M"
+    steps:
+      - { label: Q2, value: 50, subtotal: true }
+      - { label: Volume, value: 14 }
+      - { label: Pricing, value: 8 }
+      - { label: Freight, value: -5 }
+      - { label: Hiring, value: -3 }
+      - { label: Q3, value: 0, subtotal: true }
+
+  - type: line-area
+    id: trend
+    title: Monthly active accounts
+    caption: Thousands of accounts, April to September
+    headline: 86K
+    fill: true
+    labels: [Apr, May, Jun, Jul, Aug, Sep]
+    series:
+      - { name: Accounts, values: [52, 58, 57, 68, 77, 86] }
+
+  - type: kpi
+    id: retention
+    title: Customer retention
+    value: "94.2"
+    unit: "%"
+    delta: "+1.8 pts on last quarter"
+    footnote: Trailing twelve months across all invented accounts
+
+  - type: table
+    id: outlook
+    title: Fourth-quarter outlook
+    subtitle: Planned revenue by product line
+    caption: Bars show planned revenue in USD millions
+    headers: [Product line, Plan, Margin, Owner]
+    rows:
+      - [Juniper, 58, "31%", Team Alder]
+      - [Marlow, 47, "27%", Team Birch]
+      - [Kestrel, 39, "24%", Team Cedar]
+      - [Tamsin, 26, "19%", Team Rowan]
+
+  - type: closing
+    id: close
+    title: Thank you
+    subtitle: Questions and discussion
+    caption: Quillmere Works is a fictional company

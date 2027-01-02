@@ -18,7 +18,7 @@ function usage() {
   console.log(`Usage: live-deck build <deck.yaml|deck.json> [-o output.html]
 
 Build a self-contained offline HTML presentation (3D world + slide overlay).
-Worlds: dark-space (default). See schema/deck.schema.json for content format.`);
+Worlds: dark-space (default), golf, assembly, office, clean. See schema/deck.schema.json for content format.`);
 }
 
 const args = process.argv.slice(2);

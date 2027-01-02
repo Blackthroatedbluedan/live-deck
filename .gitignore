@@ -2,6 +2,8 @@ node_modules/
 dist/
 engine/bundle.js
 engine/world-golf.js
+engine/runtime-clean.js
+engine/runtime-clean.css
 examples/dist/
 artifacts/
 *.html

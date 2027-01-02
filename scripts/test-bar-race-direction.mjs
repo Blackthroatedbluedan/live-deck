@@ -19,7 +19,7 @@ const MID_ROW_RANGE = [0.44, 0.56];
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const gallery = yaml.load(fs.readFileSync(path.join(root, "examples", "lumen-chart-gallery.yaml"), "utf8"));
 const race = gallery.slides.find((s) => s.type === "bar-race");
-const worlds = ["dark-space", "golf", "assembly", "office"];
+const worlds = ["dark-space", "golf", "clean", "assembly", "office"];
 const viewports = [
   { name: "phone", width: 390, height: 844 },
   { name: "laptop", width: 1440, height: 900 },
@@ -35,7 +35,9 @@ const failures = [];
 for (const world of worlds) {
   const source = path.join(tmp, `${world}.yaml`);
   const html = path.join(tmp, `${world}.html`);
-  const slides = [{ type: "title", id: "intro", title: "Race" }, race, { type: "closing", id: "end", title: "End" }];
+  // The clean world draws vertical columns by default (covered in test-clean-demo-real-nav.mjs); this checks its horizontal option.
+  const subject = world === "clean" ? { ...race, orientation: "horizontal" } : race;
+  const slides = [{ type: "title", id: "intro", title: "Race" }, subject, { type: "closing", id: "end", title: "End" }];
   fs.writeFileSync(source, yaml.dump({ meta: { title: "Race check", world }, slides }));
   execFileSync(process.execPath, [path.join(root, "bin", "live-deck.mjs"), "build", source, "-o", html]);
 
