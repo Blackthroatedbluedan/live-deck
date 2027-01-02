@@ -61,6 +61,8 @@ export interface WorldRendering {
   cameraFar?: number;
   /** false leaves charts lit by the world's own sun. */
   chartStageLights?: boolean;
+  /** Larger chart text with a dark outline, for bright backgrounds. */
+  outlinedLabels?: boolean;
   /** Fit laptop pies so the ring spans 45-50% of the width, as on phones. */
   largeLaptopPie?: boolean;
 }

@@ -30,6 +30,8 @@ import { formatNumberFromValues } from "./chart-number-format.js";
 
 const CHART_D = 0.48;
 const PLOT = CHART_PLOT_H;
+/** Height of a pie slice's top face above the pie mount: extrusion depth plus bevel. */
+const PIE_TOP_Y = 0.6;
 
 function waterfallPhoneCategoryLabel(text: string): string {
   const space = text.indexOf(" ");
@@ -80,6 +82,32 @@ function disposeGroup(g: THREE.Group) {
 
 function boundsOf(root: THREE.Object3D): THREE.Box3 {
   return new THREE.Box3().setFromObject(root);
+}
+
+/** White line with a dark edge. Scene lines are always 1px wide, so this is a pair of thin tubes. */
+function makeBoldLeader(from: THREE.Vector3, to: THREE.Vector3): THREE.Group {
+  const group = new THREE.Group();
+  const length = from.distanceTo(to);
+  const tube = (radius: number, color: number, side: THREE.Side) => {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, length, 10),
+      new THREE.MeshBasicMaterial({ color, side, toneMapped: false }),
+    );
+    mesh.userData.excludeBounds = true;
+    group.add(mesh);
+  };
+  tube(0.026, 0xffffff, THREE.FrontSide);
+  tube(0.044, 0x0b1a14, THREE.BackSide);
+  const dot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.075, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+  );
+  dot.userData.excludeBounds = true;
+  dot.position.y = -length / 2;
+  group.add(dot);
+  group.position.lerpVectors(from, to, 0.5);
+  group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+  return group;
 }
 
 /**
@@ -479,6 +507,7 @@ export function buildChart3D(
       const R = PLOT * (phonePie ? 0.66 : 0.64);
       const inner = slide.donut ? R * (phonePie ? 0.42 : 0.44) : 0;
       const pieY = CHART_FLOOR_Y + PLOT * (phonePie ? 0.5 : 0.52);
+      const bold = chartPal.boldPieLeaders === true;
       const lineMat = new THREE.LineBasicMaterial({
         color: 0xe2e8f0,
         transparent: true,
@@ -554,7 +583,7 @@ export function buildChart3D(
         pieMount.add(mesh);
 
         const pct = Math.round((Math.abs(sl.value) / total) * 100);
-        const innerR = R * 0.96;
+        const innerR = R * (bold ? 0.86 : 0.96);
         const sx = ox + Math.cos(mid) * innerR;
         const sz = oz - Math.sin(mid) * innerR;
         let lx: number;
@@ -562,31 +591,41 @@ export function buildChart3D(
         if (phonePie) {
           const slot = PIE_LABEL_SLOTS[phoneSlots[i]!]!;
           lx = ox + slot.x * R;
-          lz = oz + slot.z * R;
+          // Bold leaders need some length above and below the ring, or the label hides them.
+          const slotZ = bold && slot.x === 0 ? slot.z + Math.sign(slot.z) * 0.4 : slot.z;
+          lz = oz + slotZ * R;
         } else {
-          const outerR = R + (compactPieLabels ? 1.05 : 1.75) + (i % 2) * 0.16;
+          // The ring's front wall drops down the screen, so front labels go further out to land on grass.
+          const boldReach = 0.5 + 0.55 * Math.max(0, Math.sin(mid));
+          const outerR = R + (bold ? boldReach : (compactPieLabels ? 1.05 : 1.75) + (i % 2) * 0.16);
           lx = ox + Math.cos(mid) * outerR;
           lz = oz - Math.sin(mid) * outerR;
         }
-        const leader = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(sx, 0.1, sz),
-            new THREE.Vector3(lx, 0.14, lz),
-          ]),
-          lineMat,
-        );
+        const from = new THREE.Vector3(sx, bold ? PIE_TOP_Y + 0.06 : 0.1, sz);
+        const to = new THREE.Vector3(lx, bold ? PIE_TOP_Y + 0.05 : 0.14, lz);
+        const leader = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), lineMat);
+        if (bold) leader.add(makeBoldLeader(from, to));
         leader.userData.excludeBounds = true;
         leader.userData.pieLeader = i;
         pieMount.add(leader);
         const lb = make3dLabel(`${sl.label} ${pct}%`, "category", 9);
         lb.element.classList.add("chart-pie-label");
         lb.center.set(0.5, 0.5);
-        const labelPush = phonePie ? 0.06 : 0.34;
-        lb.position.set(
-          lx + Math.cos(mid) * labelPush,
-          0.22,
-          lz - Math.sin(mid) * labelPush,
-        );
+        if (bold) {
+          // Hang the label off the end of its leader by the nearest edge, so the line never crosses it.
+          // Screen right is chart -x and screen down is chart -z.
+          const reach = Math.hypot(lx - ox, lz - oz);
+          const toward = (v: number) => 0.5 + 0.5 * THREE.MathUtils.clamp((v / reach) * 1.5, -1, 1);
+          lb.center.set(phonePie ? 0.5 : toward(lx - ox), toward(lz - oz));
+          lb.position.copy(to);
+        } else {
+          const labelPush = phonePie ? 0.06 : 0.34;
+          lb.position.set(
+            lx + Math.cos(mid) * labelPush,
+            0.22,
+            lz - Math.sin(mid) * labelPush,
+          );
+        }
         pieMount.add(lb);
 
         ang += sweep;

@@ -15,6 +15,9 @@ const artifacts = path.join(root, "artifacts", "golf-demo-real-nav");
 const GOLF_CHART_WIDTH_MIN = 0.55;
 const PIE_RING_MIN = 0.45;
 const PIE_RING_MAX = 0.5;
+const LAPTOP_RACE_WIDTH_MAX = 0.6;
+const LABEL_MIN_PX = { phone: 12, laptop: 14 };
+const LABEL_MIN_WEIGHT = 600;
 
 if (!fs.existsSync(html)) {
   console.error("Missing golf-demo.html — run npm run build:examples");
@@ -88,6 +91,27 @@ function pieLabelOk(boxes, vw, vh) {
   return fails;
 }
 
+/** Chart labels must be white, at least semibold, outlined, and large enough to read. */
+function labelStyleFailures(page, minPx) {
+  return page.evaluate(
+    ({ minPx, minWeight }) =>
+      [...document.querySelectorAll(".chart-3d-label")]
+        .filter((el) => el.checkVisibility() && el.textContent.trim())
+        .flatMap((el) => {
+          const c = getComputedStyle(el);
+          const px = parseFloat(c.fontSize);
+          const text = el.textContent.trim();
+          const out = [];
+          if (px < minPx) out.push(`label "${text}" is ${px}px (min ${minPx})`);
+          if (Number(c.fontWeight) < minWeight) out.push(`label "${text}" weight ${c.fontWeight}`);
+          if (c.color !== "rgb(255, 255, 255)") out.push(`label "${text}" colour ${c.color}`);
+          if (c.textShadow === "none") out.push(`label "${text}" has no outline`);
+          return out;
+        }),
+    { minPx, minWeight: LABEL_MIN_WEIGHT },
+  );
+}
+
 function labelOverlapFailures(selector, budget = 0) {
   return async (page, label) => {
     const n = await page.evaluate(
@@ -148,6 +172,13 @@ for (const vp of viewports) {
     const chartTypes = new Set(["bar", "pie", "waterfall", "bar-race", "comparison"]);
     if (chartTypes.has(slide.type)) {
       const gates = await page.evaluate(() => window.__LIVE_DECK__.measureGolfChartGates());
+      const styleFails = await labelStyleFailures(page, isPhone ? LABEL_MIN_PX.phone : LABEL_MIN_PX.laptop);
+      failures.push(...styleFails.map((f) => `${vp.name} slide ${i + 1} (${slide.id}): ${f}`));
+      if (slide.type === "bar-race" && !isPhone && gates.chartWidthFrac > LAPTOP_RACE_WIDTH_MAX) {
+        failures.push(
+          `${vp.name} slide ${i + 1} (${slide.id}): race bars ${(gates.chartWidthFrac * 100).toFixed(1)}% > ${(LAPTOP_RACE_WIDTH_MAX * 100).toFixed(0)}%`,
+        );
+      }
       if (slide.type !== "pie" && gates.chartWidthFrac < GOLF_CHART_WIDTH_MIN) {
         failures.push(
           `${vp.name} slide ${i + 1} (${slide.id}): chart width ${(gates.chartWidthFrac * 100).toFixed(1)}% < ${(GOLF_CHART_WIDTH_MIN * 100).toFixed(0)}%`,

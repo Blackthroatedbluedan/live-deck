@@ -43,7 +43,7 @@ export const golfWorld: WorldModule = {
   displayName: "Coastal links",
   themeId: "coastal-links",
   chartPalette: COASTAL_LINKS_CHART_PALETTE,
-  rendering: { exposure: 1, postFx: false, maxPixelRatio: 2, cameraFar: 3200, chartStageLights: false, largeLaptopPie: true },
+  rendering: { exposure: 1, postFx: false, maxPixelRatio: 2, cameraFar: 3200, chartStageLights: false, largeLaptopPie: true, outlinedLabels: true },
 
   async load(renderer) {
     renderer.toneMapping = THREE.NeutralToneMapping;

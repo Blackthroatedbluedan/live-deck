@@ -5,6 +5,8 @@ export interface WorldChartPalette {
   /** Stage rim / accent when no series override. */
   accent?: number;
   materialStyle?: "emissive" | "matte";
+  /** Thick white pie leader lines that start on top of each slice, for bright backgrounds. */
+  boldPieLeaders?: boolean;
   waterfall?: {
     up: number;
     down: number;
@@ -37,6 +39,7 @@ export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
   series: [0x1e88e5, 0x4dd0e1, 0xf2c14e, 0xe53935, 0xf5f1e6],
   accent: 0x1e88e5,
   materialStyle: "matte",
+  boldPieLeaders: true,
   grassBackground: 0x5ec878,
   waterfall: {
     up: 0x1e88e5,
