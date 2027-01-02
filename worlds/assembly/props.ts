@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { AssemblyAssets } from "./asset-store.js";
 import { cloneModel } from "./asset-store.js";
-import { ASSEMBLY_CHART_PAD_TOP_Y, LED_WHITE, SAFETY_YELLOW, SIGNAL_ORANGE } from "./constants.js";
+import { LED_WHITE, SAFETY_YELLOW, SIGNAL_ORANGE } from "./constants.js";
 import type { StationPlan } from "./line-layout.js";
 
 const KENNEY_SCALE = 1.35;
