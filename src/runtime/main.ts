@@ -83,6 +83,15 @@ export interface TransitionFrameSample {
   hudLayersAbove30: number;
 }
 
+export interface RaceBarReport {
+  label: string;
+  top: number;
+  left: number;
+  right: number;
+  name: { left: number; right: number; text: string };
+  value: { left: number; right: number; text: string };
+}
+
 export interface LiveDeckApi {
   totalSlides: number;
   currentIndex: number;
@@ -92,6 +101,8 @@ export interface LiveDeckApi {
   next: () => void;
   prev: () => void;
   measureSlide: () => MeasureReport;
+  /** Race bars top to bottom, in CSS pixels; empty on other slides. */
+  measureRaceBars: () => RaceBarReport[];
   /** Live camera pose, for checking that landings do not move the camera. */
   cameraPose: () => { position: number[]; quaternion: number[]; fov: number };
   measureGolfChartGates: () => {
@@ -207,6 +218,7 @@ async function boot() {
   let flightMode: TransitionKind = "fly";
   const FLY_DURATION_MS = 2100;
   const rendering = worldMod.rendering ?? {};
+  document.body.classList.toggle("outlined-labels", rendering.outlinedLabels === true);
   const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
   const camForward = new THREE.Vector3();
 
@@ -521,8 +533,9 @@ async function boot() {
     const skipFitPan = slide.type === "bar-race" && shortWide;
     const attempts = slide.type === "bar-race" ? 10 : 4;
     for (let attempt = 0; attempt < attempts; attempt++) {
-      resetChartPoseFromLayout(slideIndex);
+      // Snap first: a race that has not ticked yet has all its bars stacked in one row.
       settleChartForLayout(slideIndex, { layoutMeasure: true });
+      resetChartPoseFromLayout(slideIndex);
       scene.updateMatrixWorld(true);
       fitChartValueLabelsInFrame();
       if (!skipFitPan) {
@@ -1391,11 +1404,14 @@ async function boot() {
 
   function collectPieRingWorldVerts(out: THREE.Vector3[]): number {
     const pie = chartHosts[slideIndex]?.getRoot()?.getObjectByName("pie-geometry");
-    if (!pie) return 0;
+    return pie ? collectBarWorldVerts(pie, out) : 0;
+  }
+
+  function collectBarWorldVerts(root: THREE.Object3D, out: THREE.Vector3[]): number {
     scene.updateMatrixWorld(true);
-    pie.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
     out.length = 0;
-    pie.traverse((o) => {
+    root.traverseVisible((o) => {
       if (!(o instanceof THREE.Mesh) || !o.userData.chartBar) return;
       const pos = o.geometry.getAttribute("position");
       if (!pos) return;
@@ -1418,9 +1434,43 @@ async function boot() {
     return proj.width / Math.max(vw, 1);
   }
 
+  /** Screen extents of each visible race bar and its labels, at the final standings. */
+  function measureRaceBars(): RaceBarReport[] {
+    const root = chartHosts[slideIndex]?.getRoot();
+    if (!root || deck.slides[slideIndex]!.type !== "bar-race") return [];
+    settleChartForLayout(slideIndex, { layoutMeasure: true });
+    scene.updateMatrixWorld(true);
+    labelRenderer.render(scene, camera);
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const bars: RaceBarReport[] = [];
+    const points: THREE.Vector3[] = [];
+    root.traverseVisible((o) => {
+      if (typeof o.userData.raceBar !== "string") return;
+      collectBarWorldVerts(o, points);
+      const bar = projectPointsBounds(points, camera, viewport);
+      const span = (kind: "category" | "value") => {
+        const label = o.children.find(
+          (c): c is CSS2DObject => c instanceof CSS2DObject && c.element.classList.contains(`chart-3d-label-${kind}`),
+        );
+        const r = label?.element.getBoundingClientRect();
+        return { left: r?.left ?? NaN, right: r?.right ?? NaN, text: label?.element.textContent ?? "" };
+      };
+      bars.push({ label: o.userData.raceBar, top: bar.top, left: bar.left, right: bar.right, name: span("category"), value: span("value") });
+    });
+    return bars.sort((a, b) => a.top - b.top);
+  }
+
+  /** True width of the race bars themselves, without the padded fit box. */
+  function raceBarsWidthFrac(): number {
+    const bars = measureRaceBars();
+    if (!bars.length) return 0;
+    return (Math.max(...bars.map((b) => b.right)) - Math.min(...bars.map((b) => b.left))) / window.innerWidth;
+  }
+
   function chartWidthGateFrac(): number {
     const slide = deck.slides[slideIndex]!;
     if (slide.type === "pie") return chartPieRingMeshWidthFrac();
+    if (slide.type === "bar-race") return raceBarsWidthFrac();
     return chartMeshWidthFrac();
   }
 
@@ -1500,7 +1550,7 @@ async function boot() {
       applyCameraPose(camera, pose);
       scene.updateMatrixWorld(true);
       labelRenderer.render(scene, camera);
-      const widthFrac = chartMeshWidthFrac();
+      const widthFrac = chartWidthGateFrac();
       const cq = measureChartQuality();
       if (widthFrac >= min && cq.chartOk && cq.labelsOk) {
         poses[slideIndex] = {
@@ -2091,6 +2141,7 @@ async function boot() {
     prev,
     measureSlide: measureDom,
     measureGolfChartGates,
+    measureRaceBars,
     cameraPose: () => ({
       position: camera.position.toArray(),
       quaternion: camera.quaternion.toArray(),
