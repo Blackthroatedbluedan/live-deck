@@ -1,6 +1,7 @@
 /**
- * Office demo with real ArrowRight navigation (no query string): final-frame chart gates, screen behind
- * the labels, a pull-out to the whole tower between floors, and screenshots.
+ * Office demo with real ArrowRight navigation (no query string) on a phone both ways up and on a laptop:
+ * final-frame chart gates, nothing clipped or overlapping, no teal, a pull-out to the whole tower between
+ * floors, and screenshots.
  */
 import { chromium } from "playwright";
 import fs from "fs";
@@ -13,10 +14,12 @@ const html = path.join(root, "examples", "dist", "office-demo.html");
 const deck = yaml.load(fs.readFileSync(path.join(root, "examples", "office-demo.yaml"), "utf8"));
 const artifacts = path.join(root, "artifacts", "office-demo-real-nav");
 
-const MAX_FILE_MB = 15;
+const MAX_FILE_MB = 8;
 const CHART_WIDTH_MIN = 0.55;
 const PIE_RING = [0.45, 0.51];
 const LAPTOP_RACE_WIDTH_MAX = 0.6;
+/** Share of the picture that may be teal or cyan. A few pixels of glass and bottles always are. */
+const TEAL_MAX = 0.001;
 const LABEL_MIN_WEIGHT = 600;
 /** Wide shots must leave the building at least this far behind. */
 const PULL_OUT_MIN = 60;
@@ -80,8 +83,32 @@ function labelFailures(page, minPx, pie) {
   );
 }
 
+/** Share of a screenshot whose colour is a clear teal or cyan. */
+function tealShare(page, png) {
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data: px } = context.getImageData(0, 0, image.width, image.height);
+    let teal = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+      const max = Math.max(r, g, b);
+      const spread = max - Math.min(r, g, b);
+      if (r >= g || r >= b || max < 56 || spread < max * 0.35) continue;
+      const hue = g >= b ? 120 + (60 * (b - r)) / spread : 240 - (60 * (g - r)) / spread;
+      if (hue > 160 && hue < 198) teal++;
+    }
+    return teal / (px.length / 4);
+  }, png.toString("base64"));
+}
+
 const viewports = [
   { name: "phone-390x844", phone: true, labelPx: 12, options: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
+  { name: "phone-landscape-844x390", phone: true, labelPx: 12, options: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
   { name: "laptop-1440x900", phone: false, labelPx: 14, options: { viewport: { width: 1440, height: 900 } } },
 ];
 
@@ -118,7 +145,9 @@ for (const vp of viewports) {
       await waitLanded(page);
     }
     if (slide.type === "bar-race") await waitForRace(page, slide.frames.at(-1).time);
-    await shot("");
+    const teal = await tealShare(page, await shot(""));
+    if (teal > TEAL_MAX) failures.push(`${where}: ${(teal * 100).toFixed(2)}% of the picture is teal or cyan`);
+    failures.push(...(await page.evaluate(() => window.__LIVE_DECK__.measureLayoutIssues())).map((issue) => `${where}: ${issue}`));
 
     const m = await page.evaluate(() => window.__LIVE_DECK__.measureSlide());
     for (const check of ["labelsOk", "overflowOk", "visibilityOk", "worldVisibleOk", "chartOk"]) if (m[check] === false) failures.push(`${where}: ${check} failed`);
