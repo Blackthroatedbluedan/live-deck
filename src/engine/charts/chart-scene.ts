@@ -119,10 +119,9 @@ export function createChartStage(
   return stage;
 }
 
-function matteBarMaterials(baseColor: number, palette?: WorldChartPalette): THREE.Material[] {
+function matteBarMaterials(baseColor: number): THREE.Material[] {
   const side = new THREE.Color(baseColor);
-  const topLerp = palette?.studioBars ? 0.44 : 0.38;
-  const top = side.clone().lerp(new THREE.Color(0xffffff), topLerp);
+  const top = side.clone().lerp(new THREE.Color(0xffffff), 0.38);
   const edge = side.clone().multiplyScalar(0.9);
   const mk = (c: THREE.Color) =>
     new THREE.MeshStandardMaterial({
@@ -139,7 +138,7 @@ function matteBarMaterials(baseColor: number, palette?: WorldChartPalette): THRE
 }
 
 export function barMaterials(baseColor: number, palette?: WorldChartPalette): THREE.Material[] {
-  if (palette?.materialStyle === "matte") return matteBarMaterials(baseColor, palette);
+  if (palette?.materialStyle === "matte") return matteBarMaterials(baseColor);
 
   const side = new THREE.Color(baseColor);
   const top = side.clone().lerp(new THREE.Color(0xffffff), 0.42);

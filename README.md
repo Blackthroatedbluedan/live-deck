@@ -33,7 +33,7 @@ npm test          # build + Playwright (3 viewports)
 
 ## Worlds
 
-Swappable modules under `worlds/` implement the `WorldModule` interface (`worlds/types.ts`). PR 1 ships **dark-space** (procedural particles, bloom, helix path).
+Swappable modules under `worlds/` implement the `WorldModule` interface (`worlds/types.ts`). PR 1 ships **dark-space** (procedural particles, bloom, helix path). For talks without scenery, set `meta.world: clean`; see `examples/clean-demo.yaml` and [worlds/README.md](./worlds/README.md).
 
 ## License
 

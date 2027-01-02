@@ -119,11 +119,6 @@ export interface LiveDeckApi {
     referenceY: number;
     ok: boolean;
   };
-  measureStudioChartGroundClearance: () => {
-    minMeshWorldY: number;
-    referenceY: number;
-    ok: boolean;
-  };
   measureChartGrassColorSeparation: () => { ok: boolean; worst: number; minRequired: number };
   measureRendererStats: () => { drawCalls: number; triangles: number };
   measureFrameFps: (sampleMs?: number) => Promise<number>;
@@ -187,7 +182,6 @@ function applyCameraPose(camera: THREE.PerspectiveCamera, pose: CameraPose) {
 async function boot() {
   const deck = getDeck();
   const worldMod = getWorld(deck.meta.world ?? "dark-space");
-  const isCleanWorld = deck.meta.world === "clean";
   const testMode = new URLSearchParams(location.search).get("test") === "1";
   const reducedMotion = prefersReducedMotion();
   const presenter =
@@ -198,20 +192,6 @@ async function boot() {
   const cssHost = document.getElementById("css-host")!;
   const chartHudEl = document.getElementById("chart-hud")!;
   const hud = document.getElementById("hud")!;
-  let cleanFullscreenBtn: HTMLButtonElement | null = null;
-  if (isCleanWorld) {
-    hud.className = "deck-nav-clean";
-    hud.innerHTML =
-      '<button type="button" class="deck-nav-btn" id="deck-nav-prev" aria-label="Previous slide">‹</button>' +
-      '<span class="deck-nav-text"></span>' +
-      '<button type="button" class="deck-nav-btn" id="deck-nav-next" aria-label="Next slide">›</button>';
-    cleanFullscreenBtn = document.createElement("button");
-    cleanFullscreenBtn.type = "button";
-    cleanFullscreenBtn.className = "deck-nav-fullscreen";
-    cleanFullscreenBtn.setAttribute("aria-label", "Fullscreen");
-    cleanFullscreenBtn.textContent = "⛶";
-    document.getElementById("app")!.appendChild(cleanFullscreenBtn);
-  }
   const progress = document.getElementById("progress")!;
   const presenterPanel = document.getElementById("presenter-panel")!;
   const presenterNotes = document.getElementById("presenter-notes")!;
@@ -235,9 +215,8 @@ async function boot() {
   let fromPose: CameraPose | null = null;
   let toPose: CameraPose | null = null;
   let flightMode: TransitionKind = "fly";
-  const FLY_DURATION_MS = worldMod.flyDurationMs ?? 2100;
+  const FLY_DURATION_MS = 2100;
   const rendering = worldMod.rendering ?? {};
-  if (isCleanWorld) document.body.classList.add("world-clean");
   document.body.classList.toggle("outlined-labels", rendering.outlinedLabels === true);
   const bloomBase = { strength: 0.28, exposure: rendering.exposure ?? 1.05 };
   const camForward = new THREE.Vector3();
@@ -424,7 +403,7 @@ async function boot() {
     };
   }
 
-  function trimWorldChartStageFloor(root: THREE.Group) {
+  function trimGolfChartStageFloor(root: THREE.Group) {
     const stage = root.getObjectByName("chart-stage");
     if (!stage) return;
     stage.traverse((o) => {
@@ -459,7 +438,7 @@ async function boot() {
           }),
       );
       const root = host.getRoot();
-      if (root && (deck.meta.world === "golf" || isCleanWorld)) trimWorldChartStageFloor(root);
+      if (root && deck.meta.world === "golf") trimGolfChartStageFloor(root);
       if (root && renderer.shadowMap.enabled) {
         root.traverse((o) => {
           if (o instanceof THREE.Mesh && o.userData.chartBar) o.castShadow = true;
@@ -510,12 +489,7 @@ async function boot() {
 
   function buildFlightPath() {
     if (!fromPose || !toPose) return;
-    const arc =
-      worldMod.forceFlyTransitions || isCleanWorld
-        ? 1
-        : Math.abs(flightTo - flightFrom) > 1
-          ? 1.35
-          : 1;
+    const arc = Math.abs(flightTo - flightFrom) > 1 ? 1.35 : 1;
     const fromStop = stops[flightFrom];
     const toStop = stops[flightTo];
     segmentPaths =
@@ -528,9 +502,7 @@ async function boot() {
     resizeTween = 1;
     flightFrom = from;
     flightTo = to;
-    flightMode = resolveTransition(deck, from, to, {
-      forceFly: worldMod.forceFlyTransitions === true,
-    });
+    flightMode = resolveTransition(deck, from, to);
     if (reducedMotion) flightMode = "fly";
     recomputePoses();
     fromPose = clonePose(currentPose);
@@ -986,18 +958,7 @@ async function boot() {
       holo.setHtml(renderSlideHtml(slide, { slideIndex, fragmentStep: step }));
       cssRenderer.render(cssScene, camera);
     }
-    const slideTitle =
-      "title" in slide && typeof slide.title === "string" && slide.title.trim()
-        ? slide.title.trim()
-        : slide.type;
-    if (isCleanWorld) {
-      const label = hud.querySelector(".deck-nav-text");
-      if (label) {
-        label.textContent = `${slideIndex + 1} / ${deck.slides.length}  ${slideTitle}`;
-      }
-    } else {
-      hud.textContent = `${slideIndex + 1} / ${deck.slides.length}`;
-    }
+    hud.textContent = `${slideIndex + 1} / ${deck.slides.length}`;
     progress.style.width = `${((slideIndex + 1) / deck.slides.length) * 100}%`;
 
     const notes = slide.notes ?? "";
@@ -1645,41 +1606,6 @@ async function boot() {
     );
   }
 
-  function studioFloorReferenceY(): number {
-    let top = -Infinity;
-    scene.traverse((o) => {
-      if (!o.userData.cleanStudioFloor) return;
-      const box = new THREE.Box3().setFromObject(o);
-      top = Math.max(top, box.max.y);
-    });
-    return Number.isFinite(top) ? top : 0;
-  }
-
-  function measureStudioChartGroundClearance() {
-    const root = chartHosts[slideIndex]?.getRoot();
-    const stop = stops[slideIndex];
-    if (deck.meta.world !== "clean" || !root || !stop?.chartStop) {
-      return { minMeshWorldY: Infinity, referenceY: 0, ok: true };
-    }
-    scene.updateMatrixWorld(true);
-    const referenceY = studioFloorReferenceY();
-    let minY = Infinity;
-    root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || o.userData.chartBar !== true) return;
-      const box = new THREE.Box3().setFromObject(o);
-      minY = Math.min(minY, box.min.y);
-    });
-    if (!Number.isFinite(minY)) {
-      return { minMeshWorldY: Infinity, referenceY, ok: true };
-    }
-    const slack = 0.05;
-    return {
-      minMeshWorldY: minY,
-      referenceY,
-      ok: minY >= referenceY - slack,
-    };
-  }
-
   function measureGolfChartMeshGroundClearance() {
     const root = chartHosts[slideIndex]?.getRoot();
     const stop = stops[slideIndex];
@@ -2204,7 +2130,6 @@ async function boot() {
     measurePieLeadersOnSlices,
     measureChartLabelOverlaps: (selectors: string) => countHeavyLabelOverlaps(selectors),
     measureGolfChartMeshGroundClearance: () => measureGolfChartMeshGroundClearance(),
-    measureStudioChartGroundClearance: () => measureStudioChartGroundClearance(),
     measureChartGrassColorSeparation,
     measureRendererStats,
     measureFrameFps,
@@ -2253,12 +2178,6 @@ async function boot() {
 
   document.getElementById("tap-next")?.addEventListener("click", next);
   document.getElementById("tap-back")?.addEventListener("click", prev);
-  document.getElementById("deck-nav-next")?.addEventListener("click", next);
-  document.getElementById("deck-nav-prev")?.addEventListener("click", prev);
-  cleanFullscreenBtn?.addEventListener("click", () => {
-    if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
-    else void document.exitFullscreen();
-  });
   document.getElementById("notes-toggle")?.addEventListener("click", () => {
     presenterPanel.classList.toggle("visible");
   });

@@ -44,6 +44,7 @@ export const titleSlideSchema = z.object({
   title: z.string(),
   subtitle: z.string().optional(),
   badge: z.string().optional(),
+  caption: z.string().optional().describe("Small muted line under the subtitle. Shown in the clean world."),
 });
 
 export const sectionSlideSchema = z.object({
@@ -51,12 +52,15 @@ export const sectionSlideSchema = z.object({
   type: z.literal("section"),
   title: z.string(),
   subtitle: z.string().optional(),
+  caption: z.string().optional().describe("Small muted line under the subtitle. Shown in the clean world."),
 });
 
 export const bulletsSlideSchema = z.object({
   ...slideBase,
   type: z.literal("bullets"),
   title: z.string().optional(),
+  subtitle: z.string().optional().describe("Subtitle under the title. Shown in the clean world."),
+  caption: z.string().optional().describe("Small muted line under the subtitle. Shown in the clean world."),
   bullets: z.array(richTextSchema).min(1),
 });
 
@@ -64,6 +68,8 @@ export const twoColumnSlideSchema = z.object({
   ...slideBase,
   type: z.literal("two-column"),
   title: z.string().optional(),
+  subtitle: z.string().optional().describe("Subtitle under the title. Shown in the clean world."),
+  caption: z.string().optional().describe("Small muted line under the subtitle. Shown in the clean world."),
   left: richTextSchema,
   right: richTextSchema,
 });
@@ -100,6 +106,7 @@ export const closingSlideSchema = z.object({
   type: z.literal("closing"),
   title: z.string(),
   subtitle: richTextSchema.optional(),
+  caption: z.string().optional().describe("Small muted line under the subtitle. Shown in the clean world."),
   buttons: z.array(linkSchema).optional(),
 });
 
@@ -135,7 +142,7 @@ export const deckSchema = z.object({
     world: z
       .string()
       .default("dark-space")
-      .describe("World id: dark-space (default), golf, clean (clean-studio), assembly, office."),
+      .describe("World id: dark-space (default), golf, assembly, office, or clean (also accepted as clean-studio) for a calm, distraction-free studio."),
   }),
   slides: z.array(slideSchema).min(1),
 });

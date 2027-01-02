@@ -16,8 +16,6 @@ export interface WorldChartPalette {
   };
   /** Fairway / chart-pad green — used for contrast QA on bright worlds. */
   grassBackground?: number;
-  /** Slightly brighter bar tops for studio/matte decks. */
-  studioBars?: boolean;
 }
 
 /** Dark-space default (neon emissive fills on black stage). */
@@ -36,23 +34,6 @@ export const DEFAULT_CHART_PALETTE: WorldChartPalette = {
   },
 };
 
-/** Calm studio boardroom — matte extruded bars on a navy grid (no neon). */
-export const CLEAN_STUDIO_CHART_PALETTE: WorldChartPalette = {
-  series: [
-    0x3b6fe0, 0x8c9bb5, 0xe8742c, 0x4fb3e8, 0xf0b429, 0x3bae8c, 0xc9785c, 0x8b6fe0,
-  ],
-  accent: 0x3b6fe0,
-  materialStyle: "matte",
-  studioBars: true,
-  waterfall: {
-    up: 0x3b6fe0,
-    down: 0xe8742c,
-    subtotal: 0x1e3566,
-    connector: 0x8c9bb5,
-    close: 0x3b6fe0,
-  },
-};
-
 /** Sunny coastal links — satin chart objects on bright fairways. */
 export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
   series: [0x1e88e5, 0x4dd0e1, 0xf2c14e, 0xe53935, 0xf5f1e6],
@@ -66,6 +47,20 @@ export const COASTAL_LINKS_CHART_PALETTE: WorldChartPalette = {
     subtotal: 0x1a3a6b,
     connector: 0x4dd0e1,
     close: 0x1a3a6b,
+  },
+};
+
+/** Clean studio — restrained, flat-shaded columns on a navy grid. */
+export const CLEAN_STUDIO_CHART_PALETTE: WorldChartPalette = {
+  series: [0x3b6fe0, 0x8c9bb5, 0xe8742c, 0x4fb3e8, 0xf0b429, 0x3bae8c, 0xc9785c, 0x8b6fe0],
+  accent: 0x3b6fe0,
+  materialStyle: "matte",
+  waterfall: {
+    up: 0x3bae8c,
+    down: 0xe8742c,
+    subtotal: 0x3b6fe0,
+    connector: 0x8c9bb5,
+    close: 0x3b6fe0,
   },
 };
 

@@ -7,6 +7,22 @@ const chartBase = {
   transition: z.enum(["warp", "fly"]).optional(),
   title: z.string().optional(),
   subtitle: z.string().optional(),
+  caption: z.string().optional().describe("Small muted line under the subtitle. Shown in the clean world."),
+  headline: z
+    .union([z.string(), z.number()])
+    .optional()
+    .describe("Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."),
+  panel: z
+    .union([
+      z.literal(false),
+      z.object({
+        title: z.string().optional(),
+        headers: z.array(z.string()).min(1).optional(),
+        rows: z.array(z.array(z.union([z.string(), z.number()]))).min(1).optional(),
+      }),
+    ])
+    .optional()
+    .describe("Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."),
 };
 
 const seriesPointSchema = z.object({

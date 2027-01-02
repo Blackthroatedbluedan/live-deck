@@ -6,7 +6,7 @@ live-deck turns **one content file** (YAML or JSON) into **one offline HTML file
 
 1. Copy `examples/lumen-arc-overview.yaml` or read `schema/deck.schema.json`.
 2. Edit `meta.title` and add `slides[]`. Use **fictional** names and numbers only in public repos.
-3. Pick a world: `meta.world: dark-space` (default), `golf`, `clean` (calm studio / no warp), `assembly`, or `office`.
+3. Pick a world: `meta.world: dark-space` (default), `golf`, `assembly`, `office`, or `clean` (calm, distraction-free studio; see below).
 4. Build:
    ```bash
    npm install && npm run build
@@ -84,13 +84,48 @@ Optional per slide: `id`, `notes` (presenter), `fragment` (bullets), `transition
 
 **Transitions:** `warp` is a brief light-speed hop (star streaks + FOV punch + bloom on arrival). If omitted, the engine uses **warp** for section slides and jumps of more than one slide, and **fly** for adjacent slides. Respects `prefers-reduced-motion` (always flies).
 
+## Clean studio world
+
+Set `meta.world: clean` (or `clean-studio`) on any deck for a calm talk where the scenery stays out of the way. Slides sit on a navy gradient over a faint floor grid. The camera glides a short distance between slides (about 0.8 s) and bars grow in on arrival. `transition: warp` is ignored here. Example: `examples/clean-demo.yaml`.
+
+Every slide type works. These optional fields apply only in `clean`; other worlds ignore them:
+
+| field | Slides | Effect |
+|-------|--------|--------|
+| `caption` | all charts, `title`, `section`, `bullets`, `two-column`, `closing` | Small muted line under the subtitle, for units or sources |
+| `subtitle` | `bullets`, `two-column` | Subtitle under the title |
+| `headline` | all charts | Big number above the title. Omit it to derive one from the data, or use `""` to show the title large |
+| `panel` | all charts except `table` | Side table. `false` hides it; `{ title, headers, rows }` supplies your own table; `{ title }` alone builds one from the chart data |
+
+Derived headlines: the sum for single-series and stacked bars and for pies (unless the slices add up to 100 or 1), the highest value for comparisons, the closing total for waterfalls, the last value of the first series for lines, and the first stage for funnels. Other charts show their title. Set `headline` yourself when the derived figure would mislead, for example a sum of percentages.
+
+Bar charts get a side table by default. `line-area`, `comparison`, `pie`, `funnel` and `waterfall` can derive one; other charts need `headers` and `rows`. On portrait screens the table stacks below the chart, or opens from a button when it is too tall.
+
+```yaml
+- type: bar
+  title: Revenue by region
+  headline: "$84M"
+  caption: USD millions, third quarter
+  categories: [North, South]
+  series:
+    - { name: Revenue, values: [48, 36] }
+  panel:
+    title: Regional detail
+    headers: [Region, Revenue, Change]
+    rows:
+      - [North, 48, "+23%"]
+      - [South, 36, "+9%"]
+```
+
+How some charts differ in `clean`: crowded bar charts switch to horizontal rows; a `table` with a numeric column and up to 8 rows shows bars for its first numeric column beside the table; `scatter` uses `z` as bubble size; `bar-race` shows at most 8 rows.
+
 ## Presenter
 
 - Audience: `deck.html`
-- Notes panel: `deck.html?presenter=1` or press **Notes** / **Alt+N**
+- Notes panel: `deck.html?presenter=1` or press **Notes** / **Alt+N** (in `clean`, use the URL or **Alt+N**)
 
 ## Layout guarantees
 
-The engine runs automated overflow/overlap checks (`window.__LIVE_DECK__.measureSlide()`). CI runs Playwright at 1440×900, 390×844, and 844×390.
+The engine runs automated overflow/overlap checks (`window.__LIVE_DECK__.measureSlide()`). CI runs Playwright at 1440×900, 390×844, and 844×390. `scripts/test-clean-demo-real-nav.mjs` walks the clean demo with real key presses at the same sizes.
 
 Do not edit `engine/` or `worlds/` when authoring decks — only the content file.

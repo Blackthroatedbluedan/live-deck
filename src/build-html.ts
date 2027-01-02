@@ -67,10 +67,13 @@ export function writeDeckHtml(
   outPath: string,
   engineDir: string,
 ): { sizeKb: number } {
-  const bundleJs = fs.readFileSync(path.join(engineDir, "bundle.js"), "utf8");
-  const stylesCss = fs.readFileSync(path.join(engineDir, "styles.css"), "utf8");
-  const worldAssets = path.join(engineDir, `world-${loadDeckFile(deckPath).meta.world}.js`);
-  const worldAssetsJs = fs.existsSync(worldAssets) ? fs.readFileSync(worldAssets, "utf8") : undefined;
+  const world = loadDeckFile(deckPath).meta.world;
+  // The clean world ships its own lightweight runtime and styles (see worlds/clean).
+  const own = world === "clean" || world === "clean-studio" ? "runtime-clean" : undefined;
+  const bundleJs = fs.readFileSync(path.join(engineDir, `${own ?? "bundle"}.js`), "utf8");
+  const stylesCss = fs.readFileSync(path.join(engineDir, `${own ?? "styles"}.css`), "utf8");
+  const worldAssets = path.join(engineDir, `world-${world}.js`);
+  const worldAssetsJs = !own && fs.existsSync(worldAssets) ? fs.readFileSync(worldAssets, "utf8") : undefined;
   const html = buildHtml(deckPath, { bundleJs, stylesCss, worldAssetsJs });
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, html);

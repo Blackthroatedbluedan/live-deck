@@ -1,107 +1,58 @@
 import * as THREE from "three";
 import { CLEAN_STUDIO_CHART_PALETTE } from "../../src/engine/charts/chart-palette.js";
-import { computePanelCamera } from "../../src/engine/panel-camera.js";
-import { attachStopMounts } from "../shared/stop-kit.js";
-import type { WorldModule, WorldStop } from "../types.js";
+import type { CameraPose, WorldModule, WorldStop } from "../types.js";
 
-const SPACING = 14;
-const GRID_HALF = 48;
-const ACCENT = 0x3b6fe0;
+/** Height of the floor grid. Every chart stands on or above it. */
+export const GRID_Y = 0;
+export const GLIDE_MS = 760;
+/** Sideways travel between two slides, as a share of the camera distance. */
+const GLIDE_SHIFT = 0.16;
 
-interface StudioEnv {
-  grid?: THREE.Group;
+const gridVertex = /* glsl */ `
+varying vec3 vWorld;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const gridFragment = /* glsl */ `
+uniform float uCell;
+uniform float uReach;
+uniform vec3 uFocus;
+uniform float uPixel;
+varying vec3 vWorld;
+void main() {
+  vec2 p = vWorld.xz / uCell;
+  vec2 w = fwidth(p);
+  vec2 d = abs(fract(p - 0.5) - 0.5) / max(w, vec2(1e-5));
+  float line = 1.0 - clamp(min(d.x, d.y) - 0.15 * uPixel, 0.0, 1.0);
+  // Lines thin out where cells get too dense to draw, and fade toward the horizon.
+  float dense = 1.0 - smoothstep(0.06, 0.22, max(w.x, w.y));
+  float dist = length(vWorld.xz - uFocus.xz) / uReach;
+  float fade = 1.0 - smoothstep(0.3, 1.5, dist);
+  float a = line * dense * fade * 0.1;
+  if (a < 0.002) discard;
+  gl_FragColor = vec4(0.62, 0.70, 0.84, a);
+}`;
+
+let grid: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
+
+/** Keeps the grid centred under the view. Cell size is fixed per deck so it never swims. */
+export function aimGrid(focus: THREE.Vector3, reach: number, cell: number, pixelRatio: number) {
+  if (!grid) return;
+  grid.position.set(focus.x, GRID_Y, focus.z);
+  grid.scale.setScalar(reach * 4);
+  const u = grid.material.uniforms;
+  u.uFocus!.value.copy(focus);
+  u.uReach!.value = reach;
+  u.uCell!.value = cell;
+  u.uPixel!.value = pixelRatio;
 }
 
-let env: StudioEnv = {};
-
-function createGradientSky(): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(420, 32, 20);
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {},
-    vertexShader: /* glsl */ `
-      varying vec3 vWorld;
-      void main() {
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vWorld = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec3 vWorld;
-      void main() {
-        vec3 edge = vec3(0.055, 0.078, 0.129);
-        vec3 mid = vec3(0.090, 0.122, 0.184);
-        float h = clamp((vWorld.y + 30.0) / 70.0, 0.0, 1.0);
-        vec3 col = mix(edge, mid, smoothstep(0.0, 1.0, h));
-        float dist = length(vWorld.xz);
-        float vign = 1.0 - 0.42 * smoothstep(40.0, 200.0, dist);
-        col *= clamp(vign, 0.5, 1.0);
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = "clean-sky";
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
-/** Perspective floor grid — thin blue-grey lines fading toward the horizon. */
-function createPerspectiveGrid(): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "clean-studio-grid";
-  const lineMat = new THREE.LineBasicMaterial({
-    color: 0x7a8aa8,
-    transparent: true,
-    opacity: 0.09,
-    depthWrite: false,
-  });
-  const positions: number[] = [];
-  const pushLine = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
-    positions.push(ax, ay, az, bx, by, bz);
-  };
-
-  const y = 0;
-  const zStart = -GRID_HALF;
-  const zEnd = GRID_HALF;
-  const xSpan = GRID_HALF;
-  const zLines = 22;
-  const xLines = 16;
-  for (let i = 0; i <= zLines; i++) {
-    const t = i / zLines;
-    const z = THREE.MathUtils.lerp(zStart, zEnd, t);
-    const width = xSpan * (0.35 + 0.65 * t);
-    pushLine(-width, y, z, width, y, z);
-  }
-  for (let i = -xLines; i <= xLines; i++) {
-    const x = (i / xLines) * xSpan * 0.85;
-    pushLine(x, y, zStart, x * 0.04, y, zEnd * 0.92);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  const lines = new THREE.LineSegments(geo, lineMat);
-  lines.renderOrder = -5;
-  group.add(lines);
-
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(xSpan * 2.2, GRID_HALF * 2.1),
-    new THREE.MeshBasicMaterial({
-      color: 0x0a0e18,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: true,
-    }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.02;
-  floor.userData.cleanStudioFloor = true;
-  group.add(floor);
-
-  return group;
+/** Where the next slide stands: a short step along the grid from the current one. */
+export function nextStopX(fromX: number, direction: number, cameraDistance: number): number {
+  return fromX + Math.sign(direction) * cameraDistance * GLIDE_SHIFT;
 }
 
 export const cleanWorld: WorldModule = {
@@ -109,109 +60,87 @@ export const cleanWorld: WorldModule = {
   displayName: "Clean studio",
   themeId: "clean-studio",
   chartPalette: CLEAN_STUDIO_CHART_PALETTE,
-  flyDurationMs: 750,
-  forceFlyTransitions: true,
-  rendering: {
-    exposure: 1.02,
-    postFx: false,
-    maxPixelRatio: 1.75,
-    cameraFar: 800,
-    chartStageLights: false,
-    outlinedLabels: false,
+  rendering: { postFx: false, maxPixelRatio: 2, chartStageLights: false },
+
+  async load(renderer) {
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setClearColor(0x000000, 0);
   },
 
   build(scene, stopCount, options = {}) {
-    const chartStopMask = options.chartStopMask ?? [];
-    env = {};
-
+    // The navy gradient is CSS behind a transparent canvas, so it costs the GPU nothing.
     scene.background = null;
-    scene.fog = new THREE.FogExp2(0x0a101c, 0.0045);
-
-    scene.add(createGradientSky());
-    const grid = createPerspectiveGrid();
-    env.grid = grid;
+    scene.fog = null;
+    grid = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        vertexShader: gridVertex,
+        fragmentShader: gridFragment,
+        transparent: true,
+        depthWrite: false,
+        uniforms: {
+          uCell: { value: 1 },
+          uReach: { value: 20 },
+          uFocus: { value: new THREE.Vector3() },
+          uPixel: { value: 1 },
+        },
+      }),
+    );
+    grid.name = "clean-grid";
+    grid.renderOrder = -10;
+    grid.frustumCulled = false;
     scene.add(grid);
-
-    scene.add(new THREE.HemisphereLight(0xc8d4ef, 0x141a28, 0.55));
-    const key = new THREE.DirectionalLight(0xf2f6ff, 0.72);
-    key.position.set(6, 16, 10);
-    scene.add(key);
-    const fill = new THREE.DirectionalLight(0x5a6a88, 0.22);
-    fill.position.set(-10, 6, -8);
-    scene.add(fill);
 
     const stops: WorldStop[] = [];
     for (let i = 0; i < stopCount; i++) {
-      const x = i * SPACING;
       const group = new THREE.Group();
-      group.position.set(x, 0, 0);
-      const facing = new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        Math.PI,
-      );
-      group.quaternion.copy(facing);
-
-      const { panelMount, chartMount } = attachStopMounts(group, facing, 0.5, {
-        skipPanelBackdrop: true,
-        panelBackdropOpacity: 0,
-      });
-      chartMount.position.set(0, 0.08, 0.55);
-      panelMount.position.set(0, 1.35, 1.85);
-
+      const chartMount = new THREE.Group();
+      chartMount.name = "chart-mount";
+      group.add(chartMount);
       scene.add(group);
-
-      const focus = new THREE.Vector3(x, 1.1, 1.2);
       stops.push({
         index: i,
         id: `studio-${i + 1}`,
-        focus,
-        bounds: new THREE.Box3().setFromCenterAndSize(focus, new THREE.Vector3(12, 10, 12)),
+        focus: new THREE.Vector3(),
+        bounds: new THREE.Box3(),
         group,
-        panelMount,
         chartMount,
-        panelView: { lift: 0.85, roll: 0, fill: 0.58 },
-        accent: ACCENT,
-        chartStop: chartStopMask[i] ?? false,
+        accent: CLEAN_STUDIO_CHART_PALETTE.accent,
+        chartStop: options.chartStopMask?.[i] ?? false,
       });
     }
-
-    grid.position.set(((stopCount - 1) * SPACING) / 2, 0, 2.5);
     return stops;
   },
 
-  buildSegmentFlight(from, to, fromStop, toStop) {
-    const dx = toStop.focus.x - fromStop.focus.x;
-    const slide = (t: number, yLift: number) =>
-      from.position.clone().lerp(to.position, t).add(new THREE.Vector3(dx * 0.02 * (1 - t), yLift, 0));
-    const positions = [
-      from.position.clone(),
-      slide(0.28, 0.08),
-      slide(0.72, 0.06),
-      to.position.clone(),
-    ];
-    const targets = [
-      from.target.clone(),
-      from.target.clone().lerp(to.target, 0.35),
-      from.target.clone().lerp(to.target, 0.72),
-      to.target.clone(),
-    ];
+  /** Resting view for slides without a chart: low over the grid, horizon near mid-screen. */
+  getCameraPose(stop, viewport): CameraPose {
+    const target = stop.focus.clone();
+    const portrait = viewport.height > viewport.width;
+    const dist = 30;
+    const elev = THREE.MathUtils.degToRad(portrait ? 6 : 5);
+    target.y = portrait ? 6 : 4;
+    const position = target.clone().add(new THREE.Vector3(0, Math.sin(elev) * dist, Math.cos(elev) * dist));
+    return { position, target, fov: 32 };
+  },
+
+  buildSegmentFlight(from, to) {
+    const mid = from.position.clone().lerp(to.position, 0.5);
+    const back = from.position.clone().sub(from.target);
+    // A slight pull-back mid-way gives the glide depth without a swoop.
+    mid.addScaledVector(back, 0.03);
     return {
-      segment: new THREE.CatmullRomCurve3(positions, false, "centripetal"),
-      target: new THREE.CatmullRomCurve3(targets, false, "centripetal"),
+      segment: new THREE.CatmullRomCurve3([from.position.clone(), mid, to.position.clone()], false, "centripetal"),
+      target: new THREE.CatmullRomCurve3(
+        [from.target.clone(), from.target.clone().lerp(to.target, 0.5), to.target.clone()],
+        false,
+        "centripetal",
+      ),
     };
   },
 
-  getCameraPose(stop, viewport) {
-    return computePanelCamera(
-      stop.panelMount ?? stop.group!,
-      stop.group!,
-      viewport,
-      viewport.panelPx,
-      stop.panelView,
-    ).pose;
-  },
-
   dispose() {
-    env = {};
+    grid?.geometry.dispose();
+    grid?.material.dispose();
+    grid = null;
   },
 };

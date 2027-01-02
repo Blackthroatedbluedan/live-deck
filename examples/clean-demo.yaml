@@ -1,116 +1,150 @@
+# Every company, product and figure in this deck is invented.
 meta:
-  title: Northline Metrics — studio demo
-  subtitle: Fictional quarterly review (numbers invented)
+  title: Quillmere Works quarterly review
+  subtitle: A fictional review in the clean studio
+  author: Quillmere Works (fictional)
   world: clean
 
 slides:
   - type: title
     id: intro
-    transition: fly
-    title: Northline Metrics
-    subtitle: Q4 narrative — all figures are made up for this demo
-    badge: STUDIO · DEMO
+    title: Quarterly business review
+    subtitle: Quillmere Works, third quarter
+    caption: Fictional company and figures, prepared for demonstration
+    notes: Welcome everyone. All numbers in this deck are made up.
 
   - type: bullets
-    id: agenda
-    transition: fly
-    title: Agenda
+    id: summary
+    title: Summary
+    subtitle: Three things to take away
+    caption: Compared with the same quarter last year
+    fragment: false
     bullets:
-      - Revenue mix and regional momentum
-      - Operating bridge and retention
-      - Closing look at fictional run-rate KPIs
+      - Revenue grew in every region, led by renewals
+      - Unit costs fell for the third quarter in a row
+      - The new service line reached break-even early
 
   - type: bar
-    id: revenue-regions
-    transition: fly
+    id: revenue
     title: Revenue by region
-    subtitle: USD millions · invented
+    caption: USD millions, third quarter. Source — invented finance ledger
     variant: grouped
-    categories: [Americas, EMEA, APAC]
+    categories: [North, South, East, West]
     series:
-      - { name: Product, values: [42, 38, 31] }
-      - { name: Services, values: [28, 22, 19] }
-    yLabel: USD M
+      - { name: This year, values: [48, 36, 41, 27] }
+      - { name: Last year, values: [39, 33, 30, 25] }
+    headline: "$152M"
+    panel:
+      title: Regional detail
+      headers: [Region, This year, Last year, Change]
+      rows:
+        - [North, 48, 39, "+23%"]
+        - [South, 36, 33, "+9%"]
+        - [East, 41, 30, "+37%"]
+        - [West, 27, 25, "+8%"]
 
   - type: bar-race
-    id: sector-race
-    transition: fly
-    title: Share of pipeline
-    subtitle: Monthly snapshot — fictional sectors
-    durationMs: 14000
+    id: race
+    title: Orders by product line
+    subtitle: Cumulative orders, thousands
+    caption: Drag the slider to inspect a month
+    durationMs: 9000
     autoplay: true
     frames:
-      - time: Jan
+      - time: April
         entries:
-          - { label: Alpha, value: 22 }
-          - { label: Bravo, value: 19 }
-          - { label: Charlie, value: 17 }
-      - time: Feb
+          - { label: Kestrel, value: 42 }
+          - { label: Marlow, value: 38 }
+          - { label: Juniper, value: 31 }
+          - { label: Tamsin, value: 26 }
+      - time: May
         entries:
-          - { label: Bravo, value: 28 }
-          - { label: Alpha, value: 25 }
-          - { label: Charlie, value: 20 }
-      - time: Mar
+          - { label: Kestrel, value: 51 }
+          - { label: Marlow, value: 49 }
+          - { label: Juniper, value: 40 }
+          - { label: Tamsin, value: 33 }
+      - time: June
         entries:
-          - { label: Bravo, value: 34 }
-          - { label: Charlie, value: 29 }
-          - { label: Alpha, value: 27 }
+          - { label: Marlow, value: 63 }
+          - { label: Kestrel, value: 59 }
+          - { label: Juniper, value: 52 }
+          - { label: Tamsin, value: 41 }
+      - time: July
+        entries:
+          - { label: Marlow, value: 74 }
+          - { label: Juniper, value: 68 }
+          - { label: Kestrel, value: 65 }
+          - { label: Tamsin, value: 50 }
+      - time: August
+        entries:
+          - { label: Juniper, value: 86 }
+          - { label: Marlow, value: 83 }
+          - { label: Kestrel, value: 72 }
+          - { label: Tamsin, value: 60 }
+      - time: September
+        entries:
+          - { label: Juniper, value: 104 }
+          - { label: Marlow, value: 93 }
+          - { label: Kestrel, value: 80 }
+          - { label: Tamsin, value: 71 }
 
   - type: pie
-    id: mix-pie
-    transition: fly
-    title: Cost structure
+    id: mix
+    title: Operating cost mix
+    caption: Share of USD 240M total spend
+    headline: "$240M"
     donut: true
     slices:
-      - { label: People, value: 44 }
-      - { label: Cloud, value: 26 }
-      - { label: G&A, value: 18 }
-      - { label: R&D, value: 12 }
+      - { label: People, value: 108 }
+      - { label: Materials, value: 60 }
+      - { label: Logistics, value: 43 }
+      - { label: Facilities, value: 29 }
 
   - type: waterfall
     id: bridge
-    transition: fly
-    title: Operating margin bridge
+    title: Operating profit bridge
+    caption: USD millions, second to third quarter
+    headline: "$64M"
     steps:
-      - { label: Start, value: 18, subtotal: true }
-      - { label: Volume, value: 6 }
-      - { label: Price, value: 3 }
-      - { label: FX, value: -2 }
-      - { label: End, value: 0, subtotal: true }
+      - { label: Q2, value: 50, subtotal: true }
+      - { label: Volume, value: 14 }
+      - { label: Pricing, value: 8 }
+      - { label: Freight, value: -5 }
+      - { label: Hiring, value: -3 }
+      - { label: Q3, value: 0, subtotal: true }
 
   - type: line-area
-    id: run-rate
-    transition: fly
-    title: Net retention trend
+    id: trend
+    title: Monthly active accounts
+    caption: Thousands of accounts, April to September
+    headline: 86K
     fill: true
-    labels: [M1, M2, M3, M4, M5, M6]
+    labels: [Apr, May, Jun, Jul, Aug, Sep]
     series:
-      - { name: NRR %, values: [102, 104, 103, 106, 108, 110] }
-    yLabel: "%"
+      - { name: Accounts, values: [52, 58, 57, 68, 77, 86] }
 
   - type: kpi
-    id: headline-kpi
-    transition: fly
-    title: Run-rate ARR
-    value: "128"
-    unit: M
-    delta: "+12% YoY"
-    footnote: Illustrative only — not guidance
+    id: retention
+    title: Customer retention
+    value: "94.2"
+    unit: "%"
+    delta: "+1.8 pts on last quarter"
+    footnote: Trailing twelve months across all invented accounts
 
   - type: table
-    id: cohort-table
-    transition: fly
-    title: Cohort snapshot
-    headers: [Cohort, Logos, NRR index]
+    id: outlook
+    title: Fourth-quarter outlook
+    subtitle: Planned revenue by product line
+    caption: Bars show planned revenue in USD millions
+    headers: [Product line, Plan, Margin, Owner]
     rows:
-      - [North, 84, 108]
-      - [Coast, 61, 105]
-      - [Inland, 47, 111]
+      - [Juniper, 58, "31%", Team Alder]
+      - [Marlow, 47, "27%", Team Birch]
+      - [Kestrel, 39, "24%", Team Cedar]
+      - [Tamsin, 26, "19%", Team Rowan]
 
   - type: closing
     id: close
-    transition: fly
     title: Thank you
-    subtitle: Rebuild this deck from `examples/clean-demo.yaml`
-    buttons:
-      - { text: Docs, href: / }
+    subtitle: Questions and discussion
+    caption: Quillmere Works is a fictional company

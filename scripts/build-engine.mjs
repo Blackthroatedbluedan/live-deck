@@ -34,6 +34,18 @@ await esbuild.build({
   loader: { ".jpg": "dataurl", ".png": "dataurl", ".hdr": "dataurl", ".bin": "dataurl" },
 });
 
+// The clean world has its own runtime, so no other world carries or runs its code.
+await esbuild.build({
+  entryPoints: [path.join(root, "worlds", "clean", "runtime.ts")],
+  bundle: true,
+  format: "iife",
+  outfile: path.join(engineDir, "runtime-clean.js"),
+  minify: true,
+  target: ["es2020"],
+  legalComments: "none",
+});
+fs.copyFileSync(path.join(root, "worlds", "clean", "styles.css"), path.join(engineDir, "runtime-clean.css"));
+
 await esbuild.build({
   entryPoints: [path.join(root, "src", "build-html.ts")],
   bundle: true,

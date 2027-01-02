@@ -24,7 +24,7 @@
             "world": {
               "type": "string",
               "default": "dark-space",
-              "description": "World id: dark-space (default), golf, clean (clean-studio), assembly, office."
+              "description": "World id: dark-space (default), golf, assembly, office, or clean (also accepted as clean-studio) for a calm, distraction-free studio."
             }
           },
           "required": [
@@ -67,6 +67,10 @@
                   },
                   "badge": {
                     "type": "string"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
                   }
                 },
                 "required": [
@@ -103,6 +107,10 @@
                   },
                   "subtitle": {
                     "type": "string"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
                   }
                 },
                 "required": [
@@ -136,6 +144,14 @@
                   },
                   "title": {
                     "type": "string"
+                  },
+                  "subtitle": {
+                    "type": "string",
+                    "description": "Subtitle under the title. Shown in the clean world."
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
                   },
                   "bullets": {
                     "type": "array",
@@ -206,6 +222,14 @@
                   },
                   "title": {
                     "type": "string"
+                  },
+                  "subtitle": {
+                    "type": "string",
+                    "description": "Subtitle under the title. Shown in the clean world."
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
                   },
                   "left": {
                     "anyOf": [
@@ -526,6 +550,10 @@
                       }
                     ]
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
                   "buttons": {
                     "type": "array",
                     "items": {
@@ -586,6 +614,55 @@
                   "subtitle": {
                     "type": "string"
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
+                  },
                   "type": {
                     "type": "string",
                     "const": "table"
@@ -642,6 +719,55 @@
                   },
                   "subtitle": {
                     "type": "string"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
                   },
                   "type": {
                     "type": "string",
@@ -704,6 +830,55 @@
                   "subtitle": {
                     "type": "string"
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
+                  },
                   "type": {
                     "type": "string",
                     "const": "process"
@@ -758,6 +933,55 @@
                   },
                   "subtitle": {
                     "type": "string"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
                   },
                   "type": {
                     "type": "string",
@@ -817,6 +1041,55 @@
                   },
                   "subtitle": {
                     "type": "string"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
                   },
                   "type": {
                     "type": "string",
@@ -902,6 +1175,55 @@
                   "subtitle": {
                     "type": "string"
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
+                  },
                   "type": {
                     "type": "string",
                     "const": "line-area"
@@ -976,6 +1298,55 @@
                   "subtitle": {
                     "type": "string"
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
+                  },
                   "type": {
                     "type": "string",
                     "const": "pie"
@@ -1039,6 +1410,55 @@
                   "subtitle": {
                     "type": "string"
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
+                  },
                   "type": {
                     "type": "string",
                     "const": "waterfall"
@@ -1097,6 +1517,55 @@
                   },
                   "subtitle": {
                     "type": "string"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
                   },
                   "type": {
                     "type": "string",
@@ -1166,6 +1635,55 @@
                   "subtitle": {
                     "type": "string"
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
+                  },
                   "type": {
                     "type": "string",
                     "const": "funnel"
@@ -1225,6 +1743,55 @@
                   "subtitle": {
                     "type": "string"
                   },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
+                  },
                   "type": {
                     "type": "string",
                     "const": "gauge"
@@ -1277,6 +1844,55 @@
                   },
                   "subtitle": {
                     "type": "string"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Small muted line under the subtitle. Shown in the clean world."
+                  },
+                  "headline": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "description": "Big number above the title in the clean world. Defaults to a figure derived from the data; an empty string promotes the title instead."
+                  },
+                  "panel": {
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "headers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1
+                          },
+                          "rows": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "number"
+                                ]
+                              }
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Side table in the clean world. Omit for the default (bar charts only), pass false to hide it, or give a title and optionally your own headers and rows."
                   },
                   "type": {
                     "type": "string",

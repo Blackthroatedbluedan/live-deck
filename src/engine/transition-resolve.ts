@@ -5,14 +5,8 @@ export type TransitionKind = "warp" | "fly";
 export const WARP_DURATION_MS = 1000;
 
 /** Transition used when navigating from `fromIndex` to `toIndex`. */
-export function resolveTransition(
-  deck: Deck,
-  fromIndex: number,
-  toIndex: number,
-  opts?: { forceFly?: boolean },
-): TransitionKind {
+export function resolveTransition(deck: Deck, fromIndex: number, toIndex: number): TransitionKind {
   const target = deck.slides[toIndex] as Slide | undefined;
-  if (opts?.forceFly) return "fly";
   if (target && "transition" in target && target.transition) {
     return target.transition;
   }
